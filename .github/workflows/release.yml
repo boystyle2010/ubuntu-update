@@ -78,7 +78,7 @@ jobs:
 
       - name: Update CHANGELOG ([Unreleased] -> [${{ inputs.version }}])
         run: |
-          go run scripts/update-changelog.go --version "${{ inputs.version }}"
+          go run scripts/update-changelog.go --version "$VERSION"
           echo "--- CHANGELOG (top of file) ---"
           head -60 CHANGELOG.md
 
@@ -90,7 +90,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Nothing to commit (CHANGELOG/base unchanged)."
           else
-            git commit -m "chore(release): ${{ inputs.version }}"
+            git commit -m "chore(release): $VERSION"
             git push origin main
           fi
 
@@ -113,7 +113,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ inputs.version }}
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}
             ghcr.io/${{ github.repository }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -122,13 +122,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git tag "${{ inputs.version }}"
-          git push origin "${{ inputs.version }}"
+          git tag "$VERSION"
+          git push origin "$VERSION"
           # Get exactly this version's section from CHANGELOG for the release notes
-          go run scripts/update-changelog.go --extract "${{ inputs.version }}" > RELEASE_NOTES.md
+          go run scripts/update-changelog.go --extract "$VERSION" > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
           if [ "${{ inputs.prerelease }}" = "true" ]; then
-            gh release create "${{ inputs.version }}" --title "${{ inputs.version }}" --notes-file RELEASE_NOTES.md --prerelease
+            gh release create "$VERSION" --title "$VERSION" --notes-file RELEASE_NOTES.md --prerelease
           else
-            gh release create "${{ inputs.version }}" --title "${{ inputs.version }}" --notes-file RELEASE_NOTES.md
+            gh release create "$VERSION" --title "$VERSION" --notes-file RELEASE_NOTES.md
           fi
