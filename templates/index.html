@@ -105,47 +105,47 @@
         </div>
         <button onclick="dismissPWA()" aria-label="Đóng thông báo thêm vào màn hình chính" title="Đóng — sẽ không hiện lại trong 7 ngày" class="btn-ios flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900/10 text-lg font-bold leading-none text-slate-500 hover:bg-slate-900/20 dark:bg-white/10 dark:text-slate-300">×</button>
       </div>
-      <button id="btnInstall" onclick="installPWA()" class="btn-ios mt-3 w-full rounded-full bg-[#9a4a26] px-4 py-2.5 text-sm font-bold text-white" data-i18n="install_app">Cài đặt app</button>
+      <button id="btnInstall" onclick="installPWA()" class="btn-ios btn-primary mt-3 w-full rounded-full px-4 py-2.5 text-sm font-bold text-white" data-i18n="install_app">Cài đặt app</button>
     </section>
     <p id="pwaShowAgain" class="mt-2 hidden text-[12px] text-slate-500"><button onclick="showPWA()" class="underline" data-i18n="pwa_show_again">Hiện lại thông báo thêm vào màn hình chính</button> <span data-i18n="pwa_dismissed_note">— đã tắt, bấm để hiện lại.</span></p>
     <p id="pwaHint" class="mt-2 hidden text-[13px] leading-relaxed text-slate-500" data-i18n="pwa_hint">Trên iPhone/iPad: bấm nút Chia sẻ ở dưới Safari → Thêm vào Màn hình chính. Trên Android/Chrome: bấm Cài đặt app ở trên, hoặc menu ⋮ → Cài đặt ứng dụng.</p>
 
     <section class="rise relative mt-6 overflow-hidden rounded-[24px] bg-[#3d3340] p-5 text-slate-100 shadow-[0_4px_16px_rgba(0,0,0,0.12)] sm:p-6">
       <div class="relative">
-        <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300">Đang quản lý</p>
+        <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300" data-i18n="managing">Đang quản lý</p>
         <p id="hostInfo" class="mt-1.5 text-[21px] font-bold leading-tight">—</p>
         <p id="modeInfo" class="mt-1 text-sm text-slate-300">—</p>
         <div class="mt-3 flex flex-wrap gap-2 text-xs font-medium">
-          <span class="rounded-full bg-white/10 px-3 py-1.5">Kernel: <b id="kernel">—</b></span>
-          <span class="rounded-full bg-white/10 px-3 py-1.5">Uptime: <b id="uptime">—</b></span>
-          <span class="rounded-full bg-white/10 px-3 py-1.5">Ổ đĩa: <b id="disk">—</b></span>
+          <span class="rounded-full bg-white/10 px-3 py-1.5"><span data-i18n="kernel">Kernel</span>: <b id="kernel">—</b></span>
+          <span class="rounded-full bg-white/10 px-3 py-1.5"><span data-i18n="uptime">Uptime</span>: <b id="uptime">—</b></span>
+          <span class="rounded-full bg-white/10 px-3 py-1.5"><span data-i18n="disk">Ổ đĩa</span>: <b id="disk">—</b></span>
         </div>
       </div>
     </section>
 
-    <div id="rebootBanner" class="glass rise mt-4 hidden px-4 py-3.5">
+    <div id="rebootBanner" class="glass gold-border rise mt-4 hidden px-4 py-3.5">
       <div class="relative flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm"><b class="text-amber-700 dark:text-amber-400">Cần khởi động lại máy host</b><br><span class="text-slate-600 dark:text-slate-300">Đã cài kernel / thư viện hệ thống mới. Khởi động lại để áp dụng.</span></div>
-        <button onclick="rebootHost()" class="btn-ios shrink-0 rounded-full bg-amber-700 px-4 py-2.5 text-sm font-bold text-white">Khởi động lại</button>
+        <div class="text-sm"><b class="text-amber-700 dark:text-amber-400" data-i18n="reboot_title">Cần khởi động lại máy host</b><br><span class="text-slate-600 dark:text-slate-300" data-i18n="reboot_desc">Đã cài kernel / thư viện hệ thống mới. Khởi động lại để áp dụng.</span></div>
+        <button onclick="rebootHost()" class="btn-ios shrink-0 rounded-full bg-amber-600 px-4 py-2.5 text-sm font-bold text-white" data-i18n="reboot_btn">Khởi động lại</button>
       </div>
     </div>
 
     <section class="rise mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div class="glass p-5"><p class="relative text-[30px] leading-none font-bold text-slate-900 dark:text-slate-100"><span id="count">—</span></p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300">Gói có bản mới</p></div>
-      <div class="glass p-5"><p class="relative text-[30px] leading-none font-bold text-red-700"><span id="secCount">—</span></p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300">Bản vá bảo mật</p></div>
-      <div class="glass p-5"><p id="lastCheck" class="relative text-[16px] leading-snug font-bold">—</p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300">Lần kiểm tra cuối</p></div>
-      <div class="glass p-5"><p id="state" class="relative text-[16px] leading-snug font-bold">—</p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300">Trạng thái</p></div>
+      <div class="glass p-5"><p class="relative text-[30px] leading-none font-bold text-slate-900 dark:text-slate-100"><span id="count">—</span></p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_new">Gói có bản mới</p></div>
+      <div class="glass p-5"><p class="relative text-[30px] leading-none font-bold text-red-700"><span id="secCount">—</span></p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_sec">Bản vá bảo mật</p></div>
+      <div class="glass p-5"><p id="lastCheck" class="relative text-[16px] leading-snug font-bold">—</p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_last">Lần kiểm tra cuối</p></div>
+      <div class="glass p-5"><p id="state" class="relative text-[16px] leading-snug font-bold">—</p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_state">Trạng thái</p></div>
     </section>
 
     <section class="rise mt-5 flex flex-wrap gap-2.5">
-      <button id="btnCheck" onclick="check()" class="btn-ios min-w-[160px] flex-1 rounded-full bg-[#9a4a26] px-5 py-3.5 text-[16px] font-bold text-white disabled:opacity-60">Kiểm tra cập nhật</button>
-      <button id="btnAll" onclick="upgradeAll()" class="btn-ios min-w-[160px] flex-1 rounded-full bg-[#2e7d32] px-5 py-3.5 text-[16px] font-bold text-white disabled:opacity-50">Cập nhật tất cả</button>
-      <button onclick="simulate()" class="btn-ios glass rounded-full px-5 py-3.5 text-[15px] font-bold">Xem trước</button>
+      <button id="btnCheck" onclick="check()" class="btn-ios btn-primary min-w-[160px] flex-1 rounded-full px-5 py-3.5 text-[16px] font-bold text-white disabled:opacity-60">Kiểm tra cập nhật</button>
+      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-primary-green min-w-[160px] flex-1 rounded-full px-5 py-3.5 text-[16px] font-bold text-white disabled:opacity-50">Cập nhật tất cả</button>
+      <button onclick="simulate()" class="btn-ios glass rounded-full px-5 py-3.5 text-[15px] font-bold" data-i18n="preview">Xem trước</button>
     </section>
 
     <div id="message" class="glass rise mt-4 px-4 py-3.5 text-sm leading-relaxed">Đang tải…</div>
     <div id="simulateBox" class="glass-dark rise mt-3 hidden p-4">
-      <div class="relative flex items-center justify-between"><b class="text-sm text-slate-100">Xem trước (dry-run) — chưa cài gì cả</b><button onclick="document.getElementById('simulateBox').classList.add('hidden')" class="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white">Đóng</button></div>
+      <div class="relative flex items-center justify-between"><b class="text-sm text-slate-100" data-i18n="preview_title">Xem trước (dry-run) — chưa cài gì cả</b><button onclick="document.getElementById('simulateBox').classList.add('hidden')" class="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white" data-i18n="close">Đóng</button></div>
       <pre id="simulateOut" class="relative mt-2 max-h-[220px] overflow-auto rounded-xl bg-black/25 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
     </div>
 
@@ -156,26 +156,26 @@
     </div>
 
     <div class="rise mt-4 flex gap-2">
-      <button data-filter="all" onclick="setFilter('all')" class="filter-btn btn-ios rounded-full px-4 py-2 text-sm font-bold bg-[#9a4a26] text-white">Tất cả</button>
-      <button data-filter="security" onclick="setFilter('security')" class="filter-btn btn-ios glass rounded-full px-4 py-2 text-sm font-bold">Bảo mật</button>
-      <button data-filter="other" onclick="setFilter('other')" class="filter-btn btn-ios glass rounded-full px-4 py-2 text-sm font-bold">Khác</button>
+      <button data-filter="all" onclick="setFilter('all')" class="filter-btn btn-ios btn-primary rounded-full px-4 py-2 text-sm font-bold text-white"><span data-i18n="all">Tất cả</span> <span class="f-count" id="countAll"></span></button>
+      <button data-filter="security" onclick="setFilter('security')" class="filter-btn btn-ios glass rounded-full px-4 py-2 text-sm font-bold"><span data-i18n="security">Bảo mật</span> <span class="f-count" id="countSec"></span></button>
+      <button data-filter="other" onclick="setFilter('other')" class="filter-btn btn-ios glass rounded-full px-4 py-2 text-sm font-bold"><span data-i18n="other">Khác</span> <span class="f-count" id="countOther"></span></button>
     </div>
 
     <p id="listTitle" class="mt-5 mb-2 px-1 text-[12px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">Có bản mới</p>
     <div id="list" class="glass rise"></div>
 
     <section class="glass rise mt-5 p-5">
-      <div class="relative flex items-center justify-between"><h3 class="text-[15px] font-bold">Lịch sử cập nhật</h3><button onclick="refresh()" class="text-xs font-bold text-[#9a4a26]">Làm mới</button></div>
+      <div class="relative flex items-center justify-between"><h3 class="text-[15px] font-bold" data-i18n="history_title">Lịch sử cập nhật</h3><button onclick="refresh()" class="text-xs font-bold" style="color:var(--accent)" data-i18n="refresh">Làm mới</button></div>
       <div id="history" class="relative mt-3 space-y-2 text-sm">Chưa có lịch sử.</div>
     </section>
 
     <section class="glass-dark rise mt-5 p-5 text-slate-100">
-      <h3 class="relative text-[15px] font-bold">Nhật ký</h3>
-      <p class="relative mt-1 mb-3 text-[13px] text-slate-300/80">Nếu cập nhật lỗi, xem log ở đây. Lỗi hay gặp nhất: container chưa chạy privileged + pid: host.</p>
+      <h3 class="relative text-[15px] font-bold" data-i18n="log_title">Nhật ký</h3>
+      <p class="relative mt-1 mb-3 text-[13px] text-slate-300/80" data-i18n="log_hint">Nếu cập nhật lỗi, xem log ở đây. Lỗi hay gặp nhất: container chưa chạy privileged + pid: host.</p>
       <pre id="log" class="relative max-h-[220px] overflow-auto rounded-2xl bg-black/25 p-3.5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
     </section>
 
-    <p class="mt-5 text-center font-mono text-xs text-slate-500 dark:text-slate-400">Go + Tailwind CSS 4 • Font Ubuntu Sans • Chế độ dịu mắt bật mặc định</p>
+    <p class="mt-5 text-center font-mono text-xs text-slate-500 dark:text-slate-400" data-i18n="footer_note">Go + Tailwind CSS 4 • Font Ubuntu Sans • Chế độ dịu mắt bật mặc định</p>
   </main>
 
   <!-- ===== BẢNG CÀI ĐẶT — nội dung do static/js/settings.js render (kiểu AppManager) ===== -->
