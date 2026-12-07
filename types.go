@@ -50,6 +50,10 @@ type State struct {
 	Mode           string         `json:"mode"`
 	ModeCode       string         `json:"mode_code"`
 	AuthEnabled    bool           `json:"auth_enabled"`
+	AppVersion     string         `json:"app_version"`        
+	LatestVersion  string         `json:"latest_version"`     
+	LatestURL      string         `json:"latest_release_url"` 
+	AppUpdateAvail bool           `json:"app_update_avail"`
 	MessageCode    string         `json:"message_code"`
 	MessageN       int            `json:"message_n"`
 	MessageSec     int            `json:"message_sec"`
