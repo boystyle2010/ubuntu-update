@@ -170,7 +170,7 @@ function renderSettings() {
 
     <p class="set-group-label">${esc(t('account'))}</p>
     <div class="set-card">
-      ${setRow('info', 'indigo', t('about'), 'Ubuntu Update • v1.1', "goSettingsPage('about')")}
+      ${setRow('info', 'indigo', t('about'), `Ubuntu Update • ${current.app_version || 'dev'}${current.app_update_avail ? ' • ' + current.latest_version : ''}`, "goSettingsPage('about')", current.app_update_avail ? `<span class="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">NEW</span>` : '')}
       ${current.auth_enabled ? setRow('lock', 'red', t('logout'), t('logout_sub'), "logout()") : ''}
     </div>
   </div>`;
@@ -204,10 +204,10 @@ function appearancePage() {
     <p class="set-group-label flex justify-between"><span>${esc(t('ui_style'))}</span><span style="color:var(--accent);text-transform:none">${esc(cornerName(s.corner_style))}</span></p>
     <div class="grid grid-cols-2 gap-2.5">
       ${CORNER_STYLES.map(id => {
-        const r = id === 'rounded' ? '22px' : id === 'squircle' ? '16px' : id === 'sharp' ? '6px' : '30px';
+        const r = id === 'sharp' ? '4px' : id === 'squircle' ? '10px' : id === 'rounded' ? '18px' : '9999px';
         const on = s.corner_style === id;
         return `<button onclick="setCornerVal('${id}')" class="set-card p-3.5 text-center" style="${on ? 'border-color:var(--accent)' : ''}">
-          <span class="mx-auto block h-8 w-20" style="background:var(--accent);border-radius:${r}"></span>
+          <span class="mx-auto block h-11 w-24" style="background:var(--accent);border-radius:${r}"></span>
           <span class="mt-2.5 block text-[13px] font-semibold" style="color:${on ? 'var(--accent)' : 'var(--text-muted)'}">${esc(cornerName(id))}</span>
         </button>`;
       }).join('')}
@@ -293,15 +293,34 @@ function aboutLink(icon, tile, title, sub, href) {
 }
 
 function aboutPage() {
+  const curVer = current.app_version || 'dev';
+  const latest = current.latest_version || '';
+  const avail = !!current.app_update_avail;
+  const relUrl = current.latest_release_url || (GH_REPO + '/releases');
+
+  let updateBanner = '';
+  if (avail && latest) {
+    updateBanner = `<div class="mt-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-left">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[13px] font-bold text-rose-500">${esc(tf('app_new_ver', { v: latest }))}</span>
+        <a href="${esc(relUrl)}" target="_blank" rel="noopener" class="btn-ios btn-accent pill-radius px-3 py-1 text-xs font-semibold text-white" style="text-decoration:none">${esc(t('app_view_release'))}</a>
+      </div>
+    </div>`;
+  } else if (latest) {
+    updateBanner = `<p class="mt-3 text-xs font-medium text-emerald-500">✓ ${esc(t('app_uptodate'))} (${esc(latest)})</p>`;
+  }
+
   return subHeader(t('about')) + `
     <div class="set-card mt-5 p-6 text-center">
       <img src="/icons/icon-192.png" alt="Ubuntu Update" class="mx-auto h-20 w-20 rounded-[22px] shadow-lg">
       <h3 class="mt-3.5 text-[20px] font-bold">Ubuntu Update</h3>
       <p class="mx-auto mt-1.5 max-w-xs text-[13px] leading-relaxed opacity-70">${esc(t('about_desc'))}</p>
       <div class="mt-3.5 flex justify-center gap-2">
-        <span class="rounded-full px-3 py-1 font-mono text-xs font-bold" style="background:var(--accent-soft);color:var(--accent)">v1.1.0</span>
-        <span class="rounded-full bg-emerald-500/15 px-3 py-1 font-mono text-xs font-bold text-emerald-500">Host Mode</span>
+        <span class="pill-radius px-3 py-1 font-mono text-xs font-bold" style="background:var(--accent-soft);color:var(--accent)">${esc(curVer)}</span>
+        <span class="pill-radius bg-emerald-500/15 px-3 py-1 font-mono text-xs font-bold text-emerald-500">Host Mode</span>
       </div>
+      ${updateBanner}
+      <button id="btnAppCheck" onclick="checkAppUpdateUI()" class="btn-ios ctrl-radius mt-4 w-full py-2.5 text-[13px] font-semibold" style="background:var(--surface-subtle)">${esc(t('app_check_update'))}</button>
     </div>
 
     <div class="set-card mt-4">
@@ -317,6 +336,26 @@ function aboutPage() {
       <a href="${GH_REPO}/blob/main/LICENSE" target="_blank" rel="noopener" class="mt-2 inline-block text-xs font-bold" style="color:var(--accent)">${esc(t('read_license'))}</a>
     </div>
   </div>`;
+}
+
+async function checkAppUpdateUI() {
+  const btn = document.getElementById('btnAppCheck');
+  if (btn) { btn.disabled = true; btn.textContent = t('app_checking'); }
+  try {
+    const r = await apiFetch('/api/app-update/check', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error();
+    current.app_version = d.app_version || current.app_version;
+    current.latest_version = d.latest_version || '';
+    current.latest_release_url = d.latest_url || '';
+    current.app_update_avail = !!d.app_update_avail;
+    renderSettings();
+    render();
+    showToast(current.app_update_avail ? tf('app_new_ver', { v: current.latest_version }) : t('app_uptodate'));
+  } catch {
+    showToast(t('app_check_failed'));
+    if (btn) { btn.disabled = false; btn.textContent = t('app_check_update'); }
+  }
 }
 
 function setThemeVal(val) {
