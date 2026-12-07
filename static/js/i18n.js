@@ -150,7 +150,13 @@ const I18N = {
     unsaved_one: '1 thay đổi chưa lưu',
     unsaved_many: '{n} thay đổi chưa lưu',
     discard: 'Huỷ',
-    save_short: 'Lưu'
+    save_short: 'Lưu',
+    app_check_update: 'Kiểm tra bản mới',
+    app_checking: 'Đang kiểm tra...',
+    app_uptodate: 'Bạn đang dùng phiên bản mới nhất',
+    app_new_ver: 'Có phiên bản mới: {v}',
+    app_view_release: 'Xem bản phát hành',
+    app_check_failed: 'Không thể kết nối GitHub để kiểm tra.'
   },
   en: {
     app_name: 'Ubuntu Update',
@@ -302,7 +308,13 @@ const I18N = {
     unsaved_one: '1 unsaved change',
     unsaved_many: '{n} unsaved changes',
     discard: 'Discard',
-    save_short: 'Save'
+    save_short: 'Save',
+    app_check_update: 'Check for Update',
+    app_checking: 'Checking...',
+    app_uptodate: 'You are on the lastest version',
+    app_new_ver: 'New version available: {v}',
+    app_view_release: 'View Release',
+    app_check_failed: 'Unable to reach GitHub Releases.'
   }
 };
 
