@@ -68,16 +68,53 @@ jobs:
           go run scripts/update-changelog.go --version "$VERSION"
           head -60 CHANGELOG.md
 
-      - name: Commit CHANGELOG + base updates to main
+      - name: Create Verified commit via GitHub GraphQL API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md Dockerfile go.mod || true
-          if git diff --cached --quiet; then
+          HEAD_OID=$(git rev-parse HEAD)
+          ADDITIONS="[]"
+          for f in CHANGELOG.md Dockerfile go.mod; do
+            if [ -f "$f" ] && ! git diff --quiet -- "$f"; then
+              B64=$(base64 -w 0 "$f")
+              ADDITIONS=$(jq -c --arg p "$f" --arg c "$B64" '. + [{path: $p, contents: $c}]' <<< "$ADDITIONS")
+            fi
+          done
+
+          if [ "$ADDITIONS" = "[]" ]; then
             echo "Nothing to commit (CHANGELOG/base unchanged)."
+            echo "RELEASE_SHA=$HEAD_OID" >> "$GITHUB_ENV"
           else
-            git commit -m "chore(release): $VERSION"
-            git push origin main
+            QUERY='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }'
+            jq -n \
+              --arg query "$QUERY" \
+              --arg repo "$GITHUB_REPOSITORY" \
+              --arg branch "main" \
+              --arg headline "chore(release): $VERSION" \
+              --arg oid "$HEAD_OID" \
+              --argjson additions "$ADDITIONS" \
+              '{
+                query: $query,
+                variables: {
+                  input: {
+                    branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                    message: { headline: $headline },
+                    fileChanges: { additions: $additions },
+                    expectedHeadOid: $oid
+                  }
+                }
+              }' > commit_payload.json
+
+            NEW_SHA=$(gh api graphql --input commit_payload.json --jq '.data.createCommitOnBranch.commit.oid')
+            rm -f commit_payload.json
+            if [ -z "$NEW_SHA" ] || [ "$NEW_SHA" = "null" ]; then
+              echo "::error::Failed to create verified commit via GitHub GraphQL API."
+              exit 1
+            fi
+            echo "Created Verified commit: $NEW_SHA"
+            echo "RELEASE_SHA=$NEW_SHA" >> "$GITHUB_ENV"
+            git fetch origin main
+            git reset --hard "$NEW_SHA"
           fi
 
       - name: Set up QEMU + Buildx
@@ -105,19 +142,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Create tag + GitHub Release (notes from CHANGELOG)
+      - name: Create GitHub Release via API (Verified target commit)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IS_PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          git tag "$VERSION"
-          git push origin "$VERSION"
           go run scripts/update-changelog.go --extract "$VERSION" > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
           if [ "$IS_PRERELEASE" = "true" ]; then
-            gh release create "$VERSION" --title "$VERSION" --notes-file RELEASE_NOTES.md --prerelease
+            gh release create "$VERSION" --target "$RELEASE_SHA" --title "$VERSION" --notes-file RELEASE_NOTES.md --prerelease
           else
-            gh release create "$VERSION" --title "$VERSION" --notes-file RELEASE_NOTES.md
+            gh release create "$VERSION" --target "$RELEASE_SHA" --title "$VERSION" --notes-file RELEASE_NOTES.md
           fi
 
       - name: Write Release Summary
@@ -141,6 +176,7 @@ jobs:
             echo "| :--- | :--- |"
             echo "| **Trạng thái** | ${STATUS_BADGE} |"
             echo "| **Phiên bản** | \`${VERSION:-—}\` (${REL_TYPE}) |"
+            echo "| **Verified Commit** | [\`${RELEASE_SHA::7}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${RELEASE_SHA}) (Signed via GitHub API) |"
             echo "| **Base Images** | \`${GO_BASE:-—}\` • \`${UBUNTU_BASE:-—}\` |"
             echo "| **Nền tảng** | \`linux/amd64\`, \`linux/arm64\` |"
             echo "| **GHCR Tags** | \`ghcr.io/${REPO_LOWER}:${VERSION}\`<br>\`ghcr.io/${REPO_LOWER}:latest\` |"
