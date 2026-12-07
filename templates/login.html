@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đăng nhập — Ubuntu Update</title>
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="theme-color" content="#0b1120">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<link rel="stylesheet" href="/static/css/app.css">
+<script>
+  // Áp dụng Dark Mode sớm để tránh chớp trắng
+  (function() {
+    const saved = localStorage.getItem('uu_theme') || 'system';
+    const isDark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', isDark);
+  })();
+</script>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 antialiased">
+  <div class="ios-wallpaper">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Nút đổi ngôn ngữ góc trên phải -->
+  <div class="fixed top-5 right-5 z-20">
+    <button id="langSwitch" onclick="toggleLoginLang()" class="glass-pill btn-ios flex items-center gap-2 px-3.5 py-2 text-xs font-semibold">
+      <span id="langText">EN</span>
+    </button>
+  </div>
+
+  <main class="rise relative z-10 w-full max-w-[400px]">
+    <div class="glass-card p-7 sm:p-8">
+      <!-- App Icon & Title -->
+      <div class="flex flex-col items-center text-center">
+        <div class="h-20 w-20 overflow-hidden rounded-[22px] shadow-xl ring-1 ring-white/25">
+          <img src="/icons/icon-192.png" alt="Ubuntu Update" class="h-full w-full object-cover">
+        </div>
+        <h1 class="mt-4 text-[26px] font-bold tracking-tight" id="lgTitle">Ubuntu Update</h1>
+        <p class="mt-1 text-sm opacity-70" id="lgSub">Đăng nhập để quản lý máy chủ Ubuntu</p>
+      </div>
+
+      <!-- Alert Error -->
+      <div id="errBox" class="mt-5 hidden rounded-2xl border border-red-500/30 bg-red-500/12 px-4 py-3 text-center text-[13px] font-medium text-red-600 dark:text-red-300"></div>
+
+      <!-- Form -->
+      <form id="loginForm" class="mt-6 space-y-4" onsubmit="submitLogin(event)">
+        <div>
+          <label for="username" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider opacity-65" id="lgUserLabel">Tài khoản</label>
+          <input id="username" name="username" type="text" value="admin" autocomplete="username" required
+            class="ios-input w-full px-4 py-3 text-[15px]" placeholder="admin">
+        </div>
+
+        <div>
+          <label for="password" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider opacity-65" id="lgPassLabel">Mật khẩu</label>
+          <div class="relative">
+            <input id="password" name="password" type="password" autocomplete="current-password" required autofocus
+              class="ios-input w-full py-3 pl-4 pr-12 text-[15px]" placeholder="••••••••">
+            <button type="button" onclick="togglePass()" aria-label="Show password"
+              class="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 opacity-60 hover:opacity-100">
+              <svg id="eyeIcon" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <label class="flex cursor-pointer items-center justify-between pt-1">
+          <span class="text-[13px] opacity-80" id="lgRemember">Ghi nhớ phiên 7 ngày</span>
+          <input id="remember" type="checkbox" checked class="h-4 w-4 accent-[var(--accent)] rounded">
+        </label>
+
+        <button id="btnSubmit" type="submit" class="btn-ios btn-accent mt-2 w-full rounded-2xl py-3.5 text-[15px] font-semibold text-white">
+          <span id="lgBtn">Đăng nhập</span>
+        </button>
+      </form>
+
+      <p class="mt-6 text-center text-[11px] font-medium opacity-45">Ubuntu Server • Host Mode • Secured Session</p>
+    </div>
+  </main>
+
+<script>
+const L = {
+  vi: {
+    title: 'Ubuntu Update',
+    sub: 'Đăng nhập để quản lý máy chủ Ubuntu',
+    user: 'Tài khoản',
+    pass: 'Mật khẩu',
+    remember: 'Ghi nhớ phiên 7 ngày',
+    btn: 'Đăng nhập',
+    signing: 'Đang xác thực…',
+    invalid: 'Sai tài khoản hoặc mật khẩu.',
+    locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.',
+    net: 'Không thể kết nối tới máy chủ.',
+    sw: 'EN'
+  },
+  en: {
+    title: 'Ubuntu Update',
+    sub: 'Sign in to manage your Ubuntu host',
+    user: 'Username',
+    pass: 'Password',
+    remember: 'Keep me signed in for 7 days',
+    btn: 'Sign In',
+    signing: 'Signing in…',
+    invalid: 'Invalid username or password.',
+    locked: 'Too many failed attempts. Please wait {s}s.',
+    net: 'Unable to reach the server.',
+    sw: 'VI'
+  }
+};
+let lang = localStorage.getItem('uu_lang') || (navigator.language.startsWith('vi') ? 'vi' : 'en');
+function applyLoginLang() {
+  const d = L[lang] || L.vi;
+  document.documentElement.lang = lang;
+  document.getElementById('lgTitle').textContent = d.title;
+  document.getElementById('lgSub').textContent = d.sub;
+  document.getElementById('lgUserLabel').textContent = d.user;
+  document.getElementById('lgPassLabel').textContent = d.pass;
+  document.getElementById('lgRemember').textContent = d.remember;
+  document.getElementById('lgBtn').textContent = d.btn;
+  document.getElementById('langText').textContent = d.sw;
+}
+function toggleLoginLang() {
+  lang = lang === 'vi' ? 'en' : 'vi';
+  localStorage.setItem('uu_lang', lang);
+  applyLoginLang();
+}
+function togglePass() {
+  const inp = document.getElementById('password');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+async function submitLogin(e) {
+  e.preventDefault();
+  const d = L[lang] || L.vi;
+  const errBox = document.getElementById('errBox');
+  const btn = document.getElementById('btnSubmit');
+  errBox.classList.add('hidden');
+  btn.disabled = true;
+  document.getElementById('lgBtn').textContent = d.signing;
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('username').value.trim(),
+        password: document.getElementById('password').value,
+        remember: document.getElementById('remember').checked
+      })
+    });
+    const res = await r.json();
+    if (r.ok && res.ok) {
+      window.location.replace('/');
+      return;
+    }
+    errBox.textContent = res.error === 'locked'
+      ? d.locked.replace('{s}', res.retry_after || 300)
+      : d.invalid;
+    errBox.classList.remove('hidden');
+  } catch {
+    errBox.textContent = d.net;
+    errBox.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    document.getElementById('lgBtn').textContent = d.btn;
+  }
+}
+applyLoginLang();
+</script>
+</body>
+</html>
