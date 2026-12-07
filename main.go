@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,6 +19,60 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 var pkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.+\-]{0,127}$`)
+
+func isNewerSemver(latest, current string) bool {
+	if !strings.HasPrefix(latest, "v") || !strings.HasPrefix(current, "v") {
+		return false
+	}
+	lp := strings.Split(strings.TrimPrefix(latest, "v"), ".")
+	cp := strings.Split(strings.TrimPrefix(current, "v"), ".")
+	for i := 0; i < 3; i++ {
+		var lv, cv int
+		if i < len(lp) {
+			lv, _ = strconv.Atoi(strings.SplitN(lp[i], "-", 2)[0])
+		}
+		if i < len(cp) {
+			cv, _ = strconv.Atoi(strings.SplitN(cp[i], "-", 2)[0])
+		}
+		if lv != cv {
+			return lv > cv
+		}
+	}
+	return false
+}
+
+func checkAppUpdate() (string, string, bool, error) {
+	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/repos/boystyle2010/ubuntu-update/releases/latest", nil)
+	if err != nil {
+		return "", "", false, err
+	}
+	req.Header.Set("User-Agent", "ubuntu-update-gui")
+	req.Header.Set("Accept", "application/vnd.github+json")
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", "", false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", "", false, http.ErrNotSupported
+	}
+	var rel struct {
+		TagName string `json:"tag_name"`
+		HTMLURL string `json:"html_url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+		return "", "", false, err
+	}
+	mu.Lock()
+	cur := state.AppVersion
+	avail := isNewerSemver(rel.TagName, cur)
+	state.LatestVersion = rel.TagName
+	state.LatestURL = rel.HTMLURL
+	state.AppUpdateAvail = avail
+	mu.Unlock()
+	return rel.TagName, rel.HTMLURL, avail, nil
+}
 
 func main() {
 	loadState()
@@ -253,9 +308,30 @@ func main() {
 		}()
 		writeJSON(w, map[string]any{"ok": true})
 	}))
+	
+	mux.HandleFunc("/api/app-update/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) { // <-- THÊM
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		latest, url, avail, err := checkAppUpdate()
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			writeJSON(w, map[string]any{"ok": false, "error": "fetch_failed"})
+			return
+		}
+		writeJSON(w, map[string]any{
+			"ok":               true,
+			"app_version":      state.AppVersion,
+			"latest_version":   latest,
+			"latest_url":       url,
+			"app_update_avail": avail,
+		})
+	}))
 
 	go doCheck()
 	go autoChecker()
+	go func() { _, _, _, _ = checkAppUpdate() }() // <-- THÊM
 
 	srv := &http.Server{
 		Addr:              ":5000",
