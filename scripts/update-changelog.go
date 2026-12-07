@@ -1,15 +1,3 @@
-// Command update-changelog automatically updates CHANGELOG.md when releasing
-// (used in release.yml).
-//
-//   - go run scripts/update-changelog.go --version v1.1.0
-//     Turn the [Unreleased] section into [v1.1.0] - YYYY-MM-DD.
-//     If [Unreleased] is empty / has no content, generate a new section from
-//     git log since the most recent tag.
-//   - go run scripts/update-changelog.go --extract v1.1.0
-//     Print exactly that version's section (for release notes via GitHub API).
-//
-// CHANGELOG format follows Keep a Changelog: # Changelog, ## [Unreleased],
-// ## [vX.Y.Z] - date.
 //go:build ignore
 
 package main
@@ -26,7 +14,6 @@ import (
 	"time"
 )
 
-// repoRoot returns the repo root (the parent of the directory holding this file).
 func repoRoot() string {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
@@ -35,24 +22,17 @@ func repoRoot() string {
 	return filepath.Dir(filepath.Dir(file))
 }
 
-// sectionBody returns the body of the "## [header]" section in text (the text
-// after the header line, up to the next "## [" header or the end of the file),
-// and the byte offsets of the section start and body end.
 func sectionBody(text, header string) (body string, start, end int, found bool) {
 	marker := "## [" + header + "]"
 	idx := strings.Index(text, marker)
 	if idx < 0 {
 		return "", 0, 0, false
 	}
-	// End of the header line.
 	nl := strings.IndexByte(text[idx:], '\n')
 	if nl < 0 {
 		return "", idx, len(text), true
 	}
 	bodyStart := idx + nl + 1
-	// Next "## [" header after the body start. Like the Python regex
-	// "(.*?)(?=\n## \[|\Z)", the body ends just before the newline that
-	// precedes the next header, so the remaining text keeps that newline.
 	end = len(text)
 	for off := bodyStart; off < len(text); {
 		lineEnd := strings.IndexByte(text[off:], '\n')
@@ -78,7 +58,10 @@ func sectionBody(text, header string) (body string, start, end int, found bool) 
 	return text[bodyStart:end], idx, end, true
 }
 
-func gitLogSinceLastTag() []string {
+// Chỉ lấy các commit chính (feat / fix / security / perf), bỏ qua hoàn toàn "Update xxx.go"
+var highlightCommitRe = regexp.MustCompile(`^(feat|fix|security|perf)(\([^)]+\))?:\s*(.+)$`)
+
+func majorHighlightsSinceLastTag() []string {
 	root := repoRoot()
 	last := ""
 	if out, err := exec.Command("git", "-C", root, "describe", "--tags", "--abbrev=0").Output(); err == nil {
@@ -95,25 +78,23 @@ func gitLogSinceLastTag() []string {
 	var entries []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "chore(release):") || strings.HasPrefix(line, "Merge ") {
-			continue
+		if m := highlightCommitRe.FindStringSubmatch(line); m != nil {
+			entries = append(entries, strings.TrimSpace(m[3]))
 		}
-		entries = append(entries, line)
 	}
-	if len(entries) > 30 {
-		entries = entries[:30]
+	if len(entries) > 15 {
+		entries = entries[:15]
 	}
 	return entries
 }
 
 func main() {
-	version := flag.String("version", "", "New version, e.g. v1.1.0 (to update CHANGELOG)")
-	extract := flag.String("extract", "", "Version to get notes for, e.g. v1.1.0")
+	version := flag.String("version", "", "New version, e.g. v1.1.0")
+	extract := flag.String("extract", "", "Version to extract release notes for")
 	flag.Parse()
 
 	changelogPath := filepath.Join(repoRoot(), "CHANGELOG.md")
 
-	// Accept "0.1.0" without the "v" — normalize to "v0.1.0" (same as release.yml).
 	if regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(*extract) {
 		*extract = "v" + *extract
 	}
@@ -144,6 +125,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Version must be exactly vX.Y.Z")
 		os.Exit(1)
 	}
+
 	data, err := os.ReadFile(changelogPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "CHANGELOG.md not found")
@@ -154,23 +136,25 @@ func main() {
 
 	body, start, end, found := sectionBody(text, "Unreleased")
 	body = strings.TrimSpace(body)
+
+	// Nếu [Unreleased] trống: chỉ lấy các commit chính (feat/fix/security/perf),
+	// không có thì ghi gọn 1 dòng Release — tuyệt đối không ghi từng file commit.
 	if body == "" {
-		entries := gitLogSinceLastTag()
-		if len(entries) > 0 {
+		highlights := majorHighlightsSinceLastTag()
+		if len(highlights) > 0 {
 			var b strings.Builder
 			b.WriteString("### Changed\n\n")
-			for _, e := range entries {
-				b.WriteString("- " + e + "\n")
+			for _, h := range highlights {
+				b.WriteString("- " + h + "\n")
 			}
 			body = strings.TrimSpace(b.String())
 		} else {
-			body = "### Changed\n\n- (See git log)"
+			body = fmt.Sprintf("### Changed\n\n- Release %s", *version)
 		}
 	}
+
 	newSection := "## [" + *version + "] - " + today + "\n\n" + body + "\n"
 	if found {
-		// Replace [Unreleased] with the new version, then re-insert an empty
-		// [Unreleased] right BEFORE the new version (after the intro).
 		text = text[:start] + "## [Unreleased]\n\n" + newSection + text[end:]
 	} else {
 		text = strings.TrimRight(text, "\n") + "\n\n" + newSection
