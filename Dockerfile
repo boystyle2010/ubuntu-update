@@ -1,5 +1,5 @@
 # --- Build Go ---
-FROM golang:1.23-bookworm AS build
+FROM golang:1.23.12-bookworm AS build
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./
