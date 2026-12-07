@@ -93,9 +93,9 @@ function renderSettings() {
 
     <p class="set-group-label">${t('general')}</p>
     <div class="set-card">
-      ${setRow('gear', 'pink', t('general_row'), `Auto-update · check every ${draft.check_interval_hours || 6} h`, "goSettingsPage('general')")}
-      ${setRow('database', 'green', t('storage'), 'Data folders, SSD cleanup, app backups', "cleanUp()")}
-      ${setRow('bell', 'amber', t('notifications'), draft.notify_reboot !== false ? '1 channel on' : 'Off', "goSettingsPage('general')")}
+      ${setRow('gear', 'pink', t('general_row'), tf('auto_update_every', { h: draft.check_interval_hours || 6 }), "goSettingsPage('general')")}
+      ${setRow('database', 'green', t('storage'), t('storage_sub'), "cleanUp()")}
+      ${setRow('bell', 'amber', t('notifications'), draft.notify_reboot !== false ? t('notif_on') : t('notif_off'), "goSettingsPage('general')")}
     </div>
 
     <div class="set-card mt-6">
@@ -103,8 +103,8 @@ function renderSettings() {
     </div>
 
     <div class="mt-6 flex flex-wrap gap-2">
-      <button onclick="saveSettings()" class="btn-ios rounded-full px-5 py-2.5 text-sm font-bold text-white" style="background:var(--accent)">Save</button>
-      <button onclick="closeSettings()" class="btn-ios rounded-full bg-white/10 px-5 py-2.5 text-sm font-bold">Close</button>
+      <button onclick="saveSettings()" class="btn-ios rounded-full px-5 py-2.5 text-sm font-bold text-white" style="background:var(--accent)">${t('save')}</button>
+      <button onclick="closeSettings()" class="btn-ios rounded-full bg-white/10 px-5 py-2.5 text-sm font-bold">${t('close')}</button>
     </div>
     <p class="mt-4 text-center font-mono text-xs text-slate-500">Ubuntu Update • Go + Tailwind 4 • v1.0</p>
   </div>`;
@@ -126,10 +126,10 @@ function appearancePage() {
     <div class="set-card mt-5 p-4">
       <div class="flex items-center gap-3">
         <span class="set-tile pink" style="width:56px;height:56px">${previewIcon.replace('<svg ', '<svg style="width:32px;height:32px" ')}</span>
-        <span><b style="font-size:17px">Ubuntu Update</b><br><small style="color:#94a3b8">Update available · ${current.packages.length} packages</small></span>
+        <span><b style="font-size:17px">Ubuntu Update</b><br><small style="color:#94a3b8">${tf('update_avail', { n: current.packages.length })}</small></span>
       </div>
       <div class="mt-4 flex items-center gap-3">
-        <button onclick="upgradeAll()" class="btn-ios rounded-full px-5 py-2.5 text-sm font-bold text-white" style="background:var(--accent)">Update</button>
+        <button onclick="upgradeAll()" class="btn-ios rounded-full px-5 py-2.5 text-sm font-bold text-white" style="background:var(--accent)">${t('update')}</button>
         <span class="rounded-full border border-pink-500/50 px-3 py-1 text-xs font-bold" style="color:var(--accent)">AUTO</span>
         <button class="set-toggle pink ${s.auto_security ? 'on' : ''}" style="margin-left:auto" onclick="draft.auto_security=!draft.auto_security;renderSettings()"></button>
       </div>
@@ -164,7 +164,7 @@ function appearancePage() {
       <div class="mt-5 flex justify-between"><b>${t('surface_opacity')}</b><span>${s.surface_opacity ?? 85}%</span></div>
       <input type="range" min="10" max="100" value="${s.surface_opacity ?? 85}" class="set-range mt-2" style="--fill:${s.surface_opacity ?? 85}%" oninput="draft.surface_opacity=+this.value;applyAppearance();this.style.setProperty('--fill',this.value+'%')">
     </div>
-    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios w-full rounded-full py-3 text-sm font-bold text-white" style="background:var(--accent)">Save</button></div>
+    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios w-full rounded-full py-3 text-sm font-bold text-white" style="background:var(--accent)">${t('save')}</button></div>
   </div>`;
 }
 
@@ -181,7 +181,7 @@ function languagePage() {
         ${draft.language === l.id ? `<span style="color:var(--accent)">${uiIcon('check', 'h-6 w-6')}</span>` : ''}
       </button>`).join('')}
     </div>
-    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios w-full rounded-full py-3 text-sm font-bold text-white" style="background:var(--accent)">Save</button></div>
+    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios w-full rounded-full py-3 text-sm font-bold text-white" style="background:var(--accent)">${t('save')}</button></div>
   </div>`;
 }
 
@@ -232,33 +232,33 @@ function generalPage() {
   const held = current.held || [];
   return subHeader(t('general_row')) + `
     <div class="set-card mt-5 p-4 space-y-3">
-      <p class="text-sm font-bold">Check interval</p>
+      <p class="text-sm font-bold">${t('check_interval')}</p>
       <div class="grid grid-cols-6 gap-1 rounded-full bg-white/5 p-1">
         ${[0, 1, 2, 6, 12, 24].map(v => `<button onclick="draft.check_interval_hours=${v};renderSettings()" class="rounded-full py-2 text-[13px] font-bold ${draft.check_interval_hours === v ? 'text-white' : 'text-slate-400'}" style="${draft.check_interval_hours === v ? 'background:var(--accent)' : ''}">${v === 0 ? 'Off' : v + 'h'}</button>`).join('')}
       </div>
-      ${[['Auto-install security patches', !!draft.auto_security, "draft.auto_security=!draft.auto_security;renderSettings()"],
-          ['Confirm before updating', draft.confirm_before_upgrade !== false, "draft.confirm_before_upgrade=!draft.confirm_before_upgrade;renderSettings()"],
-          ['Notify reboot', draft.notify_reboot !== false, "draft.notify_reboot=!draft.notify_reboot;renderSettings()"]].map(([label, on, fn]) => `
+      ${[[t('auto_sec'), !!draft.auto_security, "draft.auto_security=!draft.auto_security;renderSettings()"],
+          [t('confirm_before'), draft.confirm_before_upgrade !== false, "draft.confirm_before_upgrade=!draft.confirm_before_upgrade;renderSettings()"],
+          [t('notify_reboot'), draft.notify_reboot !== false, "draft.notify_reboot=!draft.notify_reboot;renderSettings()"]].map(([label, on, fn]) => `
         <label class="flex items-center justify-between gap-3 rounded-2xl bg-white/5 px-4 py-3">
           <span class="text-sm font-bold">${label}</span>
           <button class="set-toggle pink ${on ? 'on' : ''}" onclick="${fn}"></button>
         </label>`).join('')}
     </div>
     <div class="set-card mt-4 p-4">
-      <p class="text-sm font-bold">Excluded packages</p>
+      <p class="text-sm font-bold">${t('excluded_title')}</p>
       <div class="mt-3 flex gap-2">
         <input id="excludeInput" type="text" placeholder="docker-ce" class="w-full rounded-full border border-slate-600 bg-white/5 px-4 py-2.5 text-sm outline-none">
-        <button onclick="addExclude()" class="btn-ios shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white" style="background:var(--accent)">Add</button>
+        <button onclick="addExclude()" class="btn-ios shrink-0 rounded-full px-4 py-2.5 text-sm font-bold text-white" style="background:var(--accent)">${t('add')}</button>
       </div>
-      <div class="mt-3 flex flex-wrap gap-2">${ex.length ? ex.map(n => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[13px] font-bold">${esc(n)} <button onclick="removeExclude('${esc(n)}')">×</button></span>`).join('') : '<span class="text-[13px] text-slate-400">None excluded.</span>'}</div>
-      <p class="mt-4 text-sm font-bold">Held packages</p>
-      <div class="mt-2 text-sm text-slate-300">${held.length ? held.map(n => `<div class="flex justify-between py-1"><span class="font-mono">${esc(n)}</span><button onclick="unholdPkg('${esc(n)}')" style="color:var(--accent)" class="font-bold">Unhold</button></div>`).join('') : 'None held.'}</div>
+      <div class="mt-3 flex flex-wrap gap-2">${ex.length ? ex.map(n => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[13px] font-bold">${esc(n)} <button onclick="removeExclude('${esc(n)}')">×</button></span>`).join('') : '<span class="text-[13px] text-slate-400">' + esc(t('none_excluded')) + '</span>'}</div>
+      <p class="mt-4 text-sm font-bold">${t('held_title')}</p>
+      <div class="mt-2 text-sm text-slate-300">${held.length ? held.map(n => `<div class="flex justify-between py-1"><span class="font-mono">${esc(n)}</span><button onclick="unholdPkg('${esc(n)}')" style="color:var(--accent)" class="font-bold">${t('unhold')}</button></div>`).join('') : esc(t('none_held'))}</div>
     </div>
     <div class="mt-4 flex flex-wrap gap-2">
-      <button onclick="cleanUp()" class="btn-ios rounded-full bg-white/10 px-4 py-2.5 text-sm font-bold">Clean up</button>
-      <button onclick="simulate(); closeSettings();" class="btn-ios rounded-full bg-white/10 px-4 py-2.5 text-sm font-bold">Preview (dry-run)</button>
+      <button onclick="cleanUp()" class="btn-ios rounded-full bg-white/10 px-4 py-2.5 text-sm font-bold">${t('cleanup')}</button>
+      <button onclick="simulate(); closeSettings();" class="btn-ios rounded-full bg-white/10 px-4 py-2.5 text-sm font-bold">${t('preview')} (dry-run)</button>
     </div>
-    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios w-full rounded-full py-3 text-sm font-bold text-white" style="background:var(--accent)">Save</button></div>
+    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios w-full rounded-full py-3 text-sm font-bold text-white" style="background:var(--accent)">${t('save')}</button></div>
   </div>`;
 }
 
@@ -278,5 +278,5 @@ function removeExclude(n) { draft.exclude = (draft.exclude || []).filter(x => x 
 async function saveSettings() {
   const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
   if (r.ok) { current.settings = draft; applyTheme(draft.theme); applyAppearance(); closeSettings(); refresh(); }
-  else alert('Save settings failed.');
+  else alert(t('save_failed'));
 }
