@@ -4,188 +4,189 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ubuntu Update — Host</title>
-<!-- PWA: thêm vào màn hình chính -->
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
-<meta name="theme-color" content="#1e0f3d">
+<meta name="theme-color" content="#070b14">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ubuntu Update">
-<meta name="description" content="Xem gói nào có bản mới và cập nhật máy host Ubuntu Server bằng một chạm.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Ubuntu+Sans:ital,wght@0,400..700;1,400..700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="stylesheet" href="/static/css/app.css">
-<style type="text/tailwindcss">
-  @custom-variant dark (&:where(.dark, .dark *));
-  @theme {
-    --font-sans: "Ubuntu Sans", "Ubuntu", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --font-mono: "Ubuntu Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
-  /* Dịu mắt: kính đặc hơn, blur vừa phải, không còn highlight trắng chói */
-  :root { --radius: 24px; }
-  body.radius-sharp { --radius: 8px; }
-  body.radius-rounded { --radius: 24px; }
-  body.radius-squircle { --radius: 20px; }
-  body.radius-pill { --radius: 32px; }
-  .glass {
-    @apply relative overflow-hidden border border-slate-200/90 bg-white/85 shadow-[0_1px_10px_rgba(0,0,0,0.05)] backdrop-blur-xl backdrop-saturate-125;
-    border-radius: var(--radius);
-  }
-  .glass::before {
-    content: "";
-    @apply pointer-events-none absolute inset-0;
-    background: linear-gradient(180deg, rgba(255,255,255,.28) 0%, transparent 28%);
-  }
-  .glass-dark {
-    @apply relative overflow-hidden rounded-[24px] border border-slate-700/60 bg-slate-800/90 shadow-[0_1px_10px_rgba(0,0,0,0.12)] backdrop-blur-xl;
-  }
-  @media (prefers-color-scheme: dark) {
-    .glass { @apply border-slate-700/70 bg-slate-800/80 shadow-[0_1px_10px_rgba(0,0,0,0.25)]; }
-  }
-  .dark .glass { @apply border-slate-700/70 bg-slate-800/80 shadow-[0_1px_10px_rgba(0,0,0,0.25)]; }
-  .btn-ios { @apply active:scale-[0.98] transition-all duration-150 cursor-pointer; }
-  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-  @keyframes slide-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
-  .rise { animation: rise .4s ease both; }
-  .slide-in { animation: slide-in .25s ease both; }
-  /* Chế độ dịu mắt: tắt hẳn mảng màu nền, kính gần như đặc */
-  body.soft .blob { display: none; }
-  body.soft .glass { background: rgba(255,255,255,.94); backdrop-filter: blur(10px); }
-  body.soft.dark .glass, .dark body.soft .glass { background: rgba(30,41,59,.92); }
-</style>
 </head>
-<body class="soft min-h-screen font-sans text-slate-800 antialiased selection:bg-orange-200 dark:bg-[#17181c] dark:text-slate-200">
-  <!-- Nền dịu: mảng màu rất nhạt, mờ, không trôi mạnh -->
-  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#f3f1ed] dark:bg-[#17181c]">
-    <div class="blob absolute -top-24 -left-24 h-[420px] w-[420px] rounded-full bg-orange-200/25 blur-3xl"></div>
-    <div class="blob absolute top-[10%] right-[-60px] h-[380px] w-[380px] rounded-full bg-stone-300/30 blur-3xl"></div>
-    <div class="blob absolute bottom-[-100px] right-[22%] h-[420px] w-[420px] rounded-full bg-emerald-100/30 blur-3xl"></div>
+<body class="min-h-screen antialiased selection:bg-sky-500/25">
+  <!-- Nền kính mờ iOS -->
+  <div class="ios-wallpaper">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
   </div>
 
-  <main class="mx-auto max-w-3xl px-4 pt-8 pb-12 sm:px-6">
-    <!-- Header trở lại 1 hàng như ban đầu: trái là icon + tiêu đề, phải là
-         "Đang tải" + "Cài đặt" ở trên cùng. Lỗi trước: mình đổi header thành
-         flex-col trên mobile nên 2 nút này nhảy xuống dưới thanh PWA.
-         Thanh PWA giờ tách ra thành section riêng, full-width, nằm DƯỚI header. -->
-    <header class="rise flex items-start justify-between gap-3">
-      <div class="min-w-0 flex-1">
-        <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#9a4a26]">Ubuntu Server &nbsp;•&nbsp; Host Mode</p>
-        <div class="mt-2 flex items-center gap-3">
-          <svg class="h-[72px] w-[72px] shrink-0 shadow-lg" style="border-radius: calc(var(--radius) - 4px)" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="8" y="8" width="496" height="496" rx="116" fill="#3b82f6" opacity=".18" filter="url(#nGlow)"/><rect width="512" height="512" rx="116" fill="#1e0f3d"/><defs><filter id="nGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter><filter id="nSoft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="30"/></filter><filter id="nShadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity=".22"/></filter><linearGradient id="nTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs><ellipse cx="256" cy="40" rx="200" ry="110" fill="#ffffff" opacity=".1" filter="url(#nSoft)"/><g filter="url(#nGlow)"><rect x="116" y="156" width="280" height="92" rx="26" fill="var(--accent, #ff7a2f)" opacity=".28"/></g><g filter="url(#nShadow)"><rect x="116" y="300" width="280" height="92" rx="26" fill="#ffffff" opacity=".16"/><rect x="116" y="228" width="280" height="92" rx="26" fill="#ffffff" opacity=".32"/><rect x="116" y="156" width="280" height="92" rx="26" fill="var(--accent, #ff7a2f)"/></g><rect x="116" y="156" width="280" height="18" rx="9" fill="url(#nTop)"/><rect x="116" y="228" width="280" height="18" rx="9" fill="url(#nTop)"/><rect x="116" y="300" width="280" height="18" rx="9" fill="url(#nTop)"/><path d="M256 176 L284 202 L268 202 L268 232 L244 232 L244 202 L228 202 Z" fill="#ff7a2f" opacity=".25" transform="translate(0 3)"/><path d="M256 176 L284 202 L268 202 L268 232 L244 232 L244 202 L228 202 Z" fill="#ffffff"/></svg>
-          <div class="min-w-0">
-            <h1 class="text-[34px] leading-[1.08] font-bold tracking-tight text-slate-900 sm:text-[38px] dark:text-slate-100" data-i18n="app_title">Cập nhật<br>Ubuntu</h1>
-            <p class="mt-1 font-mono text-[12px] text-slate-500">Ubuntu Update • v1.0 • Go + Tailwind 4</p>
-          </div>
+  <!-- Toast thông báo kiểu Dynamic Island -->
+  <div id="iosToast" class="ios-toast" role="status" aria-live="polite"></div>
+
+  <!-- Top Navigation Bar (iOS Sticky Translucent) -->
+  <nav class="glass-nav sticky top-0 z-30">
+    <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex min-w-0 items-center gap-3">
+        <img src="/icons/icon-192.png" alt="Ubuntu Update" class="h-10 w-10 shrink-0 rounded-[12px] shadow-md ring-1 ring-white/20">
+        <div class="min-w-0">
+          <h1 class="truncate text-[17px] font-bold tracking-tight" data-i18n="app_name">Ubuntu Update</h1>
+          <p class="truncate text-[11.5px] font-medium opacity-60" id="navSubtitle">Host Mode</p>
         </div>
-        <p class="mt-3 max-w-md text-[15px] leading-relaxed text-slate-600 dark:text-slate-300" data-i18n="subtitle">Giao diện dịu mắt — xem gói nào có bản mới và cập nhật máy host bằng một chạm.</p>
       </div>
-      <div class="flex shrink-0 flex-col items-end gap-2">
-        <span class="glass rounded-full px-3.5 py-2 text-xs font-bold">
-          <span id="dot" class="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-600"></span><span id="statusPill" data-i18n="loading">Đang tải…</span>
+
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="glass-pill hidden items-center gap-2 px-3 py-1.5 text-xs font-semibold sm:inline-flex">
+          <span id="dot" class="h-2 w-2 rounded-full bg-amber-500"></span>
+          <span id="statusPill" data-i18n="loading">Đang tải…</span>
         </span>
-        <button onclick="openSettings()" class="btn-ios glass flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold" title="Cài đặt">
+        <button onclick="openSettings()" class="glass-pill btn-ios flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-semibold" data-i18n-title="settings">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span data-i18n="settings">Cài đặt</span>
         </button>
       </div>
-    </header>
+    </div>
+  </nav>
 
-    <!-- Thanh PWA: section riêng, full-width, dưới header — không còn nằm trong
-         cột trái của header nên không chèn 2 nút trên cùng nữa. -->
-    <section id="pwaBar" class="glass rise mt-4 px-4 py-3">
+  <main class="mx-auto max-w-4xl space-y-5 px-4 pt-5 pb-16 sm:px-6">
+    <!-- PWA Install Banner (gọn gàng) -->
+    <section id="pwaBar" class="glass-card rise px-4 py-3.5">
       <div class="flex items-center gap-3">
-        <svg class="h-11 w-11 shrink-0 rounded-[12px] shadow-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="8" y="8" width="496" height="496" rx="116" fill="#3b82f6" opacity=".18" filter="url(#nGlow)"/><rect width="512" height="512" rx="116" fill="#1e0f3d"/><defs><filter id="nGlow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter><filter id="nSoft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="30"/></filter><filter id="nShadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity=".22"/></filter></defs><ellipse cx="256" cy="40" rx="200" ry="110" fill="#ffffff" opacity=".1" filter="url(#nSoft)"/><g filter="url(#nGlow)"><rect x="116" y="156" width="280" height="92" rx="26" fill="var(--accent, #ff7a2f)" opacity=".28"/></g><g filter="url(#nShadow)"><rect x="116" y="300" width="280" height="92" rx="26" fill="#ffffff" opacity=".16"/><rect x="116" y="228" width="280" height="92" rx="26" fill="#ffffff" opacity=".32"/><rect x="116" y="156" width="280" height="92" rx="26" fill="var(--accent, #ff7a2f)"/></g><rect x="116" y="156" width="280" height="46" rx="23" fill="#ffffff" opacity=".12"/><path d="M256 176 L284 202 L268 202 L268 232 L244 232 L244 202 L228 202 Z" fill="#ff7a2f" opacity=".25" transform="translate(0 3)"/><path d="M256 176 L284 202 L268 202 L268 232 L244 232 L244 202 L228 202 Z" fill="#ffffff"/></svg>
+        <img src="/icons/icon-192.png" alt="" class="h-10 w-10 shrink-0 rounded-[11px] shadow-sm">
         <div class="min-w-0 flex-1">
-          <b class="text-sm" data-i18n="pwa_title">Thêm app vào màn hình chính</b>
-          <p class="text-[13px] text-slate-500 dark:text-slate-400" data-i18n="pwa_sub">Mở như app thật, không cần mở trình duyệt mỗi lần.</p>
+          <p class="text-[14px] font-semibold" data-i18n="pwa_title">Thêm app vào màn hình chính</p>
+          <p class="text-[12.5px] opacity-65" data-i18n="pwa_sub">Mở như app thật, không cần mở trình duyệt mỗi lần.</p>
         </div>
-        <button onclick="dismissPWA()" aria-label="Đóng thông báo thêm vào màn hình chính" title="Đóng — sẽ không hiện lại trong 7 ngày" class="btn-ios flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900/10 text-lg font-bold leading-none text-slate-500 hover:bg-slate-900/20 dark:bg-white/10 dark:text-slate-300">×</button>
+        <button id="btnInstall" onclick="installPWA()" class="btn-ios btn-accent shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold text-white" data-i18n="install_app">Cài đặt</button>
+        <button onclick="dismissPWA()" class="btn-glass-icon shrink-0 text-base" data-i18n-title="close">×</button>
       </div>
-      <button id="btnInstall" onclick="installPWA()" class="btn-ios btn-primary mt-3 w-full rounded-full px-4 py-2.5 text-sm font-bold text-white" data-i18n="install_app">Cài đặt app</button>
     </section>
-    <p id="pwaShowAgain" class="mt-2 hidden text-[12px] text-slate-500"><button onclick="showPWA()" class="underline" data-i18n="pwa_show_again">Hiện lại thông báo thêm vào màn hình chính</button> <span data-i18n="pwa_dismissed_note">— đã tắt, bấm để hiện lại.</span></p>
-    <p id="pwaHint" class="mt-2 hidden text-[13px] leading-relaxed text-slate-500" data-i18n="pwa_hint">Trên iPhone/iPad: bấm nút Chia sẻ ở dưới Safari → Thêm vào Màn hình chính. Trên Android/Chrome: bấm Cài đặt app ở trên, hoặc menu ⋮ → Cài đặt ứng dụng.</p>
+    <p id="pwaShowAgain" class="hidden text-center text-xs opacity-60"><button onclick="showPWA()" class="underline" data-i18n="pwa_show_again">Hiện lại thông báo thêm vào màn hình chính</button></p>
+    <p id="pwaHint" class="glass-card hidden px-4 py-3 text-xs leading-relaxed opacity-80" data-i18n="pwa_hint"></p>
 
-    <section class="rise relative mt-6 overflow-hidden rounded-[24px] bg-[#3d3340] p-5 text-slate-100 shadow-[0_4px_16px_rgba(0,0,0,0.12)] sm:p-6">
-      <div class="relative">
-        <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300" data-i18n="managing">Đang quản lý</p>
-        <p id="hostInfo" class="mt-1.5 text-[21px] font-bold leading-tight">—</p>
-        <p id="modeInfo" class="mt-1 text-sm text-slate-300">—</p>
-        <div class="mt-3 flex flex-wrap gap-2 text-xs font-medium">
-          <span class="rounded-full bg-white/10 px-3 py-1.5"><span data-i18n="kernel">Kernel</span>: <b id="kernel">—</b></span>
-          <span class="rounded-full bg-white/10 px-3 py-1.5"><span data-i18n="uptime">Uptime</span>: <b id="uptime">—</b></span>
-          <span class="rounded-full bg-white/10 px-3 py-1.5"><span data-i18n="disk">Ổ đĩa</span>: <b id="disk">—</b></span>
+    <!-- Reboot Required Banner -->
+    <section id="rebootBanner" class="glass-card gold-border rise hidden px-5 py-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-[15px] font-bold text-amber-600 dark:text-amber-400" data-i18n="reboot_title">Cần khởi động lại máy host</p>
+          <p class="mt-0.5 text-[13px] opacity-75" data-i18n="reboot_desc">Đã cài kernel / thư viện hệ thống mới. Khởi động lại để áp dụng.</p>
+        </div>
+        <button onclick="rebootHost()" class="btn-ios shrink-0 rounded-full bg-amber-500 px-4 py-2 text-[13px] font-bold text-white shadow-md" data-i18n="reboot_btn">Khởi động lại</button>
+      </div>
+    </section>
+
+    <!-- Hero Host Card + Bento Stats -->
+    <section class="rise grid gap-4 md:grid-cols-12">
+      <!-- Host Overview Card -->
+      <div class="glass-card flex flex-col justify-between p-5 md:col-span-7">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-[0.12em]" style="color:var(--accent)" data-i18n="managing">Đang quản lý</span>
+            <span id="modeBadge" class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">HOST</span>
+          </div>
+          <h2 id="hostInfo" class="mt-1.5 text-[22px] font-bold leading-snug tracking-tight">—</h2>
+          <p id="modeInfo" class="mt-0.5 text-[13px] opacity-65">—</p>
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-2 text-[12px] font-medium">
+          <span class="rounded-xl px-2.5 py-1.5" style="background:var(--surface-subtle)"><span class="opacity-60" data-i18n="kernel">Kernel</span>: <b id="kernel" class="font-mono">—</b></span>
+          <span class="rounded-xl px-2.5 py-1.5" style="background:var(--surface-subtle)"><span class="opacity-60" data-i18n="uptime">Uptime</span>: <b id="uptime">—</b></span>
+          <span class="rounded-xl px-2.5 py-1.5" style="background:var(--surface-subtle)"><span class="opacity-60" data-i18n="disk">Ổ đĩa</span>: <b id="disk">—</b></span>
+        </div>
+      </div>
+
+      <!-- 2x2 Bento Stats -->
+      <div class="grid grid-cols-2 gap-3 md:col-span-5">
+        <div class="glass-card flex flex-col justify-between p-4">
+          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_new">Gói có bản mới</span>
+          <span id="count" class="mt-2 text-[32px] font-bold leading-none tracking-tight">—</span>
+        </div>
+        <div class="glass-card flex flex-col justify-between p-4">
+          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_sec">Bản vá bảo mật</span>
+          <span id="secCount" class="mt-2 text-[32px] font-bold leading-none tracking-tight text-rose-500">—</span>
+        </div>
+        <div class="glass-card flex flex-col justify-between p-4">
+          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_last">Kiểm tra cuối</span>
+          <span id="lastCheck" class="mt-1.5 text-[13px] font-bold leading-snug">—</span>
+        </div>
+        <div class="glass-card flex flex-col justify-between p-4">
+          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_state">Trạng thái</span>
+          <span id="state" class="mt-1.5 truncate text-[13px] font-bold leading-snug">—</span>
         </div>
       </div>
     </section>
 
-    <div id="rebootBanner" class="glass gold-border rise mt-4 hidden px-4 py-3.5">
-      <div class="relative flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm"><b class="text-amber-700 dark:text-amber-400" data-i18n="reboot_title">Cần khởi động lại máy host</b><br><span class="text-slate-600 dark:text-slate-300" data-i18n="reboot_desc">Đã cài kernel / thư viện hệ thống mới. Khởi động lại để áp dụng.</span></div>
-        <button onclick="rebootHost()" class="btn-ios shrink-0 rounded-full bg-amber-600 px-4 py-2.5 text-sm font-bold text-white" data-i18n="reboot_btn">Khởi động lại</button>
+    <!-- Quick Action Bar -->
+    <section class="rise flex flex-wrap items-center gap-2.5">
+      <button id="btnCheck" onclick="check()" class="btn-ios btn-accent min-w-[150px] flex-1 rounded-2xl px-5 py-3 text-[14.5px] font-semibold text-white" data-i18n="check_updates">Kiểm tra cập nhật</button>
+      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-success min-w-[150px] flex-1 rounded-2xl px-5 py-3 text-[14.5px] font-semibold text-white" data-i18n="update_all">Cập nhật tất cả</button>
+      <button onclick="simulate()" class="btn-ios glass-pill rounded-2xl px-4 py-3 text-[14px] font-semibold" data-i18n="preview">Xem trước</button>
+      <button onclick="cleanUp()" class="btn-ios glass-pill rounded-2xl px-4 py-3 text-[14px] font-semibold" data-i18n="cleanup">Dọn dẹp</button>
+    </section>
+
+    <!-- Status Message Line -->
+    <div id="message" class="glass-card rise px-4 py-3 text-[13.5px] font-medium opacity-90" data-i18n="loading">Đang tải…</div>
+
+    <!-- Dry-run Preview Box -->
+    <div id="simulateBox" class="glass-terminal rise hidden p-4">
+      <div class="flex items-center justify-between gap-2">
+        <b class="text-[13.5px]" data-i18n="preview_title">Xem trước (dry-run) — chưa cài gì cả</b>
+        <button onclick="document.getElementById('simulateBox').classList.add('hidden')" class="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white hover:bg-white/25" data-i18n="close">Đóng</button>
       </div>
+      <pre id="simulateOut" class="mt-3 max-h-[240px] overflow-auto rounded-xl bg-black/40 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
     </div>
 
-    <section class="rise mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div class="glass p-5"><p class="relative text-[30px] leading-none font-bold text-slate-900 dark:text-slate-100"><span id="count">—</span></p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_new">Gói có bản mới</p></div>
-      <div class="glass p-5"><p class="relative text-[30px] leading-none font-bold text-red-700"><span id="secCount">—</span></p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_sec">Bản vá bảo mật</p></div>
-      <div class="glass p-5"><p id="lastCheck" class="relative text-[16px] leading-snug font-bold">—</p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_last">Lần kiểm tra cuối</p></div>
-      <div class="glass p-5"><p id="state" class="relative text-[16px] leading-snug font-bold">—</p><p class="relative mt-2 text-[13px] text-slate-600 dark:text-slate-300" data-i18n="stat_state">Trạng thái</p></div>
+    <!-- Search & iOS Segmented Filter -->
+    <section class="rise flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="glass-pill flex flex-1 items-center gap-2.5 px-4 py-2.5">
+        <svg class="h-4 w-4 shrink-0 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input id="q" type="search" placeholder="Tìm gói…  (⌘K)" oninput="renderList()" class="w-full bg-transparent text-[14.5px] outline-none placeholder:opacity-50">
+        <kbd class="hidden rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold opacity-55 sm:inline" style="background:var(--surface-subtle)">⌘K</kbd>
+      </div>
+
+      <div class="ios-segmented self-start sm:self-auto">
+        <button data-filter="all" onclick="setFilter('all')" class="filter-btn seg-btn active"><span data-i18n="all">Tất cả</span> <span class="opacity-65" id="countAll"></span></button>
+        <button data-filter="security" onclick="setFilter('security')" class="filter-btn seg-btn"><span data-i18n="security">Bảo mật</span> <span class="opacity-65" id="countSec"></span></button>
+        <button data-filter="other" onclick="setFilter('other')" class="filter-btn seg-btn"><span data-i18n="other">Khác</span> <span class="opacity-65" id="countOther"></span></button>
+      </div>
     </section>
 
-    <section class="rise mt-5 flex flex-wrap gap-2.5">
-      <button id="btnCheck" onclick="check()" class="btn-ios btn-primary min-w-[160px] flex-1 rounded-full px-5 py-3.5 text-[16px] font-bold text-white disabled:opacity-60">Kiểm tra cập nhật</button>
-      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-primary-green min-w-[160px] flex-1 rounded-full px-5 py-3.5 text-[16px] font-bold text-white disabled:opacity-50">Cập nhật tất cả</button>
-      <button onclick="simulate()" class="btn-ios glass rounded-full px-5 py-3.5 text-[15px] font-bold" data-i18n="preview">Xem trước</button>
+    <!-- Package List -->
+    <section class="rise">
+      <p id="listTitle" class="mb-2 px-1 text-[11.5px] font-bold uppercase tracking-[0.08em] opacity-55">Có bản mới</p>
+      <div id="list" class="glass-card"></div>
     </section>
 
-    <div id="message" class="glass rise mt-4 px-4 py-3.5 text-sm leading-relaxed">Đang tải…</div>
-    <div id="simulateBox" class="glass-dark rise mt-3 hidden p-4">
-      <div class="relative flex items-center justify-between"><b class="text-sm text-slate-100" data-i18n="preview_title">Xem trước (dry-run) — chưa cài gì cả</b><button onclick="document.getElementById('simulateBox').classList.add('hidden')" class="rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-white" data-i18n="close">Đóng</button></div>
-      <pre id="simulateOut" class="relative mt-2 max-h-[220px] overflow-auto rounded-xl bg-black/25 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
-    </div>
+    <!-- Tabbed History & Terminal Log -->
+    <section class="rise">
+      <div class="mb-3 flex items-center justify-between">
+        <div class="ios-segmented">
+          <button id="tabHistory" onclick="setBottomTab('history')" class="seg-btn active" data-i18n="history_title">Lịch sử cập nhật</button>
+          <button id="tabLog" onclick="setBottomTab('log')" class="seg-btn" data-i18n="log_title">Nhật ký</button>
+        </div>
+        <button onclick="refresh()" class="text-xs font-semibold" style="color:var(--accent)" data-i18n="refresh">Làm mới</button>
+      </div>
 
-    <div class="glass rise mt-5 flex items-center gap-2.5 rounded-full px-4 py-3">
-      <svg class="h-[18px] w-[18px] shrink-0 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-      <input id="q" type="search" placeholder="Tìm gói…  ví dụ: curl, openssl, docker" oninput="renderList()" class="w-full bg-transparent text-[16px] outline-none placeholder:text-slate-500 dark:placeholder:text-slate-400">
-      <span class="hidden rounded-full bg-slate-900/10 px-2.5 py-1 text-xs font-bold text-slate-600 sm:inline dark:bg-white/10 dark:text-slate-300">⌘K</span>
-    </div>
+      <div id="panelHistory" class="glass-card p-4">
+        <div id="history" class="space-y-2 text-[13.5px]"></div>
+      </div>
 
-    <div class="rise mt-4 flex gap-2">
-      <button data-filter="all" onclick="setFilter('all')" class="filter-btn btn-ios btn-primary rounded-full px-4 py-2 text-sm font-bold text-white"><span data-i18n="all">Tất cả</span> <span class="f-count" id="countAll"></span></button>
-      <button data-filter="security" onclick="setFilter('security')" class="filter-btn btn-ios glass rounded-full px-4 py-2 text-sm font-bold"><span data-i18n="security">Bảo mật</span> <span class="f-count" id="countSec"></span></button>
-      <button data-filter="other" onclick="setFilter('other')" class="filter-btn btn-ios glass rounded-full px-4 py-2 text-sm font-bold"><span data-i18n="other">Khác</span> <span class="f-count" id="countOther"></span></button>
-    </div>
-
-    <p id="listTitle" class="mt-5 mb-2 px-1 text-[12px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">Có bản mới</p>
-    <div id="list" class="glass rise"></div>
-
-    <section class="glass rise mt-5 p-5">
-      <div class="relative flex items-center justify-between"><h3 class="text-[15px] font-bold" data-i18n="history_title">Lịch sử cập nhật</h3><button onclick="refresh()" class="text-xs font-bold" style="color:var(--accent)" data-i18n="refresh">Làm mới</button></div>
-      <div id="history" class="relative mt-3 space-y-2 text-sm">Chưa có lịch sử.</div>
+      <div id="panelLog" class="glass-terminal hidden p-4">
+        <p class="mb-2.5 text-xs text-slate-400" data-i18n="log_hint"></p>
+        <pre id="log" class="max-h-[260px] overflow-auto rounded-xl bg-black/40 p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
+      </div>
     </section>
-
-    <section class="glass-dark rise mt-5 p-5 text-slate-100">
-      <h3 class="relative text-[15px] font-bold" data-i18n="log_title">Nhật ký</h3>
-      <p class="relative mt-1 mb-3 text-[13px] text-slate-300/80" data-i18n="log_hint">Nếu cập nhật lỗi, xem log ở đây. Lỗi hay gặp nhất: container chưa chạy privileged + pid: host.</p>
-      <pre id="log" class="relative max-h-[220px] overflow-auto rounded-2xl bg-black/25 p-3.5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
-    </section>
-
-    <p class="mt-5 text-center font-mono text-xs text-slate-500 dark:text-slate-400" data-i18n="footer_note">Go + Tailwind CSS 4 • Font Ubuntu Sans • Chế độ dịu mắt bật mặc định</p>
   </main>
 
-  <!-- ===== BẢNG CÀI ĐẶT — nội dung do static/js/settings.js render (kiểu AppManager) ===== -->
-  <div id="settingsOverlay" onclick="if(event.target===this) closeSettings()" class="fixed inset-0 z-50 hidden items-start justify-end bg-black/30 p-0 backdrop-blur-sm sm:p-4">
-    <div class="slide-in m-0 h-full w-full overflow-y-auto sm:m-0 sm:h-auto sm:max-h-[92vh] sm:w-[480px] sm:rounded-[24px]" style="background:#0b0f1e;border-radius:0">
+  <!-- Settings Drawer (iOS Glass Sheet) -->
+  <div id="settingsOverlay" onclick="if(event.target===this) closeSettings()" class="fixed inset-0 z-50 hidden items-stretch justify-end bg-black/35 backdrop-blur-sm">
+    <div class="settings-sheet slide-in h-full w-full overflow-y-auto sm:w-[440px]">
       <div id="settingsBody"></div>
     </div>
   </div>
 
-  <!-- Frontend đã tách riêng, mỗi file < 250 dòng, sửa 1 chỗ không sợ vỡ chỗ khác -->
   <script src="/static/js/icons.js"></script>
   <script src="/static/js/i18n.js"></script>
   <script src="/static/js/pwa.js"></script>
