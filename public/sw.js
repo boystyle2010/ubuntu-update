@@ -1,9 +1,5 @@
-/* Ubuntu Update — Service Worker (PWA, offline shell) */
-const CACHE = 'ubuntu-update-v2';
-// NOTE: CORE used to contain '/' — the main page needs Basic Auth and returns
-// 401, so caches.addAll() failed, the service worker never installed and the
-// PWA broke. Fix: only cache public static files, never '/'.
-// (v2: removed the deleted '/icons/app.svg' from the precache list.)
+/* Ubuntu Update — Service Worker (v3, safe with cookie auth) */
+const CACHE = 'ubuntu-update-v3';
 const CORE = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,22 +14,27 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
-// API is always fetched fresh from the network; pages + icons are
-// cache-first, so the shell still opens offline.
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith('/api/')) return; // never cache the API
-  e.respondWith(
-    caches.match(e.request).then((hit) =>
-      hit || fetch(e.request).then((res) => {
-        // Only cache successful responses: a cached 401 (logged out) would
-        // keep being served from cache even after logging in.
+  // Tuyệt đối không cache API, trang chính (/) hay trang đăng nhập (/login)
+  if (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/api/')) {
+    return;
+  }
+  // Cache-first cho icon/manifest; Network-first cho /static/ để luôn nhận bản mới
+  if (url.pathname.startsWith('/static/')) {
+    e.respondWith(
+      fetch(e.request).then((res) => {
         if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
         }
         return res;
-      }).catch(() => caches.match('/manifest.webmanifest'))
-    )
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  e.respondWith(
+    caches.match(e.request).then((hit) => hit || fetch(e.request))
   );
 });
