@@ -39,10 +39,10 @@ type Settings struct {
 type HistoryEntry struct {
 	Time       string   `json:"time"`
 	Action     string   `json:"action"`
-	ActionCode string   `json:"action_code,omitempty"` // upgrade_all | upgrade_one | auto_security
+	ActionCode string   `json:"action_code,omitempty"`
 	Target     string   `json:"target,omitempty"`
 	Result     string   `json:"result"`
-	ResultCode string   `json:"result_code,omitempty"` // ok | failed
+	ResultCode string   `json:"result_code,omitempty"`
 	Packages   []string `json:"packages"`
 }
 
@@ -76,13 +76,15 @@ type State struct {
 }
 
 var (
-	hostMode    = os.Getenv("HOST_MODE") == "1"
-	password    = os.Getenv("UPDATE_GUI_PASSWORD")
-	nsenter     = []string{"nsenter", "--target", "1", "--mount", "--uts", "--ipc", "--net", "--pid", "--"}
-	mu          sync.Mutex
-	aptMu       sync.Mutex
-	lastCheckAt time.Time
-	state       = State{
+	appVersion   = "dev"
+	assetVersion = ""
+	hostMode     = os.Getenv("HOST_MODE") == "1"
+	password     = os.Getenv("UPDATE_GUI_PASSWORD")
+	nsenter      = []string{"nsenter", "--target", "1", "--mount", "--uts", "--ipc", "--net", "--pid", "--"}
+	mu           sync.Mutex
+	aptMu        sync.Mutex
+	lastCheckAt  time.Time
+	state        = State{
 		Packages:    []Package{},
 		Log:         []string{},
 		Message:     "Chưa kiểm tra lần nào. Bấm nút Kiểm tra cập nhật.",
@@ -109,6 +111,11 @@ var (
 )
 
 func init() {
+	if appVersion == "" || appVersion == "dev" {
+		assetVersion = fmt.Sprintf("dev-%d", time.Now().Unix())
+	} else {
+		assetVersion = appVersion
+	}
 	if hostMode {
 		state.Mode = "HOST — máy Ubuntu Server thật"
 		state.ModeCode = "host"
