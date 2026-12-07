@@ -134,7 +134,6 @@ func securityHeaders(next http.Handler) http.Handler {
 func requirePageAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if password == "" {
-			// Dev mode (no password set): still issue a CSRF cookie so POST APIs work
 			if _, err := r.Cookie(csrfCookieName); err != nil {
 				setAuthCookies(w, r, "", randomToken(24), int(sessionTTL.Seconds()))
 			}
@@ -193,7 +192,7 @@ func handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = tmplLogin.Execute(w, nil)
+	_ = tmplLogin.Execute(w, map[string]string{"Version": assetVersion})
 }
 
 func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
