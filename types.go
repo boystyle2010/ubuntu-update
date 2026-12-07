@@ -117,8 +117,14 @@ var (
 func init() {
 	if appVersion == "" || appVersion == "dev" {
 		assetVersion = fmt.Sprintf("dev-%d", time.Now().Unix())
+		state.AppVersion = "dev" // <-- THÊM
 	} else {
 		assetVersion = appVersion
+		if strings.HasPrefix(appVersion, "sha-") && len(appVersion) > 11 { // <-- THÊM (5 dòng)
+			state.AppVersion = appVersion[:11]
+		} else {
+			state.AppVersion = appVersion
+		}
 	}
 	if hostMode {
 		state.Mode = "HOST — máy Ubuntu Server thật"
@@ -132,17 +138,17 @@ func init() {
 func setMessage(code string, n, sec int) {
 	switch code {
 	case "checking_host":
-		state.Message = "Đang kiểm tra cập nhật trên HOST..."
+		state.Message = "Checking for updates on HOST..."
 	case "check_failed":
-		state.Message = "apt-get update trên host bị lỗi — xem log. Kiểm tra container có privileged + pid: host chưa."
+		state.Message = "apt-get update failed on host — check Terminal Log."
 	case "found_n":
-		state.Message = fmt.Sprintf("Tìm thấy %d gói có bản mới trên HOST (%d bảo mật).", n, sec)
+		state.Message = fmt.Sprintf("Found %d upgradable packages on HOST (%d security).", n, sec)
 	case "uptodate":
-		state.Message = "HOST đã cập nhật mới nhất. Không có gói nào cần cập nhật."
+		state.Message = "HOST is fully up to date. No packages need updating."
 	case "upgrade_done":
-		state.Message = "Cập nhật HOST xong."
+		state.Message = "HOST update completed."
 	case "upgrade_failed":
-		state.Message = "Cập nhật HOST có lỗi, xem log bên dưới."
+		state.Message = "HOST update failed — check Terminal Log."
 	}
 	state.MessageCode = code
 	state.MessageN = n
@@ -205,6 +211,7 @@ func loadState() {
 	state = s
 	state.Mode, state.Host, state.Settings = mode, host, settings
 	state.AuthEnabled = password != ""
+	state.AppVersion = appVersion
 	if state.ModeCode == "" {
 		state.ModeCode = "host"
 		if !hostMode {
