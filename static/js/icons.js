@@ -91,6 +91,74 @@ const APP_ICON_MAP = {
   'audiobookshelf':'audiobookshelf','ca-certificates':'openssl','vim':'bash','nano':'bash',
   'casaos':'casaos','casa-os':'casaos'
 };
+/* ===== Bộ Icon APT Hệ thống (không bao giờ hiển thị chữ cái) ===== */
+const SYS_ICONS = {
+  // Kernel, linux-headers, linux-tools, linux-perf, bpftool
+  'kernel-tool': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gKt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gKt)"/><rect x="148" y="148" width="216" height="216" rx="34" fill="#fff"/><rect x="196" y="196" width="120" height="120" rx="18" fill="#2563eb"/><g stroke="#fff" stroke-width="22" stroke-linecap="round"><path d="M204 104v34M256 104v34M308 104v34M204 374v34M256 374v34M308 374v34M104 204h34M104 256h34M104 308h34M374 204h34M374 256h34M374 308h34"/></g></svg>`,
+
+  // eBPF / Performance tracing (bpftool, linux-perf)
+  'bpf': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gBpf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#10b981"/><stop offset="1" stop-color="#047857"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gBpf)"/><path d="M104 276h74l40-108 58 176 42-104 30 36h60" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><circle cx="388" cy="276" r="20" fill="#fff"/></svg>`,
+
+  // Storage / Disk / Partition (parted, libparted, open-iscsi, lvm, nvme, btrfs)
+  'storage': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gSt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f43f5e"/><stop offset="1" stop-color="#be123c"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gSt)"/><rect x="116" y="138" width="280" height="236" rx="34" fill="#fff"/><circle cx="256" cy="240" r="68" fill="none" stroke="#be123c" stroke-width="24"/><circle cx="256" cy="240" r="20" fill="#be123c"/><rect x="156" y="328" width="96" height="18" rx="9" fill="#be123c"/><circle cx="344" cy="337" r="11" fill="#10b981"/></svg>`,
+
+  // Auth / Identity / Shadow (login.defs, passwd, sudo, pam, polkit)
+  'auth': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gAu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#5b21b6"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gAu)"/><path d="M256 106l120 52v96c0 78-52 138-120 158-68-20-120-80-120-158v-96z" fill="#fff"/><circle cx="256" cy="232" r="28" fill="#5b21b6"/><path d="M214 314c8-26 26-40 42-40s34 14 42 40" fill="none" stroke="#5b21b6" stroke-width="24" stroke-linecap="round"/></svg>`,
+
+  // Compression / Archive (zstd, libzstd, gzip, tar, xz, bzip2, zip)
+  'archive': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gAr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gAr)"/><rect x="128" y="116" width="256" height="280" rx="34" fill="#fff"/><rect x="234" y="116" width="44" height="170" fill="#b45309" opacity=".2"/><path d="M256 140v126" stroke="#b45309" stroke-width="22" stroke-dasharray="16 18" stroke-linecap="round"/><rect x="220" y="274" width="72" height="54" rx="14" fill="#b45309"/><circle cx="256" cy="301" r="10" fill="#fff"/></svg>`,
+
+  // Unicode / i18n / Locales / Fonts (libicu*, locales, tzdata)
+  'locale': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gLo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#3730a3"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gLo)"/><circle cx="256" cy="256" r="124" fill="none" stroke="#fff" stroke-width="24"/><ellipse cx="256" cy="256" rx="56" ry="124" fill="none" stroke="#fff" stroke-width="22"/><path d="M136 216h240M136 296h240" stroke="#fff" stroke-width="22"/></svg>`,
+
+  // Network / Netplan / Routing / Firewall
+  'network': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gNw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gNw)"/><circle cx="256" cy="154" r="34" fill="#fff"/><circle cx="156" cy="336" r="34" fill="#fff"/><circle cx="356" cy="336" r="34" fill="#fff"/><path d="M256 188v68M256 256l-84 60M256 256l84 60" stroke="#fff" stroke-width="24" stroke-linecap="round"/></svg>`,
+
+  // Shared Library (lib*)
+  'library': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gLb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#475569"/><stop offset="1" stop-color="#1e293b"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#gLb)"/><path d="M256 116l120 62-120 62-120-62z" fill="#fff"/><path d="M136 256l120 62 120-62" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/><path d="M136 322l120 62 120-62" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/></svg>`
+};
+
+function genericPkgSvg(name) {
+  const palettes = [
+    ['#3b82f6', '#1d4ed8'], ['#8b5cf6', '#6d28d9'], ['#ec4899', '#be185d'],
+    ['#10b981', '#047857'], ['#f59e0b', '#b45309'], ['#06b6d4', '#0e7490']
+  ];
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const [c1, c2] = palettes[h % palettes.length];
+  const gid = 'gp' + (h % 9999);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#${gid})"/><path d="M256 118l114 64v148l-114 64-114-64V182z" fill="#fff"/><path d="M256 118v144m0 0l114-64m-114 64l-114-64" fill="none" stroke="${c2}" stroke-width="20" stroke-linejoin="round"/><path d="M256 262v132" stroke="${c2}" stroke-width="20"/></svg>`;
+}
+
+function appIconSvg(name) {
+  const n = (name || '').toLowerCase();
+  // 1. Khớp chính xác từ điển app quen thuộc
+  if (APP_ICON_MAP[n] && APP_ICONS[APP_ICON_MAP[n]]) return APP_ICONS[APP_ICON_MAP[n]];
+
+  // 2. Khớp thông minh cho các gói APT hệ thống
+  if (n.includes('bpf') || n.includes('perf')) return SYS_ICONS['bpf'];
+  if (n.startsWith('linux-image') || n === 'linux-generic') return APP_ICONS['linux'];
+  if (n.startsWith('linux-')) return SYS_ICONS['kernel-tool'];
+  if (n.includes('parted') || n.includes('iscsi') || n.includes('lvm') || n.includes('nvme') || n.includes('btrfs') || n.includes('e2fs') || n.includes('mdadm')) return SYS_ICONS['storage'];
+  if (n.includes('passwd') || n.includes('login') || n.includes('sudo') || n.includes('pam') || n.includes('polkit') || n.includes('gpg') || n.includes('gnupg')) return SYS_ICONS['auth'];
+  if (n.includes('zstd') || n.includes('gzip') || n.includes('bzip') || n.includes('xz-utils') || n === 'tar' || n.includes('unzip') || n.includes('7zip')) return SYS_ICONS['archive'];
+  if (n.includes('icu') || n.includes('locale') || n.includes('tzdata') || n.startsWith('fonts-')) return SYS_ICONS['locale'];
+  if (n.includes('ssl') || n.includes('tls') || n.includes('crypto') || n.includes('gcrypt') || n.includes('krb5')) return APP_ICONS['openssl'];
+  if (n.includes('ssh')) return APP_ICONS['openssh'];
+  if (n.includes('docker') || n.includes('containerd')) return APP_ICONS['docker'];
+  if (n.includes('systemd') || n.includes('udev') || n.includes('dbus')) return APP_ICONS['systemd'];
+  if (n.includes('apt') || n.includes('dpkg')) return APP_ICONS['apt'];
+  if (n.includes('python')) return APP_ICONS['python'];
+  if (n.includes('netplan') || n.includes('iproute') || n.includes('iptables') || n.includes('nftables') || n.includes('dns') || n.includes('wireguard') || n.includes('network')) return SYS_ICONS['network'];
+  if (n.startsWith('lib')) return SYS_ICONS['library'];
+
+  // 3. Fallback: luôn trả về icon gói APT chuẩn (tuyệt đối không hiển thị chữ cái)
+  return genericPkgSvg(n);
+}
+
+function uiIcon(name, cls) {
+  return (UI_ICONS[name] || '').replace('<svg ', `<svg class="${cls || 'h-6 w-6'}" `);
+}
 function appIconSvg(name) {
   const slug = APP_ICON_MAP[name] || null;
   return slug && APP_ICONS[slug] ? APP_ICONS[slug] : null;
