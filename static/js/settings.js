@@ -1,4 +1,4 @@
-/* settings.js — Bảng Cài đặt phong cách iOS (Adaptive Light & Dark) */
+/* settings.js — Bảng Cài đặt iOS: Live Preview + Floating Save Bar đếm số thay đổi */
 let settingsPage = 'main';
 
 const THEME_COLORS = [
@@ -11,10 +11,63 @@ const THEME_COLORS = [
 const TEXT_SIZES = ['small', 'default', 'large', 'huge'];
 const CORNER_STYLES = ['rounded', 'squircle', 'sharp', 'pill'];
 const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
+const TRACKED_KEYS = [
+  'theme', 'soft_mode', 'theme_color', 'text_size', 'corner_style',
+  'glass_blur', 'surface_opacity', 'language', 'check_interval_hours',
+  'auto_security', 'confirm_before_upgrade', 'notify_reboot', 'exclude'
+];
 
 function colorName(id) { return t('color_' + (id || 'blue')); }
 function textSizeName(id) { return t('size_' + (id || 'default')); }
 function cornerName(id) { return t('corner_' + (id || 'rounded')); }
+
+function countUnsavedChanges() {
+  const base = current.settings || {};
+  const d = draft || {};
+  let n = 0;
+  for (const k of TRACKED_KEYS) {
+    if (k === 'exclude') {
+      const a = JSON.stringify((base.exclude || []).slice().sort());
+      const b = JSON.stringify((d.exclude || []).slice().sort());
+      if (a !== b) n++;
+    } else if (base[k] !== d[k]) {
+      n++;
+    }
+  }
+  return n;
+}
+
+function updateSaveBar() {
+  const bar = document.getElementById('settingsSaveBar');
+  if (!bar) return;
+  const n = countUnsavedChanges();
+  if (n <= 0) {
+    bar.classList.remove('show');
+    return;
+  }
+  const label = n === 1 ? t('unsaved_one') : tf('unsaved_many', { n });
+  bar.innerHTML = `
+    <div class="flex items-center justify-between gap-2.5">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <span class="flex h-6 min-w-[24px] items-center justify-center rounded-full px-1.5 text-xs font-bold text-white" style="background:var(--accent)">${n}</span>
+        <span class="truncate text-[13px] font-semibold">${esc(label)}</span>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5">
+        <button onclick="discardSettings()" class="btn-ios rounded-full px-3 py-1.5 text-xs font-semibold" style="background:var(--surface-subtle)">${esc(t('discard'))}</button>
+        <button onclick="saveSettings()" class="btn-ios btn-accent rounded-full px-4 py-1.5 text-xs font-semibold text-white">${esc(t('save_short'))}</button>
+      </div>
+    </div>`;
+  bar.classList.add('show');
+}
+
+function discardSettings() {
+  draft = JSON.parse(JSON.stringify(current.settings));
+  applyTheme(draft.theme || 'system');
+  applyLanguage(draft.language || 'vi');
+  applyAppearance(draft);
+  if (typeof render === 'function') render();
+  renderSettings();
+}
 
 function applyAppearance(src) {
   const s = src || (typeof draft !== 'undefined' ? draft : current.settings) || {};
@@ -39,10 +92,10 @@ function setRow(icon, tile, title, sub, onclick, extra) {
 function openSettings() {
   draft = JSON.parse(JSON.stringify(current.settings));
   settingsPage = 'main';
-  renderSettings();
   const o = document.getElementById('settingsOverlay');
   o.classList.remove('hidden');
   o.classList.add('flex');
+  renderSettings();
 }
 
 function closeSettings() {
@@ -50,7 +103,9 @@ function closeSettings() {
   o.classList.add('hidden');
   o.classList.remove('flex');
   settingsPage = 'main';
-  // Khôi phục giao diện theo settings đã lưu nếu người dùng đóng mà không bấm Lưu
+  const bar = document.getElementById('settingsSaveBar');
+  if (bar) bar.classList.remove('show');
+  // Khôi phục giao diện theo bản đã lưu nếu đóng mà chưa bấm Lưu
   applyTheme(current.settings.theme || 'system');
   applyLanguage(current.settings.language || 'vi');
   applyAppearance(current.settings);
@@ -68,10 +123,10 @@ function renderSettings() {
   applyLanguage(draft.language || 'vi');
   applyAppearance(draft);
 
-  if (settingsPage === 'appearance') { el.innerHTML = appearancePage(); return; }
-  if (settingsPage === 'language')   { el.innerHTML = languagePage(); return; }
-  if (settingsPage === 'general')    { el.innerHTML = generalPage(); return; }
-  if (settingsPage === 'about')      { el.innerHTML = aboutPage(); return; }
+  if (settingsPage === 'appearance') { el.innerHTML = appearancePage(); updateSaveBar(); return; }
+  if (settingsPage === 'language')   { el.innerHTML = languagePage(); updateSaveBar(); return; }
+  if (settingsPage === 'general')    { el.innerHTML = generalPage(); updateSaveBar(); return; }
+  if (settingsPage === 'about')      { el.innerHTML = aboutPage(); updateSaveBar(); return; }
 
   const darkOn = document.documentElement.classList.contains('dark');
   const intervalSub = draft.check_interval_hours > 0
@@ -118,12 +173,8 @@ function renderSettings() {
       ${setRow('info', 'indigo', t('about'), 'Ubuntu Update • v1.1', "goSettingsPage('about')")}
       ${current.auth_enabled ? setRow('lock', 'red', t('logout'), t('logout_sub'), "logout()") : ''}
     </div>
-
-    <div class="mt-6 flex gap-2.5">
-      <button onclick="saveSettings()" class="btn-ios btn-accent flex-1 rounded-2xl py-3 text-sm font-semibold text-white">${esc(t('save'))}</button>
-      <button onclick="closeSettings()" class="btn-ios rounded-2xl px-5 py-3 text-sm font-semibold" style="background:var(--surface-subtle)">${esc(t('close'))}</button>
-    </div>
   </div>`;
+  updateSaveBar();
 }
 
 function subHeader(title) {
@@ -167,16 +218,14 @@ function appearancePage() {
       <div>
         <div class="flex justify-between text-[13.5px]"><b>${esc(t('glass_blur'))}</b><span id="blurValLabel" class="font-mono font-semibold" style="color:var(--accent)">${blurVal}px</span></div>
         <input type="range" min="0" max="60" value="${blurVal}" class="set-range mt-2" style="--fill:${(blurVal / 60 * 100).toFixed(0)}%"
-          oninput="draft.glass_blur=+this.value;applyAppearance(draft);this.style.setProperty('--fill',(this.value/60*100)+'%');document.getElementById('blurValLabel').textContent=this.value+'px'">
+          oninput="draft.glass_blur=+this.value;applyAppearance(draft);this.style.setProperty('--fill',(this.value/60*100)+'%');document.getElementById('blurValLabel').textContent=this.value+'px';updateSaveBar()">
       </div>
       <div>
         <div class="flex justify-between text-[13.5px]"><b>${esc(t('surface_opacity'))}</b><span id="opValLabel" class="font-mono font-semibold" style="color:var(--accent)">${opVal}%</span></div>
         <input type="range" min="20" max="100" value="${opVal}" class="set-range mt-2" style="--fill:${((opVal - 20) / 80 * 100).toFixed(0)}%"
-          oninput="draft.surface_opacity=+this.value;applyAppearance(draft);this.style.setProperty('--fill',((this.value-20)/80*100)+'%');document.getElementById('opValLabel').textContent=this.value+'%'">
+          oninput="draft.surface_opacity=+this.value;applyAppearance(draft);this.style.setProperty('--fill',((this.value-20)/80*100)+'%');document.getElementById('opValLabel').textContent=this.value+'%';updateSaveBar()">
       </div>
     </div>
-
-    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios btn-accent w-full rounded-2xl py-3 text-sm font-semibold text-white">${esc(t('save'))}</button></div>
   </div>`;
 }
 
@@ -193,7 +242,6 @@ function languagePage() {
         ${draft.language === l.id ? `<span style="color:var(--accent)">${uiIcon('check', 'h-5 w-5')}</span>` : ''}
       </button>`).join('')}
     </div>
-    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios btn-accent w-full rounded-2xl py-3 text-sm font-semibold text-white">${esc(t('save'))}</button></div>
   </div>`;
 }
 
@@ -232,8 +280,6 @@ function generalPage() {
         ${held.length ? held.map(n => `<div class="flex items-center justify-between rounded-xl px-3 py-1.5" style="background:var(--surface-subtle)"><span class="font-mono text-xs">${esc(n)}</span><button onclick="unholdPkg('${esc(n)}')" style="color:var(--accent)" class="text-xs font-bold">${esc(t('unhold'))}</button></div>`).join('') : `<span class="text-xs opacity-55">${esc(t('none_held'))}</span>`}
       </div>
     </div>
-
-    <div class="mt-6"><button onclick="saveSettings()" class="btn-ios btn-accent w-full rounded-2xl py-3 text-sm font-semibold text-white">${esc(t('save'))}</button></div>
   </div>`;
 }
 
@@ -315,10 +361,7 @@ async function saveSettings() {
     applyTheme(draft.theme);
     applyLanguage(draft.language);
     applyAppearance(draft);
-    const o = document.getElementById('settingsOverlay');
-    o.classList.add('hidden');
-    o.classList.remove('flex');
-    settingsPage = 'main';
+    updateSaveBar();
     showToast(t('saved_ok'));
     refresh();
   } else {
