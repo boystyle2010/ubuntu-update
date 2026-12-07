@@ -1,10 +1,3 @@
-# Check base images — automatically check base images weekly
-# Runs: every Monday 03:00 UTC, or manually (workflow_dispatch).
-# - Check golang + ubuntu in the Dockerfile (and Go in go.mod) via the Docker Hub API.
-# - If there is a new base: update Dockerfile + go.mod + CHANGELOG [Unreleased],
-#   then the BOT COMMITS straight to main (no PR, no need to click anything).
-# - If nothing is new: do nothing.
-# - Does NOT release by itself: to release, manually run the Release workflow.
 name: Check base images
 
 on:
@@ -26,13 +19,25 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: '1.23'
-          cache: false # no dependencies, no go.sum -> default cache would warn every run
+          go-version-file: go.mod
+          cache: false
 
       - name: Check + update base images
         id: check
         run: |
+          OLD_GO=$(grep -E '^FROM golang:' Dockerfile | awk '{print $2}' || echo "—")
+          OLD_UBUNTU=$(grep -E '^FROM ubuntu:' Dockerfile | awk '{print $2}' || echo "—")
+
           go run scripts/check-base-images.go --update
+
+          NEW_GO=$(grep -E '^FROM golang:' Dockerfile | awk '{print $2}' || echo "—")
+          NEW_UBUNTU=$(grep -E '^FROM ubuntu:' Dockerfile | awk '{print $2}' || echo "—")
+
+          echo "OLD_GO=$OLD_GO" >> "$GITHUB_ENV"
+          echo "OLD_UBUNTU=$OLD_UBUNTU" >> "$GITHUB_ENV"
+          echo "NEW_GO=$NEW_GO" >> "$GITHUB_ENV"
+          echo "NEW_UBUNTU=$NEW_UBUNTU" >> "$GITHUB_ENV"
+
           if git diff --quiet Dockerfile go.mod; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No new base image."
@@ -49,3 +54,32 @@ jobs:
           git add Dockerfile go.mod CHANGELOG.md
           git commit -m "chore(deps): update base images (golang / ubuntu)"
           git push
+
+      - name: Write Check Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          CHANGED: ${{ steps.check.outputs.changed }}
+        run: |
+          STATUS_BADGE="✅ Đã cập nhật & commit lên \`main\`"
+          if [ "$JOB_STATUS" != "success" ]; then
+            STATUS_BADGE="❌ Thất bại ($JOB_STATUS)"
+          elif [ "$CHANGED" != "true" ]; then
+            STATUS_BADGE="ℹ️ Đã là bản mới nhất (không có thay đổi)"
+          fi
+
+          GO_STATE="Không đổi"
+          [ "$OLD_GO" != "$NEW_GO" ] && GO_STATE="⬆️ Đã nâng cấp"
+          UB_STATE="Không đổi"
+          [ "$OLD_UBUNTU" != "$NEW_UBUNTU" ] && UB_STATE="⬆️ Đã nâng cấp"
+
+          {
+            echo "## 🔍 Tóm tắt kiểm tra Base Images"
+            echo ""
+            echo "**Kết quả:** ${STATUS_BADGE}"
+            echo ""
+            echo "| Base Image | Phiên bản cũ | Phiên bản mới | Trạng thái |"
+            echo "| :--- | :--- | :--- | :--- |"
+            echo "| **Golang** | \`${OLD_GO:-—}\` | \`${NEW_GO:-—}\` | ${GO_STATE} |"
+            echo "| **Ubuntu** | \`${OLD_UBUNTU:-—}\` | \`${NEW_UBUNTU:-—}\` | ${UB_STATE} |"
+          } >> "$GITHUB_STEP_SUMMARY"
