@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-07
+
 ### Added
 - Dedicated iOS Liquid Glass login page (`/login`) with HttpOnly session cookies, CSRF protection, and brute-force rate limiting.
 - Redesigned iOS Liquid Glass UI across dashboard, settings drawer, and app icon.
