@@ -10,8 +10,7 @@ trong ZIP này mình để workflow ở đây với tên không dấu chấm:
 github-workflows/
 ├── build.yml                  # build đa kiến trúc amd64 + arm64
 ├── release.yml                # release chạy tay, hỏi số version
-├── check-base-images.yml      # check base image hàng tuần, mở PR
-└── dependabot.yml             # check Docker / Go module / Actions hàng tuần
+├── check-base-images.yml      # check base image hàng tuần, bot tự commit lên main
 ```
 
 **Trước khi push lên GitHub, đổi tên thư mục này thành `.github`:**
@@ -20,7 +19,6 @@ github-workflows/
 # Trong thư mục gốc của repo (thêm dấu chấm vào 2 chỗ này):
 mv github-workflows .github
 mv gitignore .gitignore
-# (file dependabot.yml cũng nằm trong .github là đúng)
 git add .github .gitignore
 git commit -m "chore: add GitHub Actions workflows"
 git push

@@ -1,9 +1,10 @@
 # Check base images — tự động kiểm tra base image hàng tuần
 # Chạy: mỗi thứ Hai 03:00 UTC, hoặc chạy tay (workflow_dispatch).
 # - Kiểm tra golang + ubuntu trong Dockerfile (và Go trong go.mod) qua Docker Hub API.
-# - Nếu có base mới: cập nhật Dockerfile + ghi vào CHANGELOG [Unreleased],
-#   rồi mở Pull Request tự động (không tự merge, không tự release).
+# - Nếu có base mới: cập nhật Dockerfile + go.mod + CHANGELOG [Unreleased],
+#   rồi BOT TỰ COMMIT thẳng lên main (không mở PR, không cần bạn bấm).
 # - Nếu không có gì mới: không làm gì cả.
+# - KHÔNG tự phát hành: muốn release thì bạn bấm tay workflow Release.
 name: Check base images
 
 on:
@@ -13,7 +14,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   check:
@@ -35,15 +35,11 @@ jobs:
             git diff Dockerfile go.mod || true
           fi
 
-      - name: Mở Pull Request nếu có base mới
+      - name: Bot tự commit lên main nếu có base mới
         if: steps.check.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v6
-        with:
-          title: 'chore(deps): update base images (golang / ubuntu)'
-          body: |
-            Tự động kiểm tra base image hàng tuần (`check-base-images.yml`).
-            Dockerfile / go.mod đã được cập nhật, xem chi tiết trong CHANGELOG [Unreleased].
-            Merge PR này rồi mới phát hành version mới bằng workflow Release.
-          branch: chore/update-base-images
-          commit-message: 'chore(deps): update base images'
-          labels: dependencies
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Dockerfile go.mod CHANGELOG.md
+          git commit -m "chore(deps): update base images (golang / ubuntu)"
+          git push
