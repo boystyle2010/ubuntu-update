@@ -16,11 +16,23 @@ permissions:
 
 jobs:
   build:
-    name: Build multi-arch (amd64 + arm64)
+    name: Verify Go & Build multi-arch (amd64 + arm64)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Go vet & quick build check
+        id: go_check
+        run: |
+          go vet .
+          CGO_ENABLED=0 go build -trimpath -o /dev/null .
 
       - name: Set up QEMU (to build arm64 on an amd64 runner)
         uses: docker/setup-qemu-action@v4
@@ -61,6 +73,8 @@ jobs:
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          GO_CHECK_OUTCOME: ${{ steps.go_check.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
           PUSHED: ${{ github.event_name != 'pull_request' }}
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -68,8 +82,16 @@ jobs:
           STATUS_BADGE="✅ Thành công"
           [ "$JOB_STATUS" != "success" ] && STATUS_BADGE="❌ Thất bại ($JOB_STATUS)"
 
+          GO_BADGE="⏭️ Bỏ qua"
+          [ "$GO_CHECK_OUTCOME" = "success" ] && GO_BADGE="✅ Đạt (\`go vet\` + \`go build\`)"
+          [ "$GO_CHECK_OUTCOME" = "failure" ] && GO_BADGE="❌ Lỗi biên dịch Go"
+
+          DOCKER_BADGE="⏭️ Bỏ qua (do lỗi bước trước)"
+          [ "$BUILD_OUTCOME" = "success" ] && DOCKER_BADGE="✅ Đạt (\`linux/amd64\`, \`linux/arm64\`)"
+          [ "$BUILD_OUTCOME" = "failure" ] && DOCKER_BADGE="❌ Lỗi build Docker"
+
           TAGS_INLINE=$(echo "$TAGS" | awk 'NF {printf "`%s`<br>", $0}' | sed 's/<br>$//')
-          [ -z "$TAGS_INLINE" ] && TAGS_INLINE="*(chỉ build kiểm tra, không push)*"
+          [ -z "$TAGS_INLINE" ] && TAGS_INLINE="*(không push)*"
           [ -z "$DIGEST" ] && DIGEST="—"
 
           {
@@ -77,10 +99,11 @@ jobs:
             echo ""
             echo "| Hạng mục | Chi tiết |"
             echo "| :--- | :--- |"
-            echo "| **Trạng thái** | ${STATUS_BADGE} |"
+            echo "| **Trạng thái chung** | ${STATUS_BADGE} |"
+            echo "| **Kiểm tra Go** | ${GO_BADGE} |"
+            echo "| **Docker Multi-arch** | ${DOCKER_BADGE} |"
             echo "| **Sự kiện** | \`${GITHUB_EVENT_NAME}\` trên nhánh \`${GITHUB_REF_NAME}\` |"
             echo "| **Commit** | [\`${GITHUB_SHA::7}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) |"
-            echo "| **Nền tảng** | \`linux/amd64\`, \`linux/arm64\` |"
             echo "| **Push lên GHCR** | \`${PUSHED}\` |"
             echo "| **Image Tags** | ${TAGS_INLINE} |"
             echo "| **Digest** | \`${DIGEST}\` |"
