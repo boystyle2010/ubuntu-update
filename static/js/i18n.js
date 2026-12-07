@@ -146,7 +146,11 @@ const I18N = {
     read_license: 'Xem giấy phép',
     pwa_http: 'Cần HTTPS cho PWA trên Android/Chrome. Trên iPhone: dùng Chia sẻ → Thêm vào Màn hình chính.',
     pwa_unsupported: 'Trình duyệt hiện tại không hỗ trợ cài đặt PWA.',
-    pwa_no_button: 'Mở menu trình duyệt (⋮) → chọn “Cài đặt ứng dụng”.'
+    pwa_no_button: 'Mở menu trình duyệt (⋮) → chọn “Cài đặt ứng dụng”.',
+    unsaved_one: '1 thay đổi chưa lưu',
+    unsaved_many: '{n} thay đổi chưa lưu',
+    discard: 'Huỷ',
+    save_short: 'Lưu'
   },
   en: {
     app_name: 'Ubuntu Update',
@@ -294,7 +298,11 @@ const I18N = {
     read_license: 'Read License',
     pwa_http: 'HTTPS is required for PWA on Android/Chrome. On iPhone: Share → Add to Home Screen.',
     pwa_unsupported: 'This browser does not support PWA installation.',
-    pwa_no_button: 'Open browser menu (⋮) → choose “Install app”.'
+    pwa_no_button: 'Open browser menu (⋮) → choose “Install app”.',
+    unsaved_one: '1 unsaved change',
+    unsaved_many: '{n} unsaved changes',
+    discard: 'Discard',
+    save_short: 'Save'
   }
 };
 
