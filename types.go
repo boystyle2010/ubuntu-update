@@ -29,12 +29,12 @@ type Settings struct {
 	Theme                string   `json:"theme"` // system | light | dark
 	Exclude              []string `json:"exclude"`
 	NotifyReboot         bool     `json:"notify_reboot"`
-	SoftMode             bool     `json:"soft_mode"` // soft mode: turn off glaring color blobs, denser glass
-	CornerStyle          string   `json:"corner_style"` // rounded | sharp | squircle | pill
-	Language             string   `json:"language"` // vi | en
-	ThemeColor           string   `json:"theme_color"` // pink | blue | purple | green | orange
-	TextSize             string   `json:"text_size"`   // small | default | large | huge
-	GlassBlur            int      `json:"glass_blur"`  // px, 0-60
+	SoftMode             bool     `json:"soft_mode"`       // soft mode: turn off glaring color blobs, denser glass
+	CornerStyle          string   `json:"corner_style"`    // rounded | sharp | squircle | pill
+	Language             string   `json:"language"`        // vi | en
+	ThemeColor           string   `json:"theme_color"`     // pink | blue | purple | green | orange
+	TextSize             string   `json:"text_size"`       // small | default | large | huge
+	GlassBlur            int      `json:"glass_blur"`      // px, 0-60
 	SurfaceOpacity       int      `json:"surface_opacity"` // %, 0-100
 }
 
@@ -70,12 +70,12 @@ type State struct {
 }
 
 var (
-	hostMode = os.Getenv("HOST_MODE") == "1"
-	password = os.Getenv("UPDATE_GUI_PASSWORD")
-	nsenter  = []string{"nsenter", "--target", "1", "--mount", "--uts", "--ipc", "--net", "--pid", "--"}
-	mu       sync.Mutex
+	hostMode    = os.Getenv("HOST_MODE") == "1"
+	password    = os.Getenv("UPDATE_GUI_PASSWORD")
+	nsenter     = []string{"nsenter", "--target", "1", "--mount", "--uts", "--ipc", "--net", "--pid", "--"}
+	mu          sync.Mutex
 	lastCheckAt time.Time
-	state    = State{
+	state       = State{
 		Packages: []Package{},
 		Log:      []string{},
 		Message:  "Chưa kiểm tra lần nào. Bấm nút Kiểm tra cập nhật.",
@@ -179,4 +179,3 @@ func addHistory(action, result string, pkgs []string) {
 		state.History = state.History[:50]
 	}
 }
-
