@@ -43,7 +43,7 @@ func doCheck() {
 		return
 	}
 	state.Checking = true
-	state.Message = "Đang kiểm tra cập nhật trên HOST..."
+	setMessage("checking_host", 0, 0)
 	mu.Unlock()
 
 	addLog("Bắt đầu kiểm tra cập nhật trên HOST...")
@@ -79,11 +79,11 @@ func doCheck() {
 	lastCheckAt = time.Now()
 	state.LastCheckOK = rc == 0
 	if rc != 0 {
-		state.Message = "apt-get update trên host bị lỗi — xem log. Kiểm tra container có privileged + pid: host chưa."
+		setMessage("check_failed", 0, 0)
 	} else if len(pkgs) > 0 {
-		state.Message = fmt.Sprintf("Tìm thấy %d gói có bản mới trên HOST (%d bảo mật).", len(pkgs), sec)
+		setMessage("found_n", len(pkgs), sec)
 	} else {
-		state.Message = "HOST đã cập nhật mới nhất. Không có gói nào cần cập nhật."
+		setMessage("uptodate", 0, 0)
 	}
 	state.Checking = false
 	autoSec := state.Settings.AutoSecurity
@@ -164,9 +164,9 @@ func doUpgrade(pkg string) {
 
 	mu.Lock()
 	if rc == 0 {
-		state.Message = "Cập nhật HOST xong."
+		setMessage("upgrade_done", 0, 0)
 	} else {
-		state.Message = "Cập nhật HOST có lỗi, xem log bên dưới."
+		setMessage("upgrade_failed", 0, 0)
 	}
 	state.Updating = false
 	state.UpdatingPkg = ""
