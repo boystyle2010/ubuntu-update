@@ -1,20 +1,3 @@
-# Release — MANUAL RUN ONLY, does NOT run automatically on push/commit
-# How to release:
-#   GitHub -> Actions -> Release -> Run workflow -> enter the version, e.g. v1.1.0
-#   (must be exactly vX.Y.Z, tag must not exist)
-#
-# What the workflow does, in order:
-#   1. Check the version is valid + the tag does not exist yet.
-#   2. Check + update the base images the app uses (golang, ubuntu in the Dockerfile,
-#      and the Go version in go.mod) via the Docker Hub API — script scripts/check-base-images.go.
-#      If there is a new base, the Dockerfile + go.mod are updated and written to CHANGELOG.
-#   3. Automatically update CHANGELOG.md: turn the [Unreleased] section into [vX.Y.Z] + today's date.
-#      If [Unreleased] is empty, generate a new section from git log since the most recent tag.
-#      The content of that version in CHANGELOG is the Release content.
-#   4. Commit CHANGELOG + Dockerfile (+ go.mod if changed) to main, create tag vX.Y.Z.
-#   5. Build the multi-arch image (linux/amd64 + linux/arm64) and push to GHCR
-#      with the vX.Y.Z tag and latest.
-#   6. Create a GitHub Release via the GitHub API (gh release create), with notes from CHANGELOG.
 name: Release
 
 on:
@@ -47,39 +30,42 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: '1.23'
-          cache: false # no dependencies, no go.sum -> default cache would warn every run
+          go-version-file: go.mod
+          cache: false
 
       - name: Validate version (vX.Y.Z, tag must not exist)
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${{ inputs.version }}"
-          # Allow entering 0.1.0 without the "v" — normalize to v0.1.0
+          VERSION="$INPUT_VERSION"
           if echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             VERSION="v$VERSION"
             echo "Normalized version to $VERSION (added missing v prefix)."
           fi
           if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Version must be in vX.Y.Z format, e.g. v1.1.0 (you entered: ${{ inputs.version }})"
+            echo "::error::Version must be in vX.Y.Z format, e.g. v1.1.0 (you entered: $INPUT_VERSION)"
             exit 1
           fi
           if git rev-parse "$VERSION" >/dev/null 2>&1; then
             echo "::error::Tag $VERSION already exists. Enter a different version."
             exit 1
           fi
+          REPO_LOWER=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "REPO_LOWER=$REPO_LOWER" >> "$GITHUB_ENV"
 
       - name: Check + update base images (golang, ubuntu, Go)
         run: |
           go run scripts/check-base-images.go --update
-          echo "--- Dockerfile sau khi check base ---"
-          grep '^FROM' Dockerfile || true
-          echo "--- git status ---"
+          GO_BASE=$(grep -E '^FROM golang:' Dockerfile | awk '{print $2}' || echo "—")
+          UBUNTU_BASE=$(grep -E '^FROM ubuntu:' Dockerfile | awk '{print $2}' || echo "—")
+          echo "GO_BASE=$GO_BASE" >> "$GITHUB_ENV"
+          echo "UBUNTU_BASE=$UBUNTU_BASE" >> "$GITHUB_ENV"
           git status --short || true
 
-      - name: Update CHANGELOG ([Unreleased] -> [${{ inputs.version }}])
+      - name: Update CHANGELOG ([Unreleased] -> Version)
         run: |
           go run scripts/update-changelog.go --version "$VERSION"
-          echo "--- CHANGELOG (top of file) ---"
           head -60 CHANGELOG.md
 
       - name: Commit CHANGELOG + base updates to main
@@ -107,28 +93,67 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build + push multi-arch (amd64 + arm64)
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ env.VERSION }}
-            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ env.REPO_LOWER }}:${{ env.VERSION }}
+            ghcr.io/${{ env.REPO_LOWER }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Create tag + GitHub Release (notes from CHANGELOG)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_PRERELEASE: ${{ inputs.prerelease }}
         run: |
           git tag "$VERSION"
           git push origin "$VERSION"
-          # Get exactly this version's section from CHANGELOG for the release notes
           go run scripts/update-changelog.go --extract "$VERSION" > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
-          if [ "${{ inputs.prerelease }}" = "true" ]; then
+          if [ "$IS_PRERELEASE" = "true" ]; then
             gh release create "$VERSION" --title "$VERSION" --notes-file RELEASE_NOTES.md --prerelease
           else
             gh release create "$VERSION" --title "$VERSION" --notes-file RELEASE_NOTES.md
           fi
+
+      - name: Write Release Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          IS_PRERELEASE: ${{ inputs.prerelease }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          STATUS_BADGE="✅ Phát hành thành công"
+          [ "$JOB_STATUS" != "success" ] && STATUS_BADGE="❌ Thất bại ($JOB_STATUS)"
+
+          REL_TYPE="Stable Release"
+          [ "$IS_PRERELEASE" = "true" ] && REL_TYPE="Pre-release"
+          [ -z "$DIGEST" ] && DIGEST="—"
+
+          {
+            echo "## 🚀 Tóm tắt phát hành — ${VERSION:-N/A}"
+            echo ""
+            echo "| Hạng mục | Chi tiết |"
+            echo "| :--- | :--- |"
+            echo "| **Trạng thái** | ${STATUS_BADGE} |"
+            echo "| **Phiên bản** | \`${VERSION:-—}\` (${REL_TYPE}) |"
+            echo "| **Base Images** | \`${GO_BASE:-—}\` • \`${UBUNTU_BASE:-—}\` |"
+            echo "| **Nền tảng** | \`linux/amd64\`, \`linux/arm64\` |"
+            echo "| **GHCR Tags** | \`ghcr.io/${REPO_LOWER}:${VERSION}\`<br>\`ghcr.io/${REPO_LOWER}:latest\` |"
+            echo "| **Digest** | \`${DIGEST}\` |"
+            if [ "$JOB_STATUS" = "success" ] && [ -n "$VERSION" ]; then
+              echo "| **GitHub Release** | [Xem bản phát hành ${VERSION}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${VERSION}) |"
+            fi
+            if [ -f RELEASE_NOTES.md ]; then
+              echo ""
+              echo "<details><summary>📝 Xem Release Notes</summary>"
+              echo ""
+              cat RELEASE_NOTES.md
+              echo ""
+              echo "</details>"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
