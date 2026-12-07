@@ -98,6 +98,15 @@ async function refresh() {
   }
 }
 
+async function manualRefresh() {
+  const icon = document.getElementById('refreshIcon');
+  if (icon) {
+    icon.style.transform = 'rotate(360deg)';
+    setTimeout(() => { icon.style.transform = ''; }, 520);
+  }
+  await refresh();
+}
+
 function formatHistoryAction(e) {
   if (e.action_code === 'upgrade_all') return t('hist_upgrade_all');
   if (e.action_code === 'upgrade_one') return tf('hist_upgrade_one', { pkg: e.target || '' });
