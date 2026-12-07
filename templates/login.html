@@ -4,13 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Đăng nhập — Ubuntu Update</title>
-<link rel="icon" type="image/png" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="icon" type="image/png" href="/icons/icon-192.png?v={{.Version}}">
+<link rel="apple-touch-icon" href="/icons/icon-192.png?v={{.Version}}">
 <meta name="theme-color" content="#0b1120">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
 <script>
-  // Áp dụng Dark Mode sớm để tránh chớp trắng
   (function() {
     const saved = localStorage.getItem('uu_theme') || 'system';
     const isDark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -34,19 +33,16 @@
 
   <main class="rise relative z-10 w-full max-w-[400px]">
     <div class="glass-card p-7 sm:p-8">
-      <!-- App Icon & Title -->
       <div class="flex flex-col items-center text-center">
         <div class="h-20 w-20 overflow-hidden rounded-[22px] shadow-xl ring-1 ring-white/25">
-          <img src="/icons/icon-192.png" alt="Ubuntu Update" class="h-full w-full object-cover">
+          <img src="/icons/icon-192.png?v={{.Version}}" alt="Ubuntu Update" class="h-full w-full object-cover">
         </div>
         <h1 class="mt-4 text-[26px] font-bold tracking-tight" id="lgTitle">Ubuntu Update</h1>
         <p class="mt-1 text-sm opacity-70" id="lgSub">Đăng nhập để quản lý máy chủ Ubuntu</p>
       </div>
 
-      <!-- Alert Error -->
       <div id="errBox" class="mt-5 hidden rounded-2xl border border-red-500/30 bg-red-500/12 px-4 py-3 text-center text-[13px] font-medium text-red-600 dark:text-red-300"></div>
 
-      <!-- Form -->
       <form id="loginForm" class="mt-6 space-y-4" onsubmit="submitLogin(event)">
         <div>
           <label for="username" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider opacity-65" id="lgUserLabel">Tài khoản</label>
