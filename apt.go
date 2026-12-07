@@ -8,15 +8,20 @@ import (
 	"time"
 )
 
-// ---------- Types ----------
-var upgradableRe = regexp.MustCompile(`^([a-z0-9.+\-]+)/(\S+)\s+(\S+)\s+\S+\s+\[upgradable from:\s*(\S+)\]`)
+var upgradableRe = regexp.MustCompile(`^([a-z0-9][a-z0-9.+\-]*)/(\S+)\s+(\S+)\s+\S+\s+\[upgradable from:\s*(\S+)\]`)
 
 func parseUpgradable(output string) []Package {
 	var pkgs []Package
 	for _, line := range strings.Split(output, "\n") {
 		m := upgradableRe.FindStringSubmatch(strings.TrimSpace(line))
 		if m != nil {
-			pkgs = append(pkgs, Package{Name: m[1], Origin: m[2], New: m[3], Current: m[4], Security: strings.Contains(m[2], "security")})
+			pkgs = append(pkgs, Package{
+				Name:     m[1],
+				Origin:   m[2],
+				New:      m[3],
+				Current:  m[4],
+				Security: strings.Contains(m[2], "security"),
+			})
 		}
 	}
 	if pkgs == nil {
@@ -46,13 +51,15 @@ func doCheck() {
 	setMessage("checking_host", 0, 0)
 	mu.Unlock()
 
-	addLog("Bắt đầu kiểm tra cập nhật trên HOST...")
+	aptMu.Lock()
+	addLog("Starting update check on HOST...")
 	rc := runCmd([]string{"apt-get", "update", "-qq"})
 	full := hostCmd([]string{"apt", "list", "--upgradable"})
 	out, _ := exec.Command(full[0], full[1:]...).Output()
+	aptMu.Unlock()
+
 	all := parseUpgradable(string(out))
-	// Filter out packages excluded in Settings
-	var pkgs []Package
+	pkgs := make([]Package, 0, len(all))
 	excluded := 0
 	for _, p := range all {
 		if isExcluded(p.Name) {
@@ -68,13 +75,13 @@ func doCheck() {
 		}
 	}
 
+	hostStr := getHostInfo()
+
 	mu.Lock()
 	state.Packages = pkgs
 	state.ExcludedCount = excluded
-	if sec > 0 {
-		state.SecurityCount = sec
-	}
-	state.Host = getHostInfo()
+	state.SecurityCount = sec
+	state.Host = hostStr
 	state.LastCheck = time.Now().Format("02/01/2006 15:04:05")
 	lastCheckAt = time.Now()
 	state.LastCheckOK = rc == 0
@@ -87,34 +94,55 @@ func doCheck() {
 	}
 	state.Checking = false
 	autoSec := state.Settings.AutoSecurity
+	msg := state.Message
 	mu.Unlock()
-	addLog(state.Message)
+
+	addLog(msg)
 	getSystemInfo()
 	saveState()
 
-	// Auto-install security patches if enabled in Settings
 	if autoSec && sec > 0 {
-		addLog(fmt.Sprintf("Tự động cài %d bản vá bảo mật (đã bật trong Cài đặt)…", sec))
+		addLog(fmt.Sprintf("Auto-installing %d security patches...", sec))
 		go doUpgradeSecurity()
 	}
 }
 
 func doUpgradeSecurity() {
 	mu.Lock()
+	if state.Updating {
+		mu.Unlock()
+		return
+	}
 	var names []string
 	for _, p := range state.Packages {
 		if p.Security {
 			names = append(names, p.Name)
 		}
 	}
-	mu.Unlock()
 	if len(names) == 0 {
+		mu.Unlock()
 		return
 	}
-	for _, n := range names {
-		_ = runCmd([]string{"apt-get", "install", "-y", n})
+	state.Updating = true
+	state.UpdatingPkg = "security"
+	mu.Unlock()
+
+	aptMu.Lock()
+	args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--"}, names...)
+	rc := runCmd(args)
+	aptMu.Unlock()
+
+	mu.Lock()
+	state.Updating = false
+	state.UpdatingPkg = ""
+	mu.Unlock()
+
+	if rc == 0 {
+		addHistory("auto_security", "", "ok", names)
+	} else {
+		addHistory("auto_security", "", "failed", names)
 	}
-	addHistory("Tự cài bảo mật", "Xong", names)
+	saveState()
 	go doCheck()
 }
 
@@ -126,41 +154,36 @@ func doUpgrade(pkg string) {
 	}
 	state.Updating = true
 	if pkg == "" {
-		state.UpdatingPkg = "tất cả"
+		state.UpdatingPkg = "all"
 	} else {
 		state.UpdatingPkg = pkg
 	}
 	mu.Unlock()
 
-	target := "tất cả các gói"
-	if pkg != "" {
-		target = pkg
-	}
-	addLog("Bắt đầu cập nhật trên HOST: " + target)
+	aptMu.Lock()
 	var rc int
 	var names []string
 	if pkg != "" {
-		rc = runCmd([]string{"apt-get", "install", "-y", pkg})
+		addLog("Updating package on HOST: " + pkg)
+		rc = runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--", pkg})
 		names = []string{pkg}
 	} else {
-		// Respect the exclusion list: install each package instead of upgrade -y
 		mu.Lock()
-		var toUpgrade []string
+		toUpgrade := make([]string, 0, len(state.Packages))
 		for _, p := range state.Packages {
 			toUpgrade = append(toUpgrade, p.Name)
 		}
 		mu.Unlock()
 		if len(toUpgrade) == 0 {
 			rc = 0
-		} else if len(toUpgrade) == 1 {
-			rc = runCmd([]string{"apt-get", "install", "-y", toUpgrade[0]})
 		} else {
-			// Install in bulk in 1 command for speed, still respecting exclude because the list is already filtered
-			args := append([]string{"apt-get", "install", "-y"}, toUpgrade...)
+			addLog(fmt.Sprintf("Updating %d packages on HOST...", len(toUpgrade)))
+			args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--"}, toUpgrade...)
 			rc = runCmd(args)
 		}
 		names = toUpgrade
 	}
+	aptMu.Unlock()
 
 	mu.Lock()
 	if rc == 0 {
@@ -170,16 +193,18 @@ func doUpgrade(pkg string) {
 	}
 	state.Updating = false
 	state.UpdatingPkg = ""
+	msg := state.Message
 	mu.Unlock()
-	addLog(state.Message)
-	if rc == 0 {
-		action := "Cập nhật tất cả"
-		if pkg != "" {
-			action = "Cập nhật " + pkg
-		}
-		addHistory(action, "Xong", names)
+
+	addLog(msg)
+	resCode := "ok"
+	if rc != 0 {
+		resCode = "failed"
+	}
+	if pkg != "" {
+		addHistory("upgrade_one", pkg, resCode, names)
 	} else {
-		addHistory("Cập nhật", "Lỗi", names)
+		addHistory("upgrade_all", "", resCode, names)
 	}
 	saveState()
 	go doCheck()
