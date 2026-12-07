@@ -1,28 +1,3 @@
-// Command make_png_icons draws the 192/512 PNG icons for the PWA — a custom
-// design (NOT a copy of AppManager/OmniDrive, only learning from professional
-// icon techniques: soft light, soft drop shadows, top edge light, harmonious
-// colors). Pure Go standard library only — no PIL, no external dependencies.
-//
-// Principles for a "premium" icon (unlike the crude earlier version):
-//   - The OUTER halo must be very soft: low alpha (~48), very large blur —
-//     no more hard bright ring around the icon.
-//   - Ambient light: a very faint white glow at the top, large blur — adds
-//     depth while the background stays solid (no background gradient).
-//   - Each card has a SOFT drop shadow (blur) + a fading light at the top
-//     edge — creates a real sense of depth, no longer flat.
-//   - The top orange layer: a VERY SUBTLE vertical gradient
-//     (#ffa25e -> #ff7a2f) + a soft orange halo behind it, a thinner arrow
-//     with a soft shadow.
-//
-// Background: solid #1e0f3d. 3 stacked glass cards + a white update arrow.
-// The accent color in the UI (inline SVG) uses var(--accent), so it follows
-// theme_color in Settings; the PNG uses the default orange.
-//
-// Anti-aliasing: the icon is drawn at 4x supersampling (2048px) and then
-// downscaled with a 4x4 box average. PIL's ImageDraw does not antialias;
-// drawing large and averaging down is what makes rounded corners, diagonals
-// and the arrow as smooth as vectors. Blurs are 3-pass box blurs, which
-// closely approximate a Gaussian blur.
 package main
 
 import (
@@ -47,8 +22,23 @@ func clampF(v, lo, hi float64) float64 {
 	return v
 }
 
-// inRoundedRect reports whether the point (px, py) lies inside the rounded
-// rectangle [x0,y0,x1,y1] with corner radius rad.
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
 func inRoundedRect(px, py, x0, y0, x1, y1, rad float64) bool {
 	if px < x0 || px >= x1 || py < y0 || py >= y1 {
 		return false
@@ -59,7 +49,6 @@ func inRoundedRect(px, py, x0, y0, x1, y1, rad float64) bool {
 	return dx*dx+dy*dy <= rad*rad
 }
 
-// fillRoundedRect paints a solid rounded rectangle onto img.
 func fillRoundedRect(img *image.NRGBA, x0, y0, x1, y1, rad float64, c color.NRGBA) {
 	b := img.Bounds()
 	xLo := int(math.Max(float64(b.Min.X), math.Floor(x0)))
@@ -75,7 +64,48 @@ func fillRoundedRect(img *image.NRGBA, x0, y0, x1, y1, rad float64, c color.NRGB
 	}
 }
 
-// fillEllipse paints a solid ellipse onto img.
+func fillRoundedRectGrad(img *image.NRGBA, x0, y0, x1, y1, rad float64, top, bot color.NRGBA) {
+	b := img.Bounds()
+	xLo := int(math.Max(float64(b.Min.X), math.Floor(x0)))
+	xHi := int(math.Min(float64(b.Max.X), math.Ceil(x1)))
+	yLo := int(math.Max(float64(b.Min.Y), math.Floor(y0)))
+	yHi := int(math.Min(float64(b.Max.Y), math.Ceil(y1)))
+	h := math.Max(1, y1-y0)
+	for y := yLo; y < yHi; y++ {
+		t := clampF((float64(y)+0.5-y0)/h, 0, 1)
+		c := color.NRGBA{
+			R: uint8(float64(top.R) + (float64(bot.R)-float64(top.R))*t),
+			G: uint8(float64(top.G) + (float64(bot.G)-float64(top.G))*t),
+			B: uint8(float64(top.B) + (float64(bot.B)-float64(top.B))*t),
+			A: uint8(float64(top.A) + (float64(bot.A)-float64(top.A))*t),
+		}
+		for x := xLo; x < xHi; x++ {
+			if inRoundedRect(float64(x)+0.5, float64(y)+0.5, x0, y0, x1, y1, rad) {
+				img.SetNRGBA(x, y, c)
+			}
+		}
+	}
+}
+
+func strokeRoundedRect(img *image.NRGBA, x0, y0, x1, y1, rad, width float64, c color.NRGBA) {
+	b := img.Bounds()
+	xLo := int(math.Max(float64(b.Min.X), math.Floor(x0)))
+	xHi := int(math.Min(float64(b.Max.X), math.Ceil(x1)))
+	yLo := int(math.Max(float64(b.Min.Y), math.Floor(y0)))
+	yHi := int(math.Min(float64(b.Max.Y), math.Ceil(y1)))
+	inRad := math.Max(0, rad-width)
+	for y := yLo; y < yHi; y++ {
+		py := float64(y) + 0.5
+		for x := xLo; x < xHi; x++ {
+			px := float64(x) + 0.5
+			if inRoundedRect(px, py, x0, y0, x1, y1, rad) &&
+				!inRoundedRect(px, py, x0+width, y0+width, x1-width, y1-width, inRad) {
+				img.SetNRGBA(x, y, c)
+			}
+		}
+	}
+}
+
 func fillEllipse(img *image.NRGBA, cx, cy, rx, ry float64, c color.NRGBA) {
 	b := img.Bounds()
 	xLo := int(math.Max(float64(b.Min.X), math.Floor(cx-rx)))
@@ -93,7 +123,6 @@ func fillEllipse(img *image.NRGBA, cx, cy, rx, ry float64, c color.NRGBA) {
 	}
 }
 
-// fillPolygon paints a solid simple polygon (even-odd scanline fill).
 func fillPolygon(img *image.NRGBA, pts [][2]float64, c color.NRGBA) {
 	b := img.Bounds()
 	minY, maxY := pts[0][1], pts[0][1]
@@ -115,7 +144,6 @@ func fillPolygon(img *image.NRGBA, pts [][2]float64, c color.NRGBA) {
 				xs = append(xs, x1+t*(x2-x1))
 			}
 		}
-		// Insertion sort (few intersections).
 		for i := 1; i < len(xs); i++ {
 			for j := i; j > 0 && xs[j] < xs[j-1]; j-- {
 				xs[j], xs[j-1] = xs[j-1], xs[j]
@@ -131,20 +159,13 @@ func fillPolygon(img *image.NRGBA, pts [][2]float64, c color.NRGBA) {
 	}
 }
 
-// over composites src over dst (source-over, standard library handles NRGBA).
 func over(dst, src *image.NRGBA) {
 	draw.Draw(dst, dst.Bounds(), src, image.Point{}, draw.Over)
 }
 
-// boxBlurOnce applies one separable box blur of the given radius to img and
-// returns a new image. Each channel (R, G, B, A) is blurred independently,
-// exactly like PIL's GaussianBlur — transparent pixels contribute (0,0,0,0),
-// so a colored glow fades toward a darker tone at its fringe instead of
-// keeping full saturation. That is the look the current icon design has.
 func boxBlurOnce(src *image.NRGBA, radius int) *image.NRGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
-	// Channels as uint32 (0..255 each), blurred independently.
 	pr := make([]uint32, w*h)
 	pg := make([]uint32, w*h)
 	pb := make([]uint32, w*h)
@@ -158,21 +179,16 @@ func boxBlurOnce(src *image.NRGBA, radius int) *image.NRGBA {
 			pa[y*w+x] = uint32(src.Pix[i+3])
 		}
 	}
-	blur1D := func(in []uint32, stride, n int) []uint32 {
-		// in is a set of n/stride rows of length stride; blur along the row.
+	blur1D := func(in []uint32, stride int) []uint32 {
 		out := make([]uint32, len(in))
 		win := 2*radius + 1
 		for base := 0; base < len(in); base += stride {
-			// Signed running sum: the slide step subtracts, which would
-			// underflow an unsigned sum and corrupt the blur.
 			var sum int
 			for k := -radius; k <= radius; k++ {
-				idx := base + clampInt(0+k, 0, stride-1)
-				sum += int(in[idx])
+				sum += int(in[base+clampInt(k, 0, stride-1)])
 			}
 			for x := 0; x < stride; x++ {
 				out[base+x] = uint32(sum / win)
-				// Slide the window by one: drop e(x-radius), add e(x+radius+1).
 				outIdx := clampInt(x-radius, 0, stride-1)
 				inIdx := clampInt(x+radius+1, 0, stride-1)
 				sum += int(in[base+inIdx]) - int(in[base+outIdx])
@@ -180,13 +196,6 @@ func boxBlurOnce(src *image.NRGBA, radius int) *image.NRGBA {
 		}
 		return out
 	}
-	// Horizontal pass (rows of length w).
-	hr := blur1D(pr, w, w*h)
-	hg := blur1D(pg, w, w*h)
-	hb := blur1D(pb, w, w*h)
-	ha := blur1D(pa, w, w*h)
-	// Vertical pass: transpose (rows <-> columns), blur the rows, transpose
-	// back. transpose(in, rows, cols) turns a rows x cols matrix into cols x rows.
 	transpose := func(in []uint32, rows, cols int) []uint32 {
 		out := make([]uint32, len(in))
 		for y := 0; y < rows; y++ {
@@ -196,10 +205,11 @@ func boxBlurOnce(src *image.NRGBA, radius int) *image.NRGBA {
 		}
 		return out
 	}
-	vr := transpose(blur1D(transpose(hr, h, w), h, w*h), w, h)
-	vg := transpose(blur1D(transpose(hg, h, w), h, w*h), w, h)
-	vb := transpose(blur1D(transpose(hb, h, w), h, w*h), w, h)
-	va := transpose(blur1D(transpose(ha, h, w), h, w*h), w, h)
+	hr, hg, hb, ha := blur1D(pr, w), blur1D(pg, w), blur1D(pb, w), blur1D(pa, w)
+	vr := transpose(blur1D(transpose(hr, h, w), h), w, h)
+	vg := transpose(blur1D(transpose(hg, h, w), h), w, h)
+	vb := transpose(blur1D(transpose(hb, h, w), h), w, h)
+	va := transpose(blur1D(transpose(ha, h, w), h), w, h)
 
 	dst := image.NewNRGBA(b)
 	for y := 0; y < h; y++ {
@@ -215,18 +225,6 @@ func boxBlurOnce(src *image.NRGBA, radius int) *image.NRGBA {
 	return dst
 }
 
-func clampInt(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
-
-// gaussianBlur approximates a Gaussian blur with stddev sigma using 3 box
-// blurs (each box half-width = sigma, total variance ~ sigma^2).
 func gaussianBlur(src *image.NRGBA, sigma int) *image.NRGBA {
 	if sigma <= 0 {
 		return src
@@ -238,17 +236,13 @@ func gaussianBlur(src *image.NRGBA, sigma int) *image.NRGBA {
 	return out
 }
 
-// softGlow draws a blurred rounded rectangle (halo / soft shadow) onto img.
 func softGlow(img *image.NRGBA, x0, y0, x1, y1, rad float64, c color.NRGBA, blur int) {
-	b := img.Bounds()
-	ov := image.NewNRGBA(b)
+	ov := image.NewNRGBA(img.Bounds())
 	fillRoundedRect(ov, x0, y0, x1, y1, rad, c)
 	ov = gaussianBlur(ov, blur)
 	over(img, ov)
 }
 
-// downscale4x averages each 4x4 block of src into one output pixel
-// (box-average downscale, the step that kills jagged edges).
 func downscale4x(src *image.NRGBA, outSize int) *image.NRGBA {
 	dst := image.NewNRGBA(image.Rect(0, 0, outSize, outSize))
 	for oy := 0; oy < outSize; oy++ {
@@ -266,7 +260,6 @@ func downscale4x(src *image.NRGBA, outSize int) *image.NRGBA {
 			}
 			o := oy*dst.Stride + ox*4
 			if sumA == 0 {
-				dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2], dst.Pix[o+3] = 0, 0, 0, 0
 				continue
 			}
 			dst.Pix[o] = uint8(sumR / sumA)
@@ -279,159 +272,118 @@ func downscale4x(src *image.NRGBA, outSize int) *image.NRGBA {
 }
 
 func drawIcon(size int, maskable bool) *image.NRGBA {
-	// 4x supersampling: draw at 2048px, downscale at the end.
 	orig := size
 	size = size * 4
 	R := float64(size)
+	s := R / 512.0
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	pad := 0.08 * R
+
+	pad := 28 * s
+	radBg := 112 * s
 	if maskable {
 		pad = 0
+		radBg = 0
 	}
-	r := 0.22 * R
-	if maskable {
-		r = 0
-	}
-	s := R / 512
 
-	// --- Outer blue halo: low alpha, very large blur -> soft, no hard ring.
-	softGlow(img, pad-0.015*R, pad-0.015*R, R-pad+0.015*R, R-pad+0.015*R, r,
-		color.NRGBA{59, 130, 246, 48}, maxInt(8, int(0.06*R)))
-
-	// --- SOLID background #1e0f3d.
+	// 1. Nền iOS Dark Indigo -> Deep Midnight Gradient
 	bg := image.NewNRGBA(img.Bounds())
-	fillRoundedRect(bg, pad, pad, R-pad, R-pad, r, color.NRGBA{30, 15, 61, 255})
+	fillRoundedRectGrad(bg, pad, pad, R-pad, R-pad, radBg,
+		color.NRGBA{43, 22, 88, 255},
+		color.NRGBA{14, 10, 36, 255},
+	)
 	over(img, bg)
 
-	// --- Ambient light: very faint white glow at the top (large blur),
-	// clipped to the background rounded rectangle.
-	light := image.NewNRGBA(img.Bounds())
-	fillEllipse(light, 0.5*R, 0.05*R, 0.35*R, 0.30*R, color.NRGBA{255, 255, 255, 26})
-	light = gaussianBlur(light, maxInt(10, int(0.09*R)))
+	// 2. Ambient glow trên đỉnh & ánh sáng xanh lam mềm ở góc
+	amb := image.NewNRGBA(img.Bounds())
+	fillEllipse(amb, 0.5*R, 0.10*R, 0.42*R, 0.28*R, color.NRGBA{139, 92, 246, 52})
+	fillEllipse(amb, 0.82*R, 0.85*R, 0.36*R, 0.32*R, color.NRGBA{56, 189, 248, 34})
+	amb = gaussianBlur(amb, maxInt(10, int(0.08*R)))
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
-			if !inRoundedRect(float64(x)+0.5, float64(y)+0.5, pad, pad, R-pad, R-pad, r) {
-				i := y*light.Stride + x*4
-				light.Pix[i+3] = 0
+			if !inRoundedRect(float64(x)+0.5, float64(y)+0.5, pad, pad, R-pad, R-pad, radBg) {
+				amb.Pix[y*amb.Stride+x*4+3] = 0
 			}
 		}
 	}
-	over(img, light)
+	over(img, amb)
 
-	x, w, h, rad := 116*s, 280*s, 92*s, 26*s
-	type layer struct {
-		y     float64
-		alpha uint8 // 0 = orange layer
-	}
-	layers := []layer{{300 * s, 55}, {228 * s, 100}, {156 * s, 0}}
-
-	// --- SOFT drop shadow under each card (blur, moderate alpha).
-	for _, l := range layers {
-		softGlow(img, x, l.y+10*s, x+w, l.y+h+10*s, rad,
-			color.NRGBA{0, 0, 0, 55}, maxInt(5, int(0.022*R)))
+	// Viền kính mảnh quanh icon (chỉ áp dụng cho icon thường)
+	if !maskable {
+		rim := image.NewNRGBA(img.Bounds())
+		strokeRoundedRect(rim, pad, pad, R-pad, R-pad, radBg, 3.5*s, color.NRGBA{255, 255, 255, 42})
+		over(img, rim)
 	}
 
-	// --- Soft orange halo behind the top layer (large blur, low alpha).
-	yTop := 156 * s
-	softGlow(img, x-4*s, yTop-4*s, x+w+4*s, yTop+h+4*s, rad,
-		color.NRGBA{255, 122, 47, 70}, maxInt(6, int(0.04*R)))
+	// 3. Hiệu ứng 3 thẻ kính xếp lớp (Stacked Deck - thu gọn dần chiều rộng để tạo chiều sâu 3D)
+	// Thẻ đáy (xa nhất, hẹp nhất)
+	c3w, c3h, c3y, c3r := 216*s, 96*s, 294*s, 28*s
+	c3x := (R - c3w) / 2
+	softGlow(img, c3x, c3y+10*s, c3x+c3w, c3y+c3h+10*s, c3r, color.NRGBA{0, 0, 0, 70}, maxInt(5, int(0.02*R)))
+	c3 := image.NewNRGBA(img.Bounds())
+	fillRoundedRectGrad(c3, c3x, c3y, c3x+c3w, c3y+c3h, c3r,
+		color.NRGBA{255, 255, 255, 42}, color.NRGBA{255, 255, 255, 24})
+	strokeRoundedRect(c3, c3x, c3y, c3x+c3w, c3y+c3h, c3r, 2.2*s, color.NRGBA{255, 255, 255, 48})
+	over(img, c3)
 
-	// --- Draw the card layers.
-	for _, l := range layers {
-		if l.alpha != 0 {
-			ov := image.NewNRGBA(img.Bounds())
-			fillRoundedRect(ov, x, l.y, x+w, l.y+h, rad, color.NRGBA{255, 255, 255, l.alpha})
-			over(img, ov)
-			continue
-		}
-		// Top card: very subtle vertical gradient #ffa25e -> #ff7a2f.
-		ov := image.NewNRGBA(img.Bounds())
-		top := [3]float64{255, 162, 94}
-		bottom := [3]float64{255, 122, 47}
-		yLo := int(math.Max(0, math.Floor(l.y)))
-		yHi := int(math.Min(R, math.Ceil(l.y+h)))
-		xLo := int(math.Max(0, math.Floor(x)))
-		xHi := int(math.Min(R, math.Ceil(x+w)))
-		for yy := yLo; yy < yHi; yy++ {
-			t := (float64(yy) + 0.5 - l.y) / h
-			if t < 0 {
-				t = 0
-			}
-			if t > 1 {
-				t = 1
-			}
-			c := color.NRGBA{
-				uint8(top[0] + (bottom[0]-top[0])*t),
-				uint8(top[1] + (bottom[1]-top[1])*t),
-				uint8(top[2] + (bottom[2]-top[2])*t),
-				255,
-			}
-			for xx := xLo; xx < xHi; xx++ {
-				if inRoundedRect(float64(xx)+0.5, float64(yy)+0.5, x, l.y, x+w, l.y+h, rad) {
-					ov.SetNRGBA(xx, yy, c)
-				}
-			}
-		}
-		over(img, ov)
-	}
+	// Thẻ giữa (vừa)
+	c2w, c2h, c2y, c2r := 260*s, 108*s, 232*s, 30*s
+	c2x := (R - c2w) / 2
+	softGlow(img, c2x, c2y+12*s, c2x+c2w, c2y+c2h+12*s, c2r, color.NRGBA{0, 0, 0, 85}, maxInt(6, int(0.022*R)))
+	c2 := image.NewNRGBA(img.Bounds())
+	fillRoundedRectGrad(c2, c2x, c2y, c2x+c2w, c2y+c2h, c2r,
+		color.NRGBA{255, 255, 255, 76}, color.NRGBA{255, 255, 255, 44})
+	strokeRoundedRect(c2, c2x, c2y, c2x+c2w, c2y+c2h, c2r, 2.5*s, color.NRGBA{255, 255, 255, 78})
+	over(img, c2)
 
-	// --- Light fading out at the top edge of each layer (glow, no drawn lines).
-	fadeH := math.Max(6, 16*s)
-	for _, l := range layers {
-		a0 := 35.0
-		if l.alpha == 0 {
-			a0 = 55
-		}
-		ov := image.NewNRGBA(img.Bounds())
-		for yy := 0; yy < int(fadeH); yy++ {
-			a := uint8(a0 * (1 - float64(yy)/fadeH))
-			if a == 0 {
-				continue
-			}
-			y := int(l.y) + yy
-			if y < 0 || y >= size {
-				continue
-			}
-			for xx := int(x); xx < int(x+w); xx++ {
-				if inRoundedRect(float64(xx)+0.5, float64(y)+0.5, x, l.y, x+w, l.y+h, rad) {
-					ov.SetNRGBA(xx, y, color.NRGBA{255, 255, 255, a})
-				}
-			}
-		}
-		over(img, ov)
-	}
+	// Thẻ chính trên cùng (Cam Ubuntu Liquid Glass + hào quang ấm)
+	c1w, c1h, c1y, c1r := 304*s, 134*s, 136*s, 34*s
+	c1x := (R - c1w) / 2
+	// Hào quang cam phía sau thẻ chính
+	softGlow(img, c1x-6*s, c1y-4*s, c1x+c1w+6*s, c1y+c1h+14*s, c1r,
+		color.NRGBA{255, 110, 42, 95}, maxInt(8, int(0.045*R)))
+	// Bóng đổ mềm dưới thẻ chính
+	softGlow(img, c1x+4*s, c1y+16*s, c1x+c1w-4*s, c1y+c1h+16*s, c1r,
+		color.NRGBA{0, 0, 0, 95}, maxInt(6, int(0.024*R)))
 
-	// --- White arrow: soft shadow first, then the solid polygon.
-	cx, cy := R/2, 202*s
-	ax, dy := 28*s, 30*s
-	halfShaft := 12 * s
+	c1 := image.NewNRGBA(img.Bounds())
+	fillRoundedRectGrad(c1, c1x, c1y, c1x+c1w, c1y+c1h, c1r,
+		color.NRGBA{255, 168, 76, 255}, color.NRGBA{244, 78, 36, 255})
+	// Viền sáng specular quanh thẻ chính
+	strokeRoundedRect(c1, c1x, c1y, c1x+c1w, c1y+c1h, c1r, 3*s, color.NRGBA{255, 255, 255, 110})
+	over(img, c1)
+
+	// Phản chiếu kính nhẹ nửa trên thẻ chính
+	sheen := image.NewNRGBA(img.Bounds())
+	fillRoundedRectGrad(sheen, c1x+6*s, c1y+5*s, c1x+c1w-6*s, c1y+c1h*0.48, c1r-5*s,
+		color.NRGBA{255, 255, 255, 72}, color.NRGBA{255, 255, 255, 0})
+	over(img, sheen)
+
+	// 4. Mũi tên cập nhật màu trắng tinh tế (có bóng mềm)
+	cx := R / 2
+	cy := c1y + c1h/2
 	arrow := [][2]float64{
-		{cx, cy - dy}, {cx + ax, cy}, {cx + halfShaft, cy},
-		{cx + halfShaft, cy + dy}, {cx - halfShaft, cy + dy},
-		{cx - halfShaft, cy}, {cx - ax, cy},
+		{cx, cy - 36*s},
+		{cx + 34*s, cy - 2*s},
+		{cx + 15*s, cy - 2*s},
+		{cx + 15*s, cy + 34*s},
+		{cx - 15*s, cy + 34*s},
+		{cx - 15*s, cy - 2*s},
+		{cx - 34*s, cy - 2*s},
 	}
-	off := math.Max(2, 3*s)
-	sh := image.NewNRGBA(img.Bounds())
-	shadowPts := make([][2]float64, len(arrow))
+	shPts := make([][2]float64, len(arrow))
 	for i, p := range arrow {
-		shadowPts[i] = [2]float64{p[0], p[1] + off}
+		shPts[i] = [2]float64{p[0], p[1] + 5*s}
 	}
-	fillPolygon(sh, shadowPts, color.NRGBA{120, 40, 0, 60})
-	sh = gaussianBlur(sh, maxInt(2, int(0.006*R)))
+	sh := image.NewNRGBA(img.Bounds())
+	fillPolygon(sh, shPts, color.NRGBA{140, 35, 0, 85})
+	sh = gaussianBlur(sh, maxInt(3, int(0.008*R)))
 	over(img, sh)
-	ov := image.NewNRGBA(img.Bounds())
-	fillPolygon(ov, arrow, color.NRGBA{255, 255, 255, 255})
-	over(img, ov)
 
-	// Downscale to the real size with a 4x4 box average (removes jagged edges).
+	ar := image.NewNRGBA(img.Bounds())
+	fillPolygon(ar, arrow, color.NRGBA{255, 255, 255, 255})
+	over(img, ar)
+
 	return downscale4x(img, orig)
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 func main() {
