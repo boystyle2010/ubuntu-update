@@ -116,13 +116,9 @@ body.soft .orb { display: none; }
 }
 
 .glass-pill {
-  border-radius: 9999px;
+  border-radius: var(--radius-ctrl); /* <-- SỬA (cũ: 9999px) */
   border: 1px solid var(--glass-border);
   background: rgba(255, 255, 255, calc(var(--glass-opacity) * 0.95));
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-}
 .dark .glass-pill {
   background: rgba(24, 33, 54, calc(var(--glass-opacity) * 0.95));
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -151,7 +147,7 @@ body.soft .orb { display: none; }
 
 /* ===== Inputs & Buttons ===== */
 .ios-input {
-  border-radius: 14px;
+  border-radius: var(--radius-ctrl); /* <-- SỬA (cũ: 14px) */
   border: 1px solid var(--divider);
   background: var(--surface-subtle);
   color: var(--text-main);
@@ -186,14 +182,14 @@ body.soft .orb { display: none; }
   display: flex;
   padding: 4px;
   gap: 2px;
-  border-radius: 9999px;
+  border-radius: var(--radius-ctrl); /* <-- SỬA (cũ: 9999px) */
   background: var(--surface-subtle);
   border: 1px solid var(--divider);
 }
 .seg-btn {
   flex: 1;
   text-align: center;
-  border-radius: 9999px;
+  border-radius: calc(var(--radius-ctrl) - 3px); /* <-- SỬA (cũ: 9999px) */
   padding: 8px 12px;
   font-size: 13px;
   font-weight: 600;
@@ -249,7 +245,7 @@ body.soft .orb { display: none; }
 .set-card {
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid var(--divider);
-  border-radius: 20px;
+  border-radius: var(--radius); /* <-- SỬA (cũ: 20px) */
   overflow: hidden;
 }
 .dark .set-card {
@@ -409,7 +405,7 @@ input[type="range"].set-range::-webkit-slider-thumb {
   right: 16px;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 30;
-  border-radius: 22px;
+  border-radius: var(--radius); /* <-- SỬA (cũ: 22px) */
   border: 1px solid var(--glass-border);
   background: rgba(255, 255, 255, 0.88);
   box-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.7);
@@ -436,5 +432,7 @@ input[type="range"].set-range::-webkit-slider-thumb {
 @keyframes slideIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .slide-in { animation: slideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Dynamic Corner Helpers */                     /* <-- THÊM TỪ ĐÂY */
 .ctrl-radius { border-radius: var(--radius-ctrl) !important; }
 .pill-radius { border-radius: var(--radius-pill) !important; }
