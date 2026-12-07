@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// ---------- Types ----------
-
 type Package struct {
 	Name     string `json:"name"`
 	Current  string `json:"current"`
@@ -23,31 +21,35 @@ type Package struct {
 }
 
 type Settings struct {
-	CheckIntervalHours   int      `json:"check_interval_hours"` // 0 = off, 1/2/6/12/24
-	AutoSecurity         bool     `json:"auto_security"`        // auto-install security patches after scanning
+	CheckIntervalHours   int      `json:"check_interval_hours"`
+	AutoSecurity         bool     `json:"auto_security"`
 	ConfirmBeforeUpgrade bool     `json:"confirm_before_upgrade"`
-	Theme                string   `json:"theme"` // system | light | dark
+	Theme                string   `json:"theme"`
 	Exclude              []string `json:"exclude"`
 	NotifyReboot         bool     `json:"notify_reboot"`
-	SoftMode             bool     `json:"soft_mode"`       // soft mode: turn off glaring color blobs, denser glass
-	CornerStyle          string   `json:"corner_style"`    // rounded | sharp | squircle | pill
-	Language             string   `json:"language"`        // vi | en
-	ThemeColor           string   `json:"theme_color"`     // pink | blue | purple | green | orange
-	TextSize             string   `json:"text_size"`       // small | default | large | huge
-	GlassBlur            int      `json:"glass_blur"`      // px, 0-60
-	SurfaceOpacity       int      `json:"surface_opacity"` // %, 0-100
+	SoftMode             bool     `json:"soft_mode"`
+	CornerStyle          string   `json:"corner_style"`
+	Language             string   `json:"language"`
+	ThemeColor           string   `json:"theme_color"`
+	TextSize             string   `json:"text_size"`
+	GlassBlur            int      `json:"glass_blur"`
+	SurfaceOpacity       int      `json:"surface_opacity"`
 }
 
 type HistoryEntry struct {
-	Time     string   `json:"time"`
-	Action   string   `json:"action"`
-	Result   string   `json:"result"`
-	Packages []string `json:"packages"`
+	Time       string   `json:"time"`
+	Action     string   `json:"action"`
+	ActionCode string   `json:"action_code,omitempty"` // upgrade_all | upgrade_one | auto_security
+	Target     string   `json:"target,omitempty"`
+	Result     string   `json:"result"`
+	ResultCode string   `json:"result_code,omitempty"` // ok | failed
+	Packages   []string `json:"packages"`
 }
 
 type State struct {
 	Mode           string         `json:"mode"`
 	ModeCode       string         `json:"mode_code"`
+	AuthEnabled    bool           `json:"auth_enabled"`
 	MessageCode    string         `json:"message_code"`
 	MessageN       int            `json:"message_n"`
 	MessageSec     int            `json:"message_sec"`
@@ -78,16 +80,32 @@ var (
 	password    = os.Getenv("UPDATE_GUI_PASSWORD")
 	nsenter     = []string{"nsenter", "--target", "1", "--mount", "--uts", "--ipc", "--net", "--pid", "--"}
 	mu          sync.Mutex
+	aptMu       sync.Mutex
 	lastCheckAt time.Time
 	state       = State{
 		Packages:    []Package{},
 		Log:         []string{},
 		Message:     "Chưa kiểm tra lần nào. Bấm nút Kiểm tra cập nhật.",
 		MessageCode: "initial",
-		Settings:    Settings{CheckIntervalHours: 6, ConfirmBeforeUpgrade: true, Theme: "system", Exclude: []string{}, NotifyReboot: true, SoftMode: true, CornerStyle: "rounded", Language: "vi", ThemeColor: "pink", TextSize: "default", GlassBlur: 20, SurfaceOpacity: 85},
-		History:     []HistoryEntry{},
+		AuthEnabled: password != "",
+		Settings: Settings{
+			CheckIntervalHours:   6,
+			ConfirmBeforeUpgrade: true,
+			Theme:                "system",
+			Exclude:              []string{},
+			NotifyReboot:         true,
+			SoftMode:             false,
+			CornerStyle:          "rounded",
+			Language:             "vi",
+			ThemeColor:           "blue",
+			TextSize:             "default",
+			GlassBlur:            24,
+			SurfaceOpacity:       72,
+		},
+		History: []HistoryEntry{},
 	}
-	tmpl = template.Must(template.ParseFiles("templates/index.html"))
+	tmplIndex = template.Must(template.ParseFiles("templates/index.html"))
+	tmplLogin = template.Must(template.ParseFiles("templates/login.html"))
 )
 
 func init() {
@@ -100,9 +118,6 @@ func init() {
 	}
 }
 
-// setMessage sets the status line: the Vietnamese text (kept for the log and
-// for old clients) plus a language-neutral code the frontend translates
-// (message_code + counts), so switching language translates this line too.
 func setMessage(code string, n, sec int) {
 	switch code {
 	case "checking_host":
@@ -152,12 +167,12 @@ func saveState() {
 		s.Checking, s.Updating = false, false
 		return s
 	}()
-	_ = os.MkdirAll("data", 0755)
+	_ = os.MkdirAll("data", 0700)
 	b, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(stateFile(), b, 0644)
+	_ = os.WriteFile(stateFile(), b, 0600)
 }
 
 func loadState() {
@@ -178,6 +193,7 @@ func loadState() {
 	}
 	state = s
 	state.Mode, state.Host, state.Settings = mode, host, settings
+	state.AuthEnabled = password != ""
 	if state.ModeCode == "" {
 		state.ModeCode = "host"
 		if !hostMode {
@@ -210,10 +226,32 @@ func addLog(line string) {
 	}
 }
 
-func addHistory(action, result string, pkgs []string) {
+func addHistory(actionCode, target, resultCode string, pkgs []string) {
+	actionLabel := actionCode
+	switch actionCode {
+	case "upgrade_all":
+		actionLabel = "Cập nhật tất cả"
+	case "upgrade_one":
+		actionLabel = "Cập nhật " + target
+	case "auto_security":
+		actionLabel = "Tự cài bảo mật"
+	}
+	resLabel := "Xong"
+	if resultCode != "ok" {
+		resLabel = "Lỗi"
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	state.History = append([]HistoryEntry{{Time: time.Now().Format("02/01/2006 15:04"), Action: action, Result: result, Packages: pkgs}}, state.History...)
+	entry := HistoryEntry{
+		Time:       time.Now().Format("02/01/2006 15:04"),
+		Action:     actionLabel,
+		ActionCode: actionCode,
+		Target:     target,
+		Result:     resLabel,
+		ResultCode: resultCode,
+		Packages:   pkgs,
+	}
+	state.History = append([]HistoryEntry{entry}, state.History...)
 	if len(state.History) > 50 {
 		state.History = state.History[:50]
 	}
