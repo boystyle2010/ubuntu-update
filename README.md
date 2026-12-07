@@ -1,23 +1,28 @@
-<div align="center">
-  <img src="icons/icon-512.png" alt="Ubuntu Update Icon" width="128" height="128" />
-  <h1>Ubuntu Update GUI — HOST MODE</h1>
-  <p><strong>Update your Ubuntu Server host from a modern iOS Liquid Glass web interface — no Terminal needed.</strong></p>
+<p align="center">
+<img src="icons/icon-512.png" alt="Ubuntu Update Icon" width="128" height="128">
+</p>
 
-  <p>
-    <img src="[https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)" alt="Go" />
-    <img src="[https://img.shields.io/badge/Tailwind_CSS-4-38BDF8?logo=tailwindcss&logoColor=white](https://img.shields.io/badge/Tailwind_CSS-4-38BDF8?logo=tailwindcss&logoColor=white)" alt="Tailwind CSS 4" />
-    <img src="[https://img.shields.io/badge/Docker-Host_Mode-2496ED?logo=docker&logoColor=white](https://img.shields.io/badge/Docker-Host_Mode-2496ED?logo=docker&logoColor=white)" alt="Docker Host Mode" />
-    <img src="[https://img.shields.io/badge/CasaOS-Supported-0B5ED7?logo=casaos&logoColor=white](https://img.shields.io/badge/CasaOS-Supported-0B5ED7?logo=casaos&logoColor=white)" alt="CasaOS" />
-    <img src="[https://img.shields.io/badge/Platform-Ubuntu_Server-E95420?logo=ubuntu&logoColor=white](https://img.shields.io/badge/Platform-Ubuntu_Server-E95420?logo=ubuntu&logoColor=white)" alt="Ubuntu Server" />
-    <img src="[https://img.shields.io/badge/PWA-Installable-5A0FC8?logo=pwa&logoColor=white](https://img.shields.io/badge/PWA-Installable-5A0FC8?logo=pwa&logoColor=white)" alt="PWA" />
-    <img src="[https://img.shields.io/badge/Language-EN_%7C_VI-2E7D32](https://img.shields.io/badge/Language-EN_%7C_VI-2E7D32)" alt="EN | VI" />
-    <img src="[https://img.shields.io/badge/License-MIT-green](https://img.shields.io/badge/License-MIT-green)" alt="MIT" />
-  </p>
-  <p>
-    <img src="[https://img.shields.io/github/actions/workflow/status/boystyle2010/ubuntu-update/build.yml?label=build](https://img.shields.io/github/actions/workflow/status/boystyle2010/ubuntu-update/build.yml?label=build)" alt="Build Status" />
-    <img src="[https://img.shields.io/github/v/release/boystyle2010/ubuntu-update?label=release](https://img.shields.io/github/v/release/boystyle2010/ubuntu-update?label=release)" alt="Release" />
-  </p>
-</div>
+<h1 align="center">Ubuntu Update GUI — HOST MODE</h1>
+
+<p align="center">
+<strong>Update your Ubuntu Server host from a modern iOS Liquid Glass web interface — no Terminal needed.</strong>
+</p>
+
+<p align="center">
+<img src="https://img.shields.io/badge/Go-1.23-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go">
+<img src="https://img.shields.io/badge/Tailwind_CSS-4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4">
+<img src="https://img.shields.io/badge/Docker-Host_Mode-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Host Mode">
+<img src="https://img.shields.io/badge/CasaOS-Supported-0B5ED7?style=flat-square&logo=casaos&logoColor=white" alt="CasaOS">
+<img src="https://img.shields.io/badge/Platform-Ubuntu_Server-E95420?style=flat-square&logo=ubuntu&logoColor=white" alt="Ubuntu Server">
+<img src="https://img.shields.io/badge/PWA-Installable-5A0FC8?style=flat-square&logo=pwa&logoColor=white" alt="PWA">
+<img src="https://img.shields.io/badge/Language-EN_%7C_VI-2E7D32?style=flat-square" alt="EN | VI">
+<img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT">
+</p>
+
+<p align="center">
+<img src="https://img.shields.io/github/actions/workflow/status/boystyle2010/ubuntu-update/build.yml?style=flat-square&label=build" alt="Build Status">
+<img src="https://img.shields.io/github/v/release/boystyle2010/ubuntu-update?style=flat-square&label=release" alt="Release">
+</p>
 
 ---
 
@@ -33,7 +38,7 @@
 
 ### Docker Compose
 ```bash
-git clone https://github.com/boystyle2010/ubuntu-update.git
+git clone [https://github.com/boystyle2010/ubuntu-update.git](https://github.com/boystyle2010/ubuntu-update.git)
 cd ubuntu-update
 # Edit UPDATE_GUI_PASSWORD in docker-compose.yml first
 docker compose up -d --build
@@ -93,5 +98,6 @@ ubuntu-update/
 | Workflow | Trigger | Purpose |
 | :--- | :--- | :--- |
 | `build.yml` | Push to `main`, PR, or manual | Runs `go vet` + `go build`, builds multi-arch (`amd64` + `arm64`), pushes `latest` to GHCR, writes Job Summary |
+| `generate-icons.yml` | Push changing `make_png_icons.go` or manual | Regenerates `icons/*.png` and commits automatically |
 | `check-base-images.yml` | Weekly (Mon 03:00 UTC) or manual | Checks `golang` / `ubuntu` LTS patch updates via Docker Hub API and updates `Dockerfile` + `CHANGELOG.md` |
-| `release.yml` | **Manual only** | Updates base images & `CHANGELOG.md`, tags `vX.Y.Z`, pushes versioned GHCR image, creates GitHub Release |
+| `release.yml` | **Manual only** | Creates a Verified commit via GitHub GraphQL API, pushes versioned GHCR image, creates GitHub Release |
