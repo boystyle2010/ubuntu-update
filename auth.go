@@ -273,7 +273,7 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 	sessMu.Unlock()
 
 	setAuthCookies(w, r, sid, csrf, int(ttl.Seconds()))
-	addLog("Đăng nhập thành công từ " + ip)
+	addLog("Login succeeded from " + ip) //
 	writeJSON(w, map[string]any{"ok": true})
 }
 
