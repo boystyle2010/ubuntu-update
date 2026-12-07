@@ -118,12 +118,12 @@
       </div>
     </section>
 
-    <!-- Quick Action Bar -->
-    <section class="rise flex flex-wrap items-center gap-2.5">
-      <button id="btnCheck" onclick="check()" class="btn-ios btn-accent min-w-[150px] flex-1 rounded-2xl px-5 py-3 text-[14.5px] font-semibold text-white" data-i18n="check_updates">Kiểm tra cập nhật</button>
-      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-success min-w-[150px] flex-1 rounded-2xl px-5 py-3 text-[14.5px] font-semibold text-white" data-i18n="update_all">Cập nhật tất cả</button>
-      <button onclick="simulate()" class="btn-ios glass-pill rounded-2xl px-4 py-3 text-[14px] font-semibold" data-i18n="preview">Xem trước</button>
-      <button onclick="cleanUp()" class="btn-ios glass-pill rounded-2xl px-4 py-3 text-[14px] font-semibold" data-i18n="cleanup">Dọn dẹp</button>
+    <!-- Quick Action Bar: lưới 2x2 đều nhau trên mobile, 4 cột trên desktop -->
+    <section class="rise grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <button id="btnCheck" onclick="check()" class="btn-ios btn-accent flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold text-white" data-i18n="check_updates">Kiểm tra cập nhật</button>
+      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-success flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold text-white" data-i18n="update_all">Cập nhật tất cả</button>
+      <button onclick="simulate()" class="btn-ios glass-pill flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold" data-i18n="preview">Xem trước</button>
+      <button onclick="cleanUp()" class="btn-ios glass-pill flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold" data-i18n="cleanup">Dọn dẹp</button>
     </section>
 
     <!-- Status Message Line -->
@@ -138,18 +138,18 @@
       <pre id="simulateOut" class="mt-3 max-h-[240px] overflow-auto rounded-xl bg-black/40 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
     </div>
 
-    <!-- Search & iOS Segmented Filter -->
-    <section class="rise flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <!-- Search & iOS Segmented Filter: kéo rộng full-width trên mobile -->
+    <section class="rise flex flex-col gap-3 sm:flex-row sm:items-center">
       <div class="glass-pill flex flex-1 items-center gap-2.5 px-4 py-2.5">
         <svg class="h-4 w-4 shrink-0 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
         <input id="q" type="search" placeholder="Tìm gói…  (⌘K)" oninput="renderList()" class="w-full bg-transparent text-[14.5px] outline-none placeholder:opacity-50">
         <kbd class="hidden rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold opacity-55 sm:inline" style="background:var(--surface-subtle)">⌘K</kbd>
       </div>
 
-      <div class="ios-segmented self-start sm:self-auto">
-        <button data-filter="all" onclick="setFilter('all')" class="filter-btn seg-btn active"><span data-i18n="all">Tất cả</span> <span class="opacity-65" id="countAll"></span></button>
-        <button data-filter="security" onclick="setFilter('security')" class="filter-btn seg-btn"><span data-i18n="security">Bảo mật</span> <span class="opacity-65" id="countSec"></span></button>
-        <button data-filter="other" onclick="setFilter('other')" class="filter-btn seg-btn"><span data-i18n="other">Khác</span> <span class="opacity-65" id="countOther"></span></button>
+      <div class="ios-segmented w-full sm:w-auto sm:min-w-[290px]">
+        <button data-filter="all" onclick="setFilter('all')" class="filter-btn seg-btn active whitespace-nowrap"><span data-i18n="all">Tất cả</span> <span class="opacity-65" id="countAll"></span></button>
+        <button data-filter="security" onclick="setFilter('security')" class="filter-btn seg-btn whitespace-nowrap"><span data-i18n="security">Bảo mật</span> <span class="opacity-65" id="countSec"></span></button>
+        <button data-filter="other" onclick="setFilter('other')" class="filter-btn seg-btn whitespace-nowrap"><span data-i18n="other">Khác</span> <span class="opacity-65" id="countOther"></span></button>
       </div>
     </section>
 
@@ -159,16 +159,18 @@
       <div id="list" class="glass-card"></div>
     </section>
 
-    <!-- Tabbed History & Terminal Log -->
+    <!-- Tabbed History & Terminal Log: tab giãn đều + nút Refresh kính tròn đồng bộ -->
     <section class="rise">
-      <div class="mb-3 flex items-center justify-between">
-        <div class="ios-segmented">
-          <button id="tabHistory" onclick="setBottomTab('history')" class="seg-btn active" data-i18n="history_title">Lịch sử cập nhật</button>
-          <button id="tabLog" onclick="setBottomTab('log')" class="seg-btn" data-i18n="log_title">Nhật ký</button>
+      <div class="mb-3 flex items-center gap-2.5">
+        <div class="ios-segmented flex-1">
+          <button id="tabHistory" onclick="setBottomTab('history')" class="seg-btn active whitespace-nowrap" data-i18n="history_title">Lịch sử cập nhật</button>
+          <button id="tabLog" onclick="setBottomTab('log')" class="seg-btn whitespace-nowrap" data-i18n="log_title">Nhật ký</button>
         </div>
-        <button onclick="refresh()" class="text-xs font-semibold" style="color:var(--accent)" data-i18n="refresh">Làm mới</button>
+        <button onclick="manualRefresh()" class="glass-pill btn-ios flex h-[44px] w-[44px] shrink-0 items-center justify-center" data-i18n-title="refresh" aria-label="Refresh">
+          <svg id="refreshIcon" class="h-[18px] w-[18px] transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
       </div>
-
+      
       <div id="panelHistory" class="glass-card p-4">
         <div id="history" class="space-y-2 text-[13.5px]"></div>
       </div>
@@ -180,10 +182,11 @@
     </section>
   </main>
 
-  <!-- Settings Drawer (iOS Glass Sheet) -->
+  <!-- Settings Drawer với Floating Save Popup -->
   <div id="settingsOverlay" onclick="if(event.target===this) closeSettings()" class="fixed inset-0 z-50 hidden items-stretch justify-end bg-black/35 backdrop-blur-sm">
-    <div class="settings-sheet slide-in h-full w-full overflow-y-auto sm:w-[440px]">
-      <div id="settingsBody"></div>
+    <div class="settings-sheet slide-in relative flex h-full w-full flex-col sm:w-[440px]">
+      <div id="settingsBody" class="flex-1 overflow-y-auto pb-28"></div>
+      <div id="settingsSaveBar" class="save-float-bar"></div>
     </div>
   </div>
 
