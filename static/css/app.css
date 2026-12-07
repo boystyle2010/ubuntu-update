@@ -1,6 +1,9 @@
 /* app.css — iOS Liquid Glass Design System (Full) */
 :root {
-  --radius: 24px;
+:root {
+  --radius: 26px;
+  --radius-ctrl: 16px;
+  --radius-pill: 16px;
   --accent: #007aff;
   --accent-2: #5ac8fa;
   --accent-soft: rgba(0, 122, 255, 0.14);
@@ -26,11 +29,11 @@
   --divider: rgba(255, 255, 255, 0.09);
 }
 
-/* Corner styles */
-body.radius-sharp { --radius: 10px; }
-body.radius-rounded { --radius: 24px; }
-body.radius-squircle { --radius: 20px; }
-body.radius-pill { --radius: 30px; }
+/* Corner styles — 4 mức khác biệt hoàn toàn */
+body.radius-sharp    { --radius: 6px;  --radius-ctrl: 4px;    --radius-pill: 4px; }
+body.radius-squircle { --radius: 16px; --radius-ctrl: 10px;   --radius-pill: 10px; }
+body.radius-rounded  { --radius: 26px; --radius-ctrl: 16px;   --radius-pill: 16px; }
+body.radius-pill     { --radius: 32px; --radius-ctrl: 9999px; --radius-pill: 9999px; }
 
 /* Text sizes */
 body.text-small { font-size: 14px; }
@@ -433,3 +436,5 @@ input[type="range"].set-range::-webkit-slider-thumb {
 @keyframes slideIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 .rise { animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .slide-in { animation: slideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ctrl-radius { border-radius: var(--radius-ctrl) !important; }
+.pill-radius { border-radius: var(--radius-pill) !important; }
