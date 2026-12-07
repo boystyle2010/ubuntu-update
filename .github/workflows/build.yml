@@ -1,9 +1,3 @@
-# Build — check the multi-arch build, does NOT create a Release
-# Runs on: push to main, pull request, or manual run (workflow_dispatch).
-# - PR / push: build only to check (no image push, no release).
-# - Push to main: build + push the image to GHCR, tags `latest` + `sha-<commit>`.
-#   This is NOT a release — a release is only created when you manually run the `release.yml`
-#   workflow and enter a version number. Editing commit code never releases automatically.
 name: Build
 
 on:
@@ -52,13 +46,42 @@ jobs:
             type=sha,prefix=sha-,enable={{is_default_branch}}
 
       - name: Build and push (amd64 + arm64)
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          # PR: build only, no push. Push to main: push to GHCR.
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Write Job Summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          PUSHED: ${{ github.event_name != 'pull_request' }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          STATUS_BADGE="✅ Thành công"
+          [ "$JOB_STATUS" != "success" ] && STATUS_BADGE="❌ Thất bại ($JOB_STATUS)"
+
+          TAGS_INLINE=$(echo "$TAGS" | awk 'NF {printf "`%s`<br>", $0}' | sed 's/<br>$//')
+          [ -z "$TAGS_INLINE" ] && TAGS_INLINE="*(chỉ build kiểm tra, không push)*"
+          [ -z "$DIGEST" ] && DIGEST="—"
+
+          {
+            echo "## 🐳 Tóm tắt Build — Ubuntu Update"
+            echo ""
+            echo "| Hạng mục | Chi tiết |"
+            echo "| :--- | :--- |"
+            echo "| **Trạng thái** | ${STATUS_BADGE} |"
+            echo "| **Sự kiện** | \`${GITHUB_EVENT_NAME}\` trên nhánh \`${GITHUB_REF_NAME}\` |"
+            echo "| **Commit** | [\`${GITHUB_SHA::7}\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) |"
+            echo "| **Nền tảng** | \`linux/amd64\`, \`linux/arm64\` |"
+            echo "| **Push lên GHCR** | \`${PUSHED}\` |"
+            echo "| **Image Tags** | ${TAGS_INLINE} |"
+            echo "| **Digest** | \`${DIGEST}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
