@@ -52,12 +52,12 @@ async function installPWA() {
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (isStandalone) { alert(t('install_app') + ' — OK'); return; }
   if (!window.isSecureContext && !isIOS) {
-    alert('HTTP — PWA bị chặn. Trên iPhone: Chia sẻ → Thêm vào Màn hình chính. Trên Android/Chrome: cần HTTPS.');
+    alert(t('pwa_http'));
     document.getElementById('pwaHint').classList.remove('hidden');
     return;
   }
   if (!('serviceWorker' in navigator)) {
-    alert('Trình duyệt này không hỗ trợ Service Worker / PWA ở địa chỉ hiện tại.');
+    alert(t('pwa_unsupported'));
     document.getElementById('pwaHint').classList.remove('hidden');
     return;
   }
@@ -69,7 +69,7 @@ async function installPWA() {
   }
   document.getElementById('pwaHint').classList.remove('hidden');
   document.getElementById('pwaHint').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  if (!isIOS) alert('Trình duyệt chưa hiện nút cài đặt. Thử menu ⋮ → “Cài đặt ứng dụng” / “Install app”.');
+  if (!isIOS) alert(t('pwa_no_button'));
 }
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
