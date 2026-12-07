@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -16,7 +17,6 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// Bắt buộc bắt đầu bằng chữ thường hoặc số để chặn tuyệt đối Argument Injection (VD: -o=...)
 var pkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.+\-]{0,127}$`)
 
 func main() {
@@ -46,9 +46,15 @@ func main() {
 		http.ServeFile(w, r, "public/manifest.webmanifest")
 	})
 	mux.HandleFunc("/sw.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/javascript")
-		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFile(w, r, "public/sw.js")
+		raw, err := os.ReadFile("public/sw.js")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		out := strings.ReplaceAll(string(raw), "__CACHE_VERSION__", assetVersion)
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		_, _ = w.Write([]byte(out))
 	})
 
 	// Auth routes
@@ -64,7 +70,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		if err := tmplIndex.Execute(w, nil); err != nil {
+		if err := tmplIndex.Execute(w, map[string]string{"Version": assetVersion}); err != nil {
 			log.Println("template:", err)
 		}
 	}))
@@ -118,7 +124,6 @@ func main() {
 		if s.SurfaceOpacity < 10 || s.SurfaceOpacity > 100 {
 			s.SurfaceOpacity = 72
 		}
-		// Validate & deduplicate Exclude package names
 		cleanEx := make([]string, 0, len(s.Exclude))
 		seen := map[string]bool{}
 		for _, item := range s.Exclude {
@@ -260,6 +265,6 @@ func main() {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	log.Println("Ubuntu Update GUI — HOST_MODE=", hostMode, "— http://0.0.0.0:5000")
+	log.Println("Ubuntu Update GUI — version=", assetVersion, "HOST_MODE=", hostMode, "— http://0.0.0.0:5000")
 	log.Fatal(srv.ListenAndServe())
 }
