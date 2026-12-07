@@ -1,0 +1,100 @@
+# Ubuntu Update GUI — 1 file duy nhất cho cả Docker thường và CasaOS (HOST MODE)
+#
+# Docker thường:
+#   docker compose up -d --build
+#   (build từ source trong repo, tag thành ghcr.io/boystyle2010/ubuntu-update:latest)
+#
+# CasaOS:
+#   Dashboard -> + -> Install a customized app -> dán file này
+#   CasaOS bỏ qua `build:` và pull image có sẵn:
+#   ghcr.io/boystyle2010/ubuntu-update:latest
+#   Image này được push tự động bởi workflow Release trên GitHub
+#   (hoặc build + push tay: docker build -t ghcr.io/boystyle2010/ubuntu-update:latest .
+#    && docker push ghcr.io/boystyle2010/ubuntu-update:latest).
+#   CasaOS đọc khối x-casaos bên dưới để hiện tên, mô tả, icon, port.
+#   Docker Compose thường bỏ qua khối x-casaos.
+#
+# QUAN TRỌNG: Đổi UPDATE_GUI_PASSWORD trước khi dùng thật.
+#   Đăng nhập web: admin / mật khẩu này. Chỉ mở port 5000 trong LAN/VPN.
+name: ubuntu-update
+
+services:
+  ubuntu-update:
+    build: .
+    # Tag GHCR chính thức — Docker build sẽ tag image này, CasaOS pull image này.
+    image: ghcr.io/boystyle2010/ubuntu-update:latest
+    container_name: ubuntu-update
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    # --- BẮT BUỘC cho chế độ HOST MODE ---
+    # Cho phép container dùng nsenter để chạy apt trên máy host,
+    # thay vì chỉ apt bên trong container.
+    privileged: true
+    pid: host
+    volumes:
+      # Để đọc /etc/os-release của host khi nsenter chưa sẵn sàng.
+      # apt thật chạy qua nsenter, không qua mount này.
+      - /:/host:ro
+      - update-data:/app/data
+    environment:
+      - HOST_MODE=1
+      # Đặt mật khẩu đăng nhập giao diện web. BẮT BUỘC đổi trước khi dùng thật.
+      # Ví dụ: - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
+      - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
+    labels:
+      # Icon cho CasaOS / Portainer khi hiện container.
+      icon: https://cdn.jsdelivr.net/gh/boystyle2010/ubuntu-update@main/icons/icon-192.png
+
+volumes:
+  update-data:
+
+# --- CasaOS AppStore metadata (x-casaos) ---
+# Docker Compose bỏ qua khối này. CasaOS đọc nó để hiện app trong App Store.
+x-casaos:
+  id: com.github.boystyle2010.ubuntu-update
+  main: ubuntu-update
+  author: boystyle2010
+  developer: boystyle2010
+  category: Utilities
+  architectures:
+    - amd64
+    - arm64
+  index: /
+  port_map: "5000"
+  scheme: http
+  # Icon CasaOS: 192x192 PNG, load qua jsDelivr từ repo GitHub.
+  icon: https://cdn.jsdelivr.net/gh/boystyle2010/ubuntu-update@main/icons/icon-192.png
+  title:
+    en_US: Ubuntu Update
+  tagline:
+    en_US: Update your Ubuntu Server host from a soft glass UI — no Terminal needed.
+  description:
+    en_US: |
+      Check which packages have updates and update your Ubuntu Server HOST
+      (not the container) from a modern iOS-style glass UI.
+      Go + Tailwind CSS 4, PWA, soft mode, corner styles, EN/VI language.
+      Runs privileged + pid: host and uses nsenter to run apt on the host.
+      WARNING: privileged container — change UPDATE_GUI_PASSWORD and
+      expose port 5000 on LAN/VPN only, never to the Internet.
+  tips:
+    before_install:
+      en_US: |
+        This container is privileged + pid: host so it can update the HOST.
+        Change UPDATE_GUI_PASSWORD before installing, and do NOT expose
+        port 5000 to the Internet.
+  envs:
+    - container: UPDATE_GUI_PASSWORD
+      description:
+        en_US: "Web login password (user: admin). MUST change before use."
+    - container: HOST_MODE
+      description:
+        en_US: "Set to 1 to update the host via nsenter (default)."
+  ports:
+    - container: "5000"
+      description:
+        en_US: Web UI port
+  volumes:
+    - container: /app/data
+      description:
+        en_US: Settings + history data
