@@ -1,0 +1,123 @@
+# Release — CHỈ chạy tay, KHÔNG tự chạy khi push/commit code
+# Cách phát hành:
+#   GitHub -> Actions -> Release -> Run workflow -> nhập version, ví dụ: v1.1.0
+#   (bắt buộc đúng dạng vX.Y.Z, tag chưa tồn tại)
+#
+# Workflow tự làm, theo thứ tự:
+#   1. Kiểm tra version hợp lệ + tag chưa tồn tại.
+#   2. Check + update base image mà app đang dùng (golang, ubuntu trong Dockerfile,
+#      và Go version trong go.mod) qua Docker Hub API — script scripts/check-base-images.py.
+#      Nếu có base mới, Dockerfile + go.mod được cập nhật và ghi vào CHANGELOG.
+#   3. Tự động update CHANGELOG.md: chuyển mục [Unreleased] thành [vX.Y.Z] + ngày hôm nay.
+#      Nếu [Unreleased] trống, tự sinh mục mới từ git log kể từ tag gần nhất.
+#      Nội dung của version này trong CHANGELOG chính là nội dung Release.
+#   4. Commit CHANGELOG + Dockerfile (+ go.mod nếu đổi) lên main, tạo tag vX.Y.Z.
+#   5. Build image đa kiến trúc (linux/amd64 + linux/arm64) và push lên GHCR
+#      với tag vX.Y.Z và latest.
+#   6. Tạo GitHub Release qua GitHub API (gh release create), lấy notes từ CHANGELOG.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Số version muốn phát hành (ví dụ: v1.1.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Đánh dấu là pre-release?'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    name: Release ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version (vX.Y.Z, tag chưa tồn tại)
+        run: |
+          VERSION="${{ inputs.version }}"
+          if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version phải đúng dạng vX.Y.Z, ví dụ: v1.1.0 (bạn nhập: $VERSION)"
+            exit 1
+          fi
+          if git rev-parse "$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag $VERSION đã tồn tại. Nhập version khác."
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Check + update base images (golang, ubuntu, Go)
+        run: |
+          python3 scripts/check-base-images.py --update
+          echo "--- Dockerfile sau khi check base ---"
+          grep '^FROM' Dockerfile || true
+          echo "--- git status ---"
+          git status --short || true
+
+      - name: Update CHANGELOG ([Unreleased] -> [${{ inputs.version }])
+        run: |
+          python3 scripts/update-changelog.py --version "${{ inputs.version }}"
+          echo "--- CHANGELOG (đầu file) ---"
+          head -60 CHANGELOG.md
+
+      - name: Commit CHANGELOG + base updates lên main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md Dockerfile go.mod || true
+          if git diff --cached --quiet; then
+            echo "Không có thay đổi nào để commit (CHANGELOG/base không đổi)."
+          else
+            git commit -m "chore(release): ${{ inputs.version }}"
+            git push origin main
+          fi
+
+      - name: Set up QEMU + Buildx
+        uses: docker/setup-qemu-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build + push multi-arch (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ inputs.version }}
+            ghcr.io/${{ github.repository }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Create tag + GitHub Release (lấy notes từ CHANGELOG)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git tag "${{ inputs.version }}"
+          git push origin "${{ inputs.version }}"
+          # Lấy đúng mục của version này trong CHANGELOG làm release notes
+          python3 scripts/update-changelog.py --extract "${{ inputs.version }}" > RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            gh release create "${{ inputs.version }}" --title "${{ inputs.version }}" --notes-file RELEASE_NOTES.md --prerelease
+          else
+            gh release create "${{ inputs.version }}" --title "${{ inputs.version }}" --notes-file RELEASE_NOTES.md
+          fi
