@@ -51,7 +51,7 @@ func doCheck() {
 	full := hostCmd([]string{"apt", "list", "--upgradable"})
 	out, _ := exec.Command(full[0], full[1:]...).Output()
 	all := parseUpgradable(string(out))
-	// Lọc gói bị loại trừ trong Cài đặt
+	// Filter out packages excluded in Settings
 	var pkgs []Package
 	excluded := 0
 	for _, p := range all {
@@ -92,7 +92,7 @@ func doCheck() {
 	getSystemInfo()
 	saveState()
 
-	// Tự cài bản vá bảo mật nếu bật trong Cài đặt
+	// Auto-install security patches if enabled in Settings
 	if autoSec && sec > 0 {
 		addLog(fmt.Sprintf("Tự động cài %d bản vá bảo mật (đã bật trong Cài đặt)…", sec))
 		go doUpgradeSecurity()
@@ -143,7 +143,7 @@ func doUpgrade(pkg string) {
 		rc = runCmd([]string{"apt-get", "install", "-y", pkg})
 		names = []string{pkg}
 	} else {
-		// Tôn trọng danh sách loại trừ: cài từng gói thay vì upgrade -y
+		// Respect the exclusion list: install each package instead of upgrade -y
 		mu.Lock()
 		var toUpgrade []string
 		for _, p := range state.Packages {
@@ -155,7 +155,7 @@ func doUpgrade(pkg string) {
 		} else if len(toUpgrade) == 1 {
 			rc = runCmd([]string{"apt-get", "install", "-y", toUpgrade[0]})
 		} else {
-			// Cài hàng loạt trong 1 lệnh để nhanh, vẫn tôn trọng exclude vì list đã lọc
+			// Install in bulk in 1 command for speed, still respecting exclude because the list is already filtered
 			args := append([]string{"apt-get", "install", "-y"}, toUpgrade...)
 			rc = runCmd(args)
 		}

@@ -1,56 +1,56 @@
-# Ubuntu Update GUI — 1 file duy nhất cho cả Docker thường và CasaOS (HOST MODE)
+# Ubuntu Update GUI — a single file for both plain Docker and CasaOS (HOST MODE)
 #
-# Docker thường:
+# Plain Docker:
 #   docker compose up -d --build
-#   (build từ source trong repo, tag thành ghcr.io/boystyle2010/ubuntu-update:latest)
+#   (builds from source in the repo, tagged as ghcr.io/boystyle2010/ubuntu-update:latest)
 #
 # CasaOS:
-#   Dashboard -> + -> Install a customized app -> dán file này
-#   CasaOS bỏ qua `build:` và pull image có sẵn:
+#   Dashboard -> + -> Install a customized app -> paste this file
+#   CasaOS ignores `build:` and pulls the ready-made image:
 #   ghcr.io/boystyle2010/ubuntu-update:latest
-#   Image này được push tự động bởi workflow Release trên GitHub
-#   (hoặc build + push tay: docker build -t ghcr.io/boystyle2010/ubuntu-update:latest .
+#   This image is pushed automatically by the Release workflow on GitHub
+#   (or build + push it manually: docker build -t ghcr.io/boystyle2010/ubuntu-update:latest .
 #    && docker push ghcr.io/boystyle2010/ubuntu-update:latest).
-#   CasaOS đọc khối x-casaos bên dưới để hiện tên, mô tả, icon, port.
-#   Docker Compose thường bỏ qua khối x-casaos.
+#   CasaOS reads the x-casaos block below to show the name, description, icon, port.
+#   Plain Docker Compose ignores the x-casaos block.
 #
-# QUAN TRỌNG: Đổi UPDATE_GUI_PASSWORD trước khi dùng thật.
-#   Đăng nhập web: admin / mật khẩu này. Chỉ mở port 5000 trong LAN/VPN.
+# IMPORTANT: change UPDATE_GUI_PASSWORD before real use.
+#   Web login: admin / this password. Only open port 5000 on LAN/VPN.
 name: ubuntu-update
 
 services:
   ubuntu-update:
     build: .
-    # Tag GHCR chính thức — Docker build sẽ tag image này, CasaOS pull image này.
+    # Official GHCR tag — Docker build tags this image, CasaOS pulls this image.
     image: ghcr.io/boystyle2010/ubuntu-update:latest
     container_name: ubuntu-update
     restart: unless-stopped
     ports:
       - "5000:5000"
-    # --- BẮT BUỘC cho chế độ HOST MODE ---
-    # Cho phép container dùng nsenter để chạy apt trên máy host,
-    # thay vì chỉ apt bên trong container.
+    # --- REQUIRED for HOST MODE ---
+    # Allow the container to use nsenter to run apt on the host machine,
+    # instead of only apt inside the container.
     privileged: true
     pid: host
     volumes:
-      # Để đọc /etc/os-release của host khi nsenter chưa sẵn sàng.
-      # apt thật chạy qua nsenter, không qua mount này.
+      # To read the host's /etc/os-release while nsenter is not ready yet.
+      # Real apt runs via nsenter, not through this mount.
       - /:/host:ro
       - update-data:/app/data
     environment:
       - HOST_MODE=1
-      # Đặt mật khẩu đăng nhập giao diện web. BẮT BUỘC đổi trước khi dùng thật.
-      # Ví dụ: - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
+      # Set the web UI login password. MUST change before real use.
+      # Example: - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
       - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
     labels:
-      # Icon cho CasaOS / Portainer khi hiện container.
+      # Icon for CasaOS / Portainer when showing the container.
       icon: https://cdn.jsdelivr.net/gh/boystyle2010/ubuntu-update@main/icons/icon-192.png
 
 volumes:
   update-data:
 
 # --- CasaOS AppStore metadata (x-casaos) ---
-# Docker Compose bỏ qua khối này. CasaOS đọc nó để hiện app trong App Store.
+# Docker Compose ignores this block. CasaOS reads it to show the app in the App Store.
 x-casaos:
   id: com.github.boystyle2010.ubuntu-update
   main: ubuntu-update
@@ -63,7 +63,7 @@ x-casaos:
   index: /
   port_map: "5000"
   scheme: http
-  # Icon CasaOS: 192x192 PNG, load qua jsDelivr từ repo GitHub.
+  # CasaOS icon: 192x192 PNG, loaded via jsDelivr from the GitHub repo.
   icon: https://cdn.jsdelivr.net/gh/boystyle2010/ubuntu-update@main/icons/icon-192.png
   title:
     en_US: Ubuntu Update

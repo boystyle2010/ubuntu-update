@@ -23,13 +23,13 @@ type Package struct {
 }
 
 type Settings struct {
-	CheckIntervalHours   int      `json:"check_interval_hours"` // 0 = tắt, 1/2/6/12/24
-	AutoSecurity         bool     `json:"auto_security"`        // tự cài bản vá bảo mật sau khi quét
+	CheckIntervalHours   int      `json:"check_interval_hours"` // 0 = off, 1/2/6/12/24
+	AutoSecurity         bool     `json:"auto_security"`        // auto-install security patches after scanning
 	ConfirmBeforeUpgrade bool     `json:"confirm_before_upgrade"`
 	Theme                string   `json:"theme"` // system | light | dark
 	Exclude              []string `json:"exclude"`
 	NotifyReboot         bool     `json:"notify_reboot"`
-	SoftMode             bool     `json:"soft_mode"` // dịu mắt: tắt mảng màu chói, kính đặc hơn
+	SoftMode             bool     `json:"soft_mode"` // soft mode: turn off glaring color blobs, denser glass
 	CornerStyle          string   `json:"corner_style"` // rounded | sharp | squircle | pill
 	Language             string   `json:"language"` // vi | en
 	ThemeColor           string   `json:"theme_color"` // pink | blue | purple | green | orange

@@ -46,11 +46,11 @@ func main() {
 	go getSystemInfo()
 
 	mux := http.NewServeMux()
-	// Icon tĩnh cho app + các app Linux phổ biến: /icons/docker.svg, /icons/tailscale.svg, …
-	// PWA cần manifest + sw.js + icon PNG mà KHÔNG qua Basic Auth, nếu không trình duyệt không cài được.
-	// Vì vậy 3 route này phục vụ công khai, chỉ chứa file tĩnh, không lộ dữ liệu host.
+	// Static icons for the app + popular Linux apps: /icons/docker.svg, /icons/tailscale.svg, …
+	// PWA needs the manifest + sw.js + PNG icons WITHOUT Basic Auth, otherwise the browser cannot install it.
+	// So these 3 routes are served publicly, contain only static files, and leak no host data.
 	mux.Handle("/icons/", http.StripPrefix("/icons/", http.FileServer(http.Dir("icons"))))
-	// Frontend đã tách riêng: /static/css/app.css, /static/js/*.js (icons, i18n, settings, pwa, app)
+	// Frontend is split out: /static/css/app.css, /static/js/*.js (icons, i18n, settings, pwa, app)
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
 	mux.HandleFunc("/manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/manifest+json")

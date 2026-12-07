@@ -41,7 +41,7 @@ func getSystemInfo() {
 	if out := runOutput([]string{"test", "-f", "/var/run/reboot-required"}); true {
 		_ = out
 	}
-	// Dùng sh -c để test file, vì test không in ra gì
+	// Use sh -c to test the file, because test prints nothing
 	full := hostCmd([]string{"sh", "-c", "test -f /var/run/reboot-required && echo yes || echo no"})
 	if out, err := exec.Command(full[0], full[1:]...).Output(); err == nil {
 		state.RebootRequired = strings.TrimSpace(string(out)) == "yes"
@@ -61,7 +61,7 @@ func getSystemInfo() {
 	} else {
 		state.Held = []string{}
 	}
-	// Security count qua apt-check (Ubuntu): "12;5" = tổng;bảo mật
+	// Security count via apt-check (Ubuntu): "12;5" = total;security
 	if chk := runOutput([]string{"sh", "-c", "/usr/lib/update-notifier/apt-check 2>&1 || true"}); chk != "" {
 		parts := strings.Split(chk, ";")
 		if len(parts) == 2 {

@@ -10,136 +10,137 @@
 ![Release](https://img.shields.io/github/v/release/boystyle2010/ubuntu-update?label=release)
 
 # 🐧 Ubuntu Update GUI — HOST MODE
-### Go + Tailwind CSS 4 • Cập nhật máy HOST Ubuntu Server (no UI) bằng giao diện kính iOS
+### Go + Tailwind CSS 4 • Update the HOST Ubuntu Server (no UI) from a soft iOS-style glass interface
 
-> **Icon mới (v3):** lấy cảm hứng từ phong cách AppManager (kính, nổi khối, màu đậm) nhưng vẽ riêng: nền gradient aubergine → indigo, 3 lớp thẻ kính xếp chồng, lớp trên cùng màu cam gradient với mũi tên cập nhật trắng. Ô accent đổi màu theo theme trong Cài đặt. Xem `icons/icon-512.png`.
->
-> **Ngôn ngữ:** Tiếng Việt / English — đổi trong Cài đặt → Ngôn ngữ / Language, lưu vào Settings (`language: vi | en`).
->
-> **CasaOS:** 1 file `docker-compose.yml` duy nhất dùng cho cả Docker thường và CasaOS (khối `x-casaos` + `image: ghcr.io/boystyle2010/ubuntu-update:latest`). Docker thì `docker compose up -d --build`, CasaOS thì dán file này vào Install a customized app (CasaOS bỏ qua `build:`, pull image GHCR có sẵn).
+> A beautiful web UI to check, preview and install Ubuntu Server updates from your browser — no terminal needed. Host mode via Docker, PWA-ready, CasaOS support.
 
-Bản này đã viết lại hoàn toàn bằng **Go (backend) + Tailwind CSS 4 (frontend)**, hiệu ứng kính tăng cường. Không còn Python/Flask.
+> **New icon (v3):** inspired by the AppManager style (glass, depth, bold colors) but drawn from scratch: solid #1e0f3d background, soft blue halo + gently glowing orange top layer, 3 stacked glass cards, white update arrow. PNGs rendered with 4x supersampling + LANCZOS, so no jagged edges. The accent follows the theme color in Settings. See `icons/icon-512.png`.
+>
+> **Language:** Vietnamese / English — change it in Settings → Language, saved to Settings (`language: vi | en`).
+>
+> **CasaOS:** a single `docker-compose.yml` works for both plain Docker and CasaOS (the `x-casaos` block + `image: ghcr.io/boystyle2010/ubuntu-update:latest`). Docker: `docker compose up -d --build`; CasaOS: paste this file into "Install a customized app" (CasaOS ignores `build:` and pulls the ready GHCR image).
+
+This version is a complete rewrite in **Go (backend) + Tailwind CSS 4 (frontend)**, with stronger glass effects. No more Python/Flask.
 
 ## Stack
 
-- **Backend: Go 1.23** — tách thành `main.go` / `types.go` / `apt.go` / `system.go` (mỗi file < 250 dòng), không framework nặng, binary tĩnh, chạy nhanh, ít RAM
-  - `GET /` → giao diện, `GET /api/status`, `GET/POST /api/settings`, `POST /api/check`, `POST /api/simulate` (dry-run), `POST /api/upgrade-all`, `POST /api/upgrade/{pkg}`, `POST /api/hold/{pkg}`, `POST /api/unhold/{pkg}`, `POST /api/clean`, `POST /api/reboot`
-  - Basic Auth bằng `UPDATE_GUI_PASSWORD`, tự kiểm tra theo khoảng trong Cài đặt (mặc định 6 giờ), lưu state + settings vào `data/state.json`
-  - Đã kiểm chứng: `go vet` và `go build` đều pass, server chạy thật và trả đúng `/api/status`, `/api/settings`, `/api/simulate`.
-- **Frontend: Tailwind CSS 4** — dùng `@tailwindcss/browser@4` qua CDN, không cần build step
-  - Font **Ubuntu Sans** (Google Fonts) + Ubuntu Mono cho log
-  - Class `.glass` tự định nghĩa trong `<style type="text/tailwindcss">`: `backdrop-blur-3xl backdrop-saturate-200`, `bg-white/35`, viền trắng, highlight chéo, shadow nhiều lớp
-  - Nền có 4 mảng màu (blob) `blur-3xl` trôi chậm, thêm lớp phủ kính mờ toàn trang
-  - Hỗ trợ Dark Mode (Hệ thống / Sáng / Tối trong Cài đặt), tìm kiếm gói (⌘K / Ctrl+K), icon gradient theo tên gói
+- **Backend: Go 1.23** — split into `main.go` / `types.go` / `apt.go` / `system.go` (each file < 250 lines), no heavy framework, static binary, fast, low RAM
+  - `GET /` → UI, `GET /api/status`, `GET/POST /api/settings`, `POST /api/check`, `POST /api/simulate` (dry-run), `POST /api/upgrade-all`, `POST /api/upgrade/{pkg}`, `POST /api/hold/{pkg}`, `POST /api/unhold/{pkg}`, `POST /api/clean`, `POST /api/reboot`
+  - Basic Auth via `UPDATE_GUI_PASSWORD`, automatic checks on the interval from Settings (default 6 hours), state + settings saved to `data/state.json`
+  - Verified: `go vet` and `go build` both pass; the server runs for real and returns correct `/api/status`, `/api/settings`, `/api/simulate`.
+- **Frontend: Tailwind CSS 4** — `@tailwindcss/browser@4` via CDN, no build step
+  - Font **Ubuntu Sans** (Google Fonts) + Ubuntu Mono for logs
+  - Custom `.glass` class defined in `<style type="text/tailwindcss">`: `backdrop-blur-3xl backdrop-saturate-200`, `bg-white/35`, white border, diagonal highlight, multi-layer shadow
+  - Background has 4 slowly drifting color blobs (`blur-3xl`), plus a frosted glass overlay across the whole page
+  - Dark Mode support (System / Light / Dark in Settings), package search (⌘K / Ctrl+K), gradient icons by package name
 
-## Tính năng thêm
+## Extra features
 
-- **Cài đặt (nút bánh răng):** khoảng tự kiểm tra (tắt / 1 / 2 / 6 / 12 / 24 giờ), tự cài bản vá bảo mật, xác nhận trước khi cập nhật, theme, nhắc khởi động lại, loại trừ gói không cập nhật.
-- **Bảo mật:** đếm gói bảo mật (nhận diện qua kho `-security` + `apt-check`), lọc Tất cả / Bảo mật.
-- **Hệ thống host:** kernel, uptime, dung lượng trống, banner **Cần khởi động lại** khi có `/var/run/reboot-required` (kèm nút Reboot), gói đang giữ (`apt-mark hold` / unhold).
-- **Lịch sử:** mọi lần cập nhật / tự cài bảo mật đều ghi lại, hiện trong giao diện.
-- **Dọn dẹp & xem trước:** `apt autoremove + autoclean` bằng 1 nút, và **Xem trước (dry-run)** chạy `apt-get -s upgrade` trước khi cập nhật thật.
+- **Settings (gear button):** auto-check interval (off / 1 / 2 / 6 / 12 / 24 hours), auto-install security patches, confirm before upgrading, theme, reboot reminders, excluded packages.
+- **Security:** security package count (detected via the `-security` repo + `apt-check`), All / Security filter.
+- **Host system:** kernel, uptime, free disk space, **Reboot required** banner when `/var/run/reboot-required` exists (with a Reboot button), held packages (`apt-mark hold` / unhold).
+- **History:** every update / automatic security install is recorded and shown in the UI.
+- **Cleanup & preview:** `apt autoremove + autoclean` in one click, and **Preview (dry-run)** runs `apt-get -s upgrade` before the real upgrade.
 
-## Nó hoạt động thế nào? (HOST MODE)
+## How it works (HOST MODE)
 
-Docker mặc định bị cô lập, nên muốn cập nhật host phải cho container quyền đặc biệt:
+Docker containers are isolated by default, so updating the host needs special privileges:
 
-- `privileged: true` + `pid: host` trong `docker-compose.yml`
-- App Go trong container chạy lệnh qua `nsenter` tới PID 1 của host:
+- `privileged: true` + `pid: host` in `docker-compose.yml`
+- The Go app in the container runs commands via `nsenter` to the host's PID 1:
   ```
   nsenter --target 1 --mount --uts --ipc --net --pid -- apt-get update
   nsenter --target 1 --mount --uts --ipc --net --pid -- apt-get upgrade -y
   ```
-- Tức là `apt`, `/var/lib/dpkg`, `/etc/apt` được dùng là **của host**, không phải của container.
-- Giao diện hiển thị tên host + phiên bản Ubuntu của host ở đầu trang để đối chiếu.
+- That means `apt`, `/var/lib/dpkg`, `/etc/apt` are the **host's**, not the container's.
+- The UI shows the host name + Ubuntu version at the top of the page so you can double-check.
 
-## Cách chạy
+## Running it
 
-### Điều kiện
-- Máy Ubuntu Server đã cài Docker + Docker Compose.
-- Chạy container **trên chính máy Ubuntu Server đó**.
+### Requirements
+- An Ubuntu Server machine with Docker + Docker Compose installed.
+- Run the container **on that Ubuntu Server machine itself**.
 
-### Cách 1: Dùng Portainer trên server — chỉ click chuột
+### Option 1: Use Portainer on the server — clicks only
 
-1. Portainer → **Stacks** → **Add stack**, tên `ubuntu-update`
-2. Dán toàn bộ `docker-compose.yml` vào
-3. **Đổi mật khẩu** `UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di` thành mật khẩu của bạn
-4. Bấm **Deploy the stack**
-5. Mở: `http://<IP-cua-Ubuntu-Server>:5000` — đăng nhập `admin` / mật khẩu bạn đặt
+1. Portainer → **Stacks** → **Add stack**, name `ubuntu-update`
+2. Paste the entire `docker-compose.yml`
+3. **Change the password** `UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di` to your own password
+4. Click **Deploy the stack**
+5. Open: `http://<IP-of-Ubuntu-Server>:5000` — log in as `admin` / your password
 
-> Lưu ý: Portainer chỉ dán `docker-compose.yml` thì chưa đủ, vì Dockerfile + `main.go` + `templates/` phải có trên server. Cách đúng khi dùng Portainer là dùng **Git**: đẩy thư mục này lên Git rồi trong Portainer chọn **Repository**, hoặc copy thư mục lên server 1 lần rồi dùng cách 2 bên dưới.
+> Note: pasting only `docker-compose.yml` in Portainer is not enough, because the Dockerfile + `main.go` + `templates/` must exist on the server. The correct way with Portainer is to use **Git**: push this folder to Git, then choose **Repository** in Portainer, or copy the folder to the server once and use option 2 below.
 
-### Cách 2: 1 lệnh duy nhất trên server (khuyên dùng)
+### Option 2: A single command on the server (recommended)
 
 ```bash
 cd ubuntu-update
-# Sửa mật khẩu trong docker-compose.yml trước đã
+# Change the password in docker-compose.yml first
 docker compose up -d --build
-# Mở http://<IP-server>:5000
+# Open http://<IP-server>:5000
 ```
 
-Dừng: `docker compose down`
-Build lại sau khi sửa code: `docker compose up -d --build`
+Stop: `docker compose down`
+Rebuild after editing code: `docker compose up -d --build`
 
-Chạy Go trực tiếp không cần Docker (để dev):
+Run Go directly without Docker (for dev):
 ```bash
-go run .   # mở http://localhost:5000, HOST_MODE=0 thì chỉ cập nhật trong máy dev
+go run .   # open http://localhost:5000, HOST_MODE=0 updates only the dev machine
 ```
 
-## Cách dùng hàng ngày
+## Daily use
 
-1. Mở `http://<IP-server>:5000`
-2. Kiểm tra dòng đầu trang: đúng tên host + Ubuntu Server của bạn không? Nếu sai, đừng bấm cập nhật.
-3. Bấm **Kiểm tra cập nhật**, xem gói cũ → mới
-4. Bấm **Cập nhật** từng gói, hoặc **Cập nhật tất cả**
-5. Xem **Nhật ký** để biết đã xong chưa. Tự quét lại mỗi 6 giờ.
+1. Open `http://<IP-server>:5000`
+2. Check the top line: is it the right host name + your Ubuntu Server? If not, don't press update.
+3. Click **Check for updates**, review old → new versions
+4. Click **Update** per package, or **Update all**
+5. Check the **Log** to see when it's done. Auto-scan every 6 hours.
 
-## ⚠️ Bảo mật
+## ⚠️ Security
 
-Container có quyền **privileged + pid: host** — ai vào được web là cập nhật được cả máy host.
+The container is **privileged + pid: host** — anyone who can reach the web UI can update the whole host machine.
 
-- **Bắt buộc đổi mật khẩu** `UPDATE_GUI_PASSWORD`.
-- **Chỉ mở trong LAN / VPN.** Không mở port 5000 ra Internet.
-- Lựa chọn an toàn hơn: **Cockpit** — `sudo apt install cockpit -y && sudo systemctl enable --now cockpit`, mở `https://<IP-server>:9090` → Software Updates.
+- **You MUST change the password** `UPDATE_GUI_PASSWORD`.
+- **LAN / VPN only.** Do not expose port 5000 to the Internet.
+- Safer alternative: **Cockpit** — `sudo apt install cockpit -y && sudo systemctl enable --now cockpit`, open `https://<IP-server>:9090` → Software Updates.
 
 ## GitHub Actions — build, base image, release
 
-> **Lưu ý về thư mục workflow:** trong ZIP này workflow nằm ở `github-workflows/`
-> (không dấu `.`, để không bị ẩn trên máy Mac). Trước khi push lên GitHub,
-> đổi tên thành `.github` (`mv github-workflows .github` và `mv gitignore .gitignore`) — xem
-> `github-workflows/README.md`. Không đổi tên thì GitHub không chạy workflow.
+> **Note about the workflow folder:** in this ZIP the workflows live in `github-workflows/`
+> (no leading `.`, so they are not hidden on Mac). Before pushing to GitHub,
+> rename it to `.github` (`mv github-workflows .github` and `mv gitignore .gitignore`) — see
+> `github-workflows/README.md`. Without the rename, GitHub will not run the workflows.
 
-| Workflow | Chạy khi nào | Làm gì |
-|---|---|---|
-| `build.yml` | Push lên `main`, PR, hoặc chạy tay | Build đa kiến trúc **linux/amd64 + linux/arm64** (QEMU + Buildx), push lên GHCR khi push main (`latest` + `sha-…`). **Không tạo Release.** |
-| `check-base-images.yml` | Thứ Hai 03:00 UTC, hoặc chạy tay | Check base image `golang` / `ubuntu` trong `Dockerfile` qua Docker Hub API, update nếu có patch mới, mở **Pull Request** (không tự merge, không tự release). |
-| `release.yml` | **Chỉ chạy tay** (Actions → Release → Run workflow) | Hỏi **số version** (ví dụ `v1.1.0`) → check + update base image → update `CHANGELOG.md` ([Unreleased] → [vX.Y.Z]) → build + push image amd64+arm64 lên GHCR (tag version + `latest`) → tạo **GitHub Release qua GitHub API** (`gh release create`), lấy notes từ CHANGELOG. |
+| Workflow | Runs when | What it does | What you get after it runs |
+|---|---|---|---|
+| `build.yml` | Push to `main`, PR, or manual run | Multi-arch build **linux/amd64 + linux/arm64** (QEMU + Buildx), pushes to GHCR on push to main (`latest` + `sha-…`). **Does not create a Release.** | New image on GHCR: `ghcr.io/boystyle2010/ubuntu-update:latest` + `sha-…`. PRs only build to test, no push. |
+| `check-base-images.yml` | Mondays 03:00 UTC, or manual run | Checks the `golang` / `ubuntu` base images in `Dockerfile` via the Docker Hub API; if a new patch is available, updates it and the **bot commits straight to `main`** (no PR, no auto-release). | New patch → 1 commit by `github-actions[bot]` on `main` (`Dockerfile` + `go.mod` + `CHANGELOG.md` updated). Nothing new → no commit, nothing changes. |
+| `release.yml` | **Manual only** (Actions → Release → Run workflow) | Asks for the **version number** (e.g. `v1.1.0`) → checks + updates base images → updates `CHANGELOG.md` ([Unreleased] → [vX.Y.Z]) → builds + pushes the amd64+arm64 image to GHCR (version tag + `latest`) → creates a **GitHub Release via the GitHub API** (`gh release create`), with notes from CHANGELOG. | Tag `vX.Y.Z` + **GitHub Release** (notes from CHANGELOG) + GHCR image tagged with the version and `latest` + `CHANGELOG.md` with the new version entry on `main`. |
 
-**Không tự phát hành khi sửa commit code:** `release.yml` chỉ có trigger `workflow_dispatch` (chạy tay), không có `on: push`. `build.yml` push lên main chỉ push image `latest`, không tạo tag version, không tạo release.
+**No automatic releases when editing code:** `release.yml` only has the `workflow_dispatch` trigger (manual run), no `on: push`. `build.yml` on push to main only pushes the `latest` image — no version tag, no release.
 
-**Scripts hỗ trợ:**
-- `scripts/check-base-images.py --dry-run` — xem base nào có bản mới (chỉ patch trong cùng minor, vd `1.23` → `1.23.12`, không tự nhảy `1.23` → `1.27`).
-- `scripts/check-base-images.py --update` — ghi Dockerfile + `go.mod` + CHANGELOG.
-- `scripts/update-changelog.py --version v1.1.0` — chuyển [Unreleased] thành version mới.
-- `scripts/update-changelog.py --extract v1.1.0` — lấy notes của version đó (dùng làm release notes).
+**Helper scripts:**
+- `go run scripts/check-base-images.go --dry-run` — see which bases have a newer version (patch only within the same minor, e.g. `1.23` → `1.23.12`; it never jumps `1.23` → `1.27`).
+- `go run scripts/check-base-images.go --update` — writes Dockerfile + `go.mod` + CHANGELOG.
+- `go run scripts/update-changelog.go --version v1.1.0` — turns [Unreleased] into a new version.
+- `go run scripts/update-changelog.go --extract v1.1.0` — gets the notes for that version (used as release notes).
 
-**Dependabot** (`github-workflows/dependabot.yml`, đổi thành `.github/dependabot.yml` khi push): check Docker / Go module / GitHub Actions hàng tuần, mở PR.
 
-## CasaOS (cùng 1 file docker-compose.yml)
+## CasaOS (same single docker-compose.yml)
 
 ```bash
-# Chỉ 1 file duy nhất cho cả Docker và CasaOS:
-# - Docker:  docker compose up -d --build   (build từ source, tag GHCR)
-# - CasaOS:  Dashboard -> + -> Install a customized app -> dán docker-compose.yml
-#   CasaOS bỏ qua `build:` và pull image ghcr.io/boystyle2010/ubuntu-update:latest.
-#   Image này được push tự động bởi workflow Release trên GitHub,
-#   hoặc build + push tay 1 lần:
+# Just 1 file for both Docker and CasaOS:
+# - Docker:  docker compose up -d --build   (build from source, GHCR tag)
+# - CasaOS:  Dashboard -> + -> Install a customized app -> paste docker-compose.yml
+#   CasaOS ignores `build:` and pulls the image ghcr.io/boystyle2010/ubuntu-update:latest.
+#   This image is pushed automatically by the Release workflow on GitHub,
+#   or build + push it manually once:
 #        docker build -t ghcr.io/boystyle2010/ubuntu-update:latest .
 #        docker push ghcr.io/boystyle2010/ubuntu-update:latest
-#   Đổi UPDATE_GUI_PASSWORD, bấm Install.
+#   Change UPDATE_GUI_PASSWORD, then click Install.
 ```
 
-## Đưa lên GitHub
+## Push to GitHub
 
 ```bash
 cd ubuntu-update
@@ -151,51 +152,51 @@ git remote add origin https://github.com/boystyle2010/ubuntu-update.git
 git push -u origin main
 ```
 
-Repo chính thức: **github.com/boystyle2010/ubuntu-update** — mọi link trong
-`docker-compose.yml` (khối `x-casaos.icon`, `labels.icon`), trang About trong app
-và badge ở đầu README đều đã dùng repo này, icon CasaOS / Portainer load qua
-jsDelivr từ GitHub sau khi push.
+Official repo: **github.com/boystyle2010/ubuntu-update** — every link in
+`docker-compose.yml` (the `x-casaos.icon` block, `labels.icon`), the About page in the app
+and the badges at the top of this README already use this repo; the CasaOS / Portainer icon loads via
+jsDelivr from GitHub after pushing.
 
-## Cấu trúc
+## Structure
 
 ```
 ubuntu-update/
-├── main.go                    # Go: HTTP server + API handlers (221 dòng)
-├── types.go                   # Go: types, state, lưu/đọc state.json
-├── apt.go                     # Go: apt check/upgrade qua nsenter
-├── system.go                  # Go: thông tin host (kernel, uptime, disk)
+├── main.go                    # Go: HTTP server + API handlers (221 lines)
+├── types.go                   # Go: types, state, save/load state.json
+├── apt.go                     # Go: apt check/upgrade via nsenter
+├── system.go                  # Go: host info (kernel, uptime, disk)
 ├── go.mod                     # module ubuntu-update, go 1.23
 ├── Dockerfile                 # Multi-stage: golang:1.23 build → ubuntu:24.04 runtime
-├── docker-compose.yml         # 1 file cho cả Docker + CasaOS (build + image GHCR + x-casaos)
-├── github-workflows/          # build / release / check-base-images / dependabot
-│   # (đổi tên thành .github trước khi push lên GitHub — xem README trong đó)
-├── gitignore            # đổi tên thành .gitignore khi push lên GitHub
+├── docker-compose.yml         # 1 file for both Docker + CasaOS (build + GHCR image + x-casaos)
+├── github-workflows/          # build / release / check-base-images
+│   # (rename to .github before pushing to GitHub — see the README inside)
+├── gitignore            # rename to .gitignore when pushing to GitHub
 ├── LICENSE                    # MIT
 ├── public/
-│   ├── manifest.webmanifest   # PWA: tên, icon 192/512, standalone
-│   └── sw.js                  # PWA: service worker (chỉ cache file tĩnh công khai)
-├── icons/                     # Chỉ còn PNG cho PWA/CasaOS (SVG đã tích hợp vào static/js/icons.js)
+│   ├── manifest.webmanifest   # PWA: name, 192/512 icons, standalone
+│   └── sw.js                  # PWA: service worker (caches only public static files)
+├── icons/                     # Only PNGs left for PWA/CasaOS (SVGs are built into static/js/icons.js)
 │   ├── icon-192.png / icon-512.png / icon-512-maskable.png
 │   └── README.md
 ├── templates/
-│   └── index.html             # Vỏ HTML, 195 dòng — logic nằm ở static/js/
+│   └── index.html             # HTML shell, 195 lines — logic lives in static/js/
 ├── static/
-│   ├── css/app.css            # glass, màu chủ đề, Settings kiểu AppManager
+│   ├── css/app.css            # glass, theme colors, AppManager-style Settings
 │   └── js/
-│       ├── icons.js           # 43 icon app + 14 icon UI + 2 cờ SVG (tích hợp sẵn)
-│       ├── i18n.js            # Tiếng Việt / English
-│       ├── pwa.js             # thêm vào màn hình chính
-│       ├── settings.js        # Cài đặt kiểu AppManager (trang chính + 3 trang con)
-│       └── app.js             # Logic chính: status, danh sách gói, cập nhật
+│       ├── icons.js           # 43 app icons + 14 UI icons + 2 SVG language flags (built in)
+│       ├── i18n.js            # Vietnamese / English
+│       ├── pwa.js             # add to home screen
+│       ├── settings.js        # AppManager-style Settings (main page + 3 sub-pages)
+│       └── app.js             # Main logic: status, package list, updates
 ├── tools/
-│   └── make_png_icons.py      # Vẽ lại icon PNG 192/512 từ thiết kế icon chính v2
+│   └── make_png_icons.go      # Redraws the 192/512 PNG icons from the main icon design v2 (pure Go stdlib)
 └── README.md
 ```
 
-## Đổi port
+## Change the port
 
-Sửa trong `docker-compose.yml`:
+Change in `docker-compose.yml`:
 ```yaml
 ports:
-  - "5001:5000"   # thì mở http://<IP-server>:5001
+  - "5001:5000"   # then open http://<IP-server>:5001
 ```
