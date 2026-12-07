@@ -145,6 +145,9 @@ function render() {
   }
   document.getElementById('state').textContent = stateText;
 
+  const uDot = document.getElementById('appUpdateDot');
+  if (uDot) uDot.classList.toggle('hidden', !s.app_update_avail);
+  
   const pkgCount = (s.packages || []).length;
   document.getElementById('statusPill').textContent = pkgCount ? `${pkgCount} ${t('updates_n')}` : t('uptodate');
   document.getElementById('dot').className = 'h-2 w-2 rounded-full ' + (pkgCount ? 'bg-amber-500' : 'bg-emerald-500');
@@ -252,8 +255,8 @@ function renderList() {
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-1.5">
-        <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios rounded-full px-3 py-1.5 text-xs font-semibold opacity-75 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
-        <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent rounded-full px-3.5 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
+        <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius px-3 py-1.5 text-xs font-semibold opacity-75 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
+        <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius px-3.5 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
       </div>
     </div>`;
   }).join('');
