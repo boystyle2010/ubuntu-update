@@ -82,3 +82,31 @@ input[type="range"].set-range { -webkit-appearance: none; appearance: none; widt
 input[type="range"].set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.4); cursor: pointer; }
 .flag-icon { width: 40px; height: 28px; border-radius: 6px; overflow: hidden; flex: none; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .flag-icon svg { width: 100%; height: 100%; display: block; }
+
+/* ===== Nút chính kiểu AppManager: cam sáng gradient + glow, chữ trắng rõ =====
+   (trước đây dùng nâu #9a4a26 — tối, mờ, chữ "Update" trên nền tối đọc không nổi) */
+.btn-primary {
+  background: linear-gradient(180deg, #ffa25e 0%, #ff7a2f 100%);
+  box-shadow: 0 4px 16px rgba(255, 122, 47, .45), inset 0 1px 0 rgba(255,255,255,.35);
+  border: 1px solid rgba(255, 255, 255, .25);
+}
+.btn-primary-green {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  box-shadow: 0 4px 16px rgba(22, 163, 74, .4), inset 0 1px 0 rgba(255,255,255,.35);
+  border: 1px solid rgba(255, 255, 255, .25);
+}
+/* Phiên bản mới của gói: pill vàng như AppManager (1.1.17 → [1.1.19]), không cắt chữ */
+.ver-new {
+  display: inline-block;
+  background: rgba(245, 158, 11, .22);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, .4);
+  border-radius: 8px;
+  padding: 1px 8px;
+  font-weight: 700;
+}
+.dark .ver-new { color: #fbbf24; }
+/* Viền vàng cho banner cảnh báo (kiểu AppManager) */
+.gold-border { border-color: rgba(245, 158, 11, .45) !important; box-shadow: 0 0 0 1px rgba(245,158,11,.15), 0 4px 16px rgba(0,0,0,.12); }
+/* Số lượng trong chip lọc */
+.f-count { font-weight: 800; opacity: .75; }
