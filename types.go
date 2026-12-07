@@ -47,6 +47,10 @@ type HistoryEntry struct {
 
 type State struct {
 	Mode           string         `json:"mode"`
+	ModeCode       string         `json:"mode_code"`
+	MessageCode    string         `json:"message_code"`
+	MessageN       int            `json:"message_n"`
+	MessageSec     int            `json:"message_sec"`
 	Host           string         `json:"host"`
 	LastCheck      string         `json:"last_check"`
 	LastCheckOK    bool           `json:"last_check_ok"`
@@ -76,11 +80,12 @@ var (
 	mu          sync.Mutex
 	lastCheckAt time.Time
 	state       = State{
-		Packages: []Package{},
-		Log:      []string{},
-		Message:  "Chưa kiểm tra lần nào. Bấm nút Kiểm tra cập nhật.",
-		Settings: Settings{CheckIntervalHours: 6, ConfirmBeforeUpgrade: true, Theme: "system", Exclude: []string{}, NotifyReboot: true, SoftMode: true, CornerStyle: "rounded", Language: "vi", ThemeColor: "pink", TextSize: "default", GlassBlur: 20, SurfaceOpacity: 85},
-		History:  []HistoryEntry{},
+		Packages:    []Package{},
+		Log:         []string{},
+		Message:     "Chưa kiểm tra lần nào. Bấm nút Kiểm tra cập nhật.",
+		MessageCode: "initial",
+		Settings:    Settings{CheckIntervalHours: 6, ConfirmBeforeUpgrade: true, Theme: "system", Exclude: []string{}, NotifyReboot: true, SoftMode: true, CornerStyle: "rounded", Language: "vi", ThemeColor: "pink", TextSize: "default", GlassBlur: 20, SurfaceOpacity: 85},
+		History:     []HistoryEntry{},
 	}
 	tmpl = template.Must(template.ParseFiles("templates/index.html"))
 )
@@ -88,9 +93,34 @@ var (
 func init() {
 	if hostMode {
 		state.Mode = "HOST — máy Ubuntu Server thật"
+		state.ModeCode = "host"
 	} else {
 		state.Mode = "CONTAINER — chỉ trong container"
+		state.ModeCode = "container"
 	}
+}
+
+// setMessage sets the status line: the Vietnamese text (kept for the log and
+// for old clients) plus a language-neutral code the frontend translates
+// (message_code + counts), so switching language translates this line too.
+func setMessage(code string, n, sec int) {
+	switch code {
+	case "checking_host":
+		state.Message = "Đang kiểm tra cập nhật trên HOST..."
+	case "check_failed":
+		state.Message = "apt-get update trên host bị lỗi — xem log. Kiểm tra container có privileged + pid: host chưa."
+	case "found_n":
+		state.Message = fmt.Sprintf("Tìm thấy %d gói có bản mới trên HOST (%d bảo mật).", n, sec)
+	case "uptodate":
+		state.Message = "HOST đã cập nhật mới nhất. Không có gói nào cần cập nhật."
+	case "upgrade_done":
+		state.Message = "Cập nhật HOST xong."
+	case "upgrade_failed":
+		state.Message = "Cập nhật HOST có lỗi, xem log bên dưới."
+	}
+	state.MessageCode = code
+	state.MessageN = n
+	state.MessageSec = sec
 }
 
 func hostCmd(cmd []string) []string {
@@ -148,6 +178,15 @@ func loadState() {
 	}
 	state = s
 	state.Mode, state.Host, state.Settings = mode, host, settings
+	if state.ModeCode == "" {
+		state.ModeCode = "host"
+		if !hostMode {
+			state.ModeCode = "container"
+		}
+	}
+	if state.MessageCode == "" {
+		state.MessageCode = "initial"
+	}
 	if state.Packages == nil {
 		state.Packages = []Package{}
 	}
