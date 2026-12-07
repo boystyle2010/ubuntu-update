@@ -113,6 +113,10 @@ func main() {
 
 	changelogPath := filepath.Join(repoRoot(), "CHANGELOG.md")
 
+	// Accept "0.1.0" without the "v" — normalize to "v0.1.0" (same as release.yml).
+	if regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(*extract) {
+		*extract = "v" + *extract
+	}
 	if *extract != "" {
 		data, err := os.ReadFile(changelogPath)
 		if err != nil {
@@ -132,6 +136,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "--version or --extract is required")
 		flag.Usage()
 		os.Exit(2)
+	}
+	if regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(*version) {
+		*version = "v" + *version
 	}
 	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(*version) {
 		fmt.Fprintln(os.Stderr, "Version must be exactly vX.Y.Z")
