@@ -43,6 +43,7 @@
           <span id="statusPill" data-i18n="loading">Đang tải…</span>
         </span>
         <button onclick="openSettings()" class="glass-pill btn-ios flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-semibold" data-i18n-title="settings">
+          <span id="appUpdateDot" class="hidden absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"></span>
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span data-i18n="settings">Cài đặt</span>
         </button>
@@ -116,12 +117,12 @@
       </div>
     </section>
 
-    <!-- Quick Action Bar: lưới 2x2 đều nhau trên mobile, 4 cột trên desktop -->
+    <!-- Quick Action Bar -->
     <section class="rise grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      <button id="btnCheck" onclick="check()" class="btn-ios btn-accent flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold text-white" data-i18n="check_updates">Kiểm tra cập nhật</button>
-      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-success flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold text-white" data-i18n="update_all">Cập nhật tất cả</button>
-      <button onclick="simulate()" class="btn-ios glass-pill flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold" data-i18n="preview">Xem trước</button>
-      <button onclick="cleanUp()" class="btn-ios glass-pill flex h-12 items-center justify-center whitespace-nowrap rounded-2xl px-3 text-[13.5px] font-semibold" data-i18n="cleanup">Dọn dẹp</button>
+      <button id="btnCheck" onclick="check()" class="btn-ios btn-accent ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold text-white" data-i18n="check_updates">Kiểm tra cập nhật</button>
+      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-success ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold text-white" data-i18n="update_all">Cập nhật tất cả</button>
+      <button onclick="simulate()" class="btn-ios glass-pill ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold" data-i18n="preview">Xem trước</button>
+      <button onclick="cleanUp()" class="btn-ios glass-pill ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold" data-i18n="cleanup">Dọn dẹp</button>
     </section>
 
     <!-- Status Message Line -->
@@ -164,7 +165,7 @@
           <button id="tabHistory" onclick="setBottomTab('history')" class="seg-btn active whitespace-nowrap" data-i18n="history_title">Lịch sử cập nhật</button>
           <button id="tabLog" onclick="setBottomTab('log')" class="seg-btn whitespace-nowrap" data-i18n="log_title">Nhật ký</button>
         </div>
-        <button onclick="manualRefresh()" class="glass-pill btn-ios flex h-[44px] w-[44px] shrink-0 items-center justify-center" data-i18n-title="refresh" aria-label="Refresh">
+        <button onclick="manualRefresh()" class="glass-pill ctrl-radius btn-ios flex h-[44px] w-[44px] shrink-0 items-center justify-center" data-i18n-title="refresh" aria-label="Refresh">
           <svg id="refreshIcon" class="h-[18px] w-[18px] transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
         </button>
       </div>
