@@ -1,9 +1,10 @@
 /* Ubuntu Update — Service Worker (PWA, offline shell) */
-const CACHE = 'ubuntu-update-v1';
-// LỖI CŨ: CORE từng chứa '/' — trang chính cần Basic Auth nên trả 401,
-// caches.addAll() fail theo -> service worker không cài được -> PWA lỗi.
-// Sửa: chỉ cache file tĩnh công khai, không cache '/' nữa.
-const CORE = ['/manifest.webmanifest', '/icons/app.svg', '/icons/icon-192.png'];
+const CACHE = 'ubuntu-update-v2';
+// NOTE: CORE used to contain '/' — the main page needs Basic Auth and returns
+// 401, so caches.addAll() failed, the service worker never installed and the
+// PWA broke. Fix: only cache public static files, never '/'.
+// (v2: removed the deleted '/icons/app.svg' from the precache list.)
+const CORE = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {}));
@@ -17,15 +18,20 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
-// API luôn lấy mới từ mạng; trang + icon thì cache-first, rớt mạng vẫn mở được shell.
+// API is always fetched fresh from the network; pages + icons are
+// cache-first, so the shell still opens offline.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith('/api/')) return; // không cache API
+  if (url.pathname.startsWith('/api/')) return; // never cache the API
   e.respondWith(
     caches.match(e.request).then((hit) =>
       hit || fetch(e.request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        // Only cache successful responses: a cached 401 (logged out) would
+        // keep being served from cache even after logging in.
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        }
         return res;
       }).catch(() => caches.match('/manifest.webmanifest'))
     )
