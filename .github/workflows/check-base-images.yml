@@ -1,15 +1,15 @@
-# Check base images — tự động kiểm tra base image hàng tuần
-# Chạy: mỗi thứ Hai 03:00 UTC, hoặc chạy tay (workflow_dispatch).
-# - Kiểm tra golang + ubuntu trong Dockerfile (và Go trong go.mod) qua Docker Hub API.
-# - Nếu có base mới: cập nhật Dockerfile + go.mod + CHANGELOG [Unreleased],
-#   rồi BOT TỰ COMMIT thẳng lên main (không mở PR, không cần bạn bấm).
-# - Nếu không có gì mới: không làm gì cả.
-# - KHÔNG tự phát hành: muốn release thì bạn bấm tay workflow Release.
+# Check base images — automatically check base images weekly
+# Runs: every Monday 03:00 UTC, or manually (workflow_dispatch).
+# - Check golang + ubuntu in the Dockerfile (and Go in go.mod) via the Docker Hub API.
+# - If there is a new base: update Dockerfile + go.mod + CHANGELOG [Unreleased],
+#   then the BOT COMMITS straight to main (no PR, no need to click anything).
+# - If nothing is new: do nothing.
+# - Does NOT release by itself: to release, manually run the Release workflow.
 name: Check base images
 
 on:
   schedule:
-    - cron: '0 3 * * 1' # Thứ Hai 03:00 UTC
+    - cron: '0 3 * * 1' # Monday 03:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -23,19 +23,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
       - name: Check + update base images
         id: check
         run: |
-          python3 scripts/check-base-images.py --update
+          go run scripts/check-base-images.go --update
           if git diff --quiet Dockerfile go.mod; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Không có base image mới."
+            echo "No new base image."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
             git diff Dockerfile go.mod || true
           fi
 
-      - name: Bot tự commit lên main nếu có base mới
+      - name: Bot auto-commits to main if a new base exists
         if: steps.check.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"

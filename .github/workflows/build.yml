@@ -1,9 +1,9 @@
-# Build — kiểm tra build đa kiến trúc, KHÔNG tạo Release
-# Chạy khi: push lên main, pull request, hoặc chạy tay (workflow_dispatch).
-# - PR / push: chỉ build để kiểm tra (không push image, không tạo release).
-# - Push lên main: build + push image lên GHCR, tag `latest` + `sha-<commit>`.
-#   Đây KHÔNG phải release — release chỉ tạo khi bạn chạy tay workflow `release.yml`
-#   và nhập số version. Sửa commit code không bao giờ tự phát hành.
+# Build — check the multi-arch build, does NOT create a Release
+# Runs on: push to main, pull request, or manual run (workflow_dispatch).
+# - PR / push: build only to check (no image push, no release).
+# - Push to main: build + push the image to GHCR, tags `latest` + `sha-<commit>`.
+#   This is NOT a release — a release is only created when you manually run the `release.yml`
+#   workflow and enter a version number. Editing commit code never releases automatically.
 name: Build
 
 on:
@@ -28,7 +28,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up QEMU (để build arm64 trên runner amd64)
+      - name: Set up QEMU (to build arm64 on an amd64 runner)
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
@@ -56,7 +56,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          # PR: chỉ build, không push. Push main: push lên GHCR.
+          # PR: build only, no push. Push to main: push to GHCR.
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

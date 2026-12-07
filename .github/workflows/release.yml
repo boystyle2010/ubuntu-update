@@ -1,31 +1,31 @@
-# Release — CHỈ chạy tay, KHÔNG tự chạy khi push/commit code
-# Cách phát hành:
-#   GitHub -> Actions -> Release -> Run workflow -> nhập version, ví dụ: v1.1.0
-#   (bắt buộc đúng dạng vX.Y.Z, tag chưa tồn tại)
+# Release — MANUAL RUN ONLY, does NOT run automatically on push/commit
+# How to release:
+#   GitHub -> Actions -> Release -> Run workflow -> enter the version, e.g. v1.1.0
+#   (must be exactly vX.Y.Z, tag must not exist)
 #
-# Workflow tự làm, theo thứ tự:
-#   1. Kiểm tra version hợp lệ + tag chưa tồn tại.
-#   2. Check + update base image mà app đang dùng (golang, ubuntu trong Dockerfile,
-#      và Go version trong go.mod) qua Docker Hub API — script scripts/check-base-images.py.
-#      Nếu có base mới, Dockerfile + go.mod được cập nhật và ghi vào CHANGELOG.
-#   3. Tự động update CHANGELOG.md: chuyển mục [Unreleased] thành [vX.Y.Z] + ngày hôm nay.
-#      Nếu [Unreleased] trống, tự sinh mục mới từ git log kể từ tag gần nhất.
-#      Nội dung của version này trong CHANGELOG chính là nội dung Release.
-#   4. Commit CHANGELOG + Dockerfile (+ go.mod nếu đổi) lên main, tạo tag vX.Y.Z.
-#   5. Build image đa kiến trúc (linux/amd64 + linux/arm64) và push lên GHCR
-#      với tag vX.Y.Z và latest.
-#   6. Tạo GitHub Release qua GitHub API (gh release create), lấy notes từ CHANGELOG.
+# What the workflow does, in order:
+#   1. Check the version is valid + the tag does not exist yet.
+#   2. Check + update the base images the app uses (golang, ubuntu in the Dockerfile,
+#      and the Go version in go.mod) via the Docker Hub API — script scripts/check-base-images.go.
+#      If there is a new base, the Dockerfile + go.mod are updated and written to CHANGELOG.
+#   3. Automatically update CHANGELOG.md: turn the [Unreleased] section into [vX.Y.Z] + today's date.
+#      If [Unreleased] is empty, generate a new section from git log since the most recent tag.
+#      The content of that version in CHANGELOG is the Release content.
+#   4. Commit CHANGELOG + Dockerfile (+ go.mod if changed) to main, create tag vX.Y.Z.
+#   5. Build the multi-arch image (linux/amd64 + linux/arm64) and push to GHCR
+#      with the vX.Y.Z tag and latest.
+#   6. Create a GitHub Release via the GitHub API (gh release create), with notes from CHANGELOG.
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Số version muốn phát hành (ví dụ: v1.1.0)'
+        description: 'Version number to release (e.g. v1.1.0)'
         required: true
         type: string
       prerelease:
-        description: 'Đánh dấu là pre-release?'
+        description: 'Mark as a pre-release?'
         required: false
         default: false
         type: boolean
@@ -44,40 +44,45 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Validate version (vX.Y.Z, tag chưa tồn tại)
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Validate version (vX.Y.Z, tag must not exist)
         run: |
           VERSION="${{ inputs.version }}"
           if ! echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::Version phải đúng dạng vX.Y.Z, ví dụ: v1.1.0 (bạn nhập: $VERSION)"
+            echo "::error::Version must be in vX.Y.Z format, e.g. v1.1.0 (you entered: $VERSION)"
             exit 1
           fi
           if git rev-parse "$VERSION" >/dev/null 2>&1; then
-            echo "::error::Tag $VERSION đã tồn tại. Nhập version khác."
+            echo "::error::Tag $VERSION already exists. Enter a different version."
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Check + update base images (golang, ubuntu, Go)
         run: |
-          python3 scripts/check-base-images.py --update
+          go run scripts/check-base-images.go --update
           echo "--- Dockerfile sau khi check base ---"
           grep '^FROM' Dockerfile || true
           echo "--- git status ---"
           git status --short || true
 
-      - name: Update CHANGELOG ([Unreleased] -> [${{ inputs.version }])
+      - name: Update CHANGELOG ([Unreleased] -> [${{ inputs.version }}])
         run: |
-          python3 scripts/update-changelog.py --version "${{ inputs.version }}"
-          echo "--- CHANGELOG (đầu file) ---"
+          go run scripts/update-changelog.go --version "${{ inputs.version }}"
+          echo "--- CHANGELOG (top of file) ---"
           head -60 CHANGELOG.md
 
-      - name: Commit CHANGELOG + base updates lên main
+      - name: Commit CHANGELOG + base updates to main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add CHANGELOG.md Dockerfile go.mod || true
           if git diff --cached --quiet; then
-            echo "Không có thay đổi nào để commit (CHANGELOG/base không đổi)."
+            echo "Nothing to commit (CHANGELOG/base unchanged)."
           else
             git commit -m "chore(release): ${{ inputs.version }}"
             git push origin main
@@ -107,14 +112,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Create tag + GitHub Release (lấy notes từ CHANGELOG)
+      - name: Create tag + GitHub Release (notes from CHANGELOG)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git tag "${{ inputs.version }}"
           git push origin "${{ inputs.version }}"
-          # Lấy đúng mục của version này trong CHANGELOG làm release notes
-          python3 scripts/update-changelog.py --extract "${{ inputs.version }}" > RELEASE_NOTES.md
+          # Get exactly this version's section from CHANGELOG for the release notes
+          go run scripts/update-changelog.go --extract "${{ inputs.version }}" > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
           if [ "${{ inputs.prerelease }}" = "true" ]; then
             gh release create "${{ inputs.version }}" --title "${{ inputs.version }}" --notes-file RELEASE_NOTES.md --prerelease
