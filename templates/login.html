@@ -1,23 +1,31 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="{{.Language}}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Đăng nhập — Ubuntu Update</title>
+<title>Ubuntu Update — Login</title>
 <link rel="icon" type="image/png" href="/icons/icon-192.png?v={{.Version}}">
-<link rel="apple-touch-icon" href="/icons/icon-192.png?v={{.Version}}">
-<meta name="theme-color" content="#0b1120">
+<link rel="apple-touch-icon" href="/icons/icon-512-maskable.png?v={{.Version}}">
+<meta name="theme-color" content="#090e1a">
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
+<style>
+  :root {
+    --glass-blur: {{.GlassBlur}}px;
+    --glass-opacity: {{.SurfaceOpacity}};
+  }
+</style>
 <script>
   (function() {
-    const saved = localStorage.getItem('uu_theme') || 'system';
-    const isDark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const serverTheme = "{{.Theme}}" || localStorage.getItem('uu_theme') || 'system';
+    const isDark = serverTheme === 'dark' || (serverTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#090e1a' : '#eef2f7');
   })();
 </script>
 </head>
-<body class="min-h-screen flex items-center justify-center p-4 antialiased">
+<body data-theme-color="{{.ThemeColor}}" class="radius-{{.CornerStyle}} text-{{.TextSize}}{{if .SoftMode}} soft{{end}} min-h-screen flex items-center justify-center p-4 antialiased">
   <div class="ios-wallpaper">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -25,8 +33,8 @@
   </div>
 
   <!-- Nút đổi ngôn ngữ góc trên phải -->
-  <div class="fixed top-5 right-5 z-20">
-    <button id="langSwitch" onclick="toggleLoginLang()" class="glass-pill btn-ios flex items-center gap-2 px-3.5 py-2 text-xs font-semibold">
+  <div class="fixed right-5 z-20" style="top:calc(16px + env(safe-area-inset-top, 0px))">
+    <button id="langSwitch" onclick="toggleLoginLang()" class="glass-pill ctrl-radius btn-ios flex items-center gap-2 px-3.5 py-2 text-xs font-semibold">
       <span id="langText">EN</span>
     </button>
   </div>
@@ -35,13 +43,13 @@
     <div class="glass-card p-7 sm:p-8">
       <div class="flex flex-col items-center text-center">
         <div class="h-20 w-20 overflow-hidden rounded-[22px] shadow-xl ring-1 ring-white/25">
-          <img src="/icons/icon-192.png?v={{.Version}}" alt="Ubuntu Update" class="h-full w-full object-cover">
+          <img src="/icons/icon-512-maskable.png?v={{.Version}}" alt="Ubuntu Update" class="h-full w-full object-cover">
         </div>
         <h1 class="mt-4 text-[26px] font-bold tracking-tight" id="lgTitle">Ubuntu Update</h1>
         <p class="mt-1 text-sm opacity-70" id="lgSub">Đăng nhập để quản lý máy chủ Ubuntu</p>
       </div>
 
-      <div id="errBox" class="mt-5 hidden rounded-2xl border border-red-500/30 bg-red-500/12 px-4 py-3 text-center text-[13px] font-medium text-red-600 dark:text-red-300"></div>
+      <div id="errBox" class="ctrl-radius mt-5 hidden border border-red-500/30 bg-red-500/12 px-4 py-3 text-center text-[13px] font-medium text-red-600 dark:text-red-300"></div>
 
       <form id="loginForm" class="mt-6 space-y-4" onsubmit="submitLogin(event)">
         <div>
@@ -62,12 +70,13 @@
           </div>
         </div>
 
-        <label class="flex cursor-pointer items-center justify-between pt-1">
-          <span class="text-[13px] opacity-80" id="lgRemember">Ghi nhớ phiên 7 ngày</span>
-          <input id="remember" type="checkbox" checked class="h-4 w-4 accent-[var(--accent)] rounded">
-        </label>
+        <!-- Công tắc bật/tắt iOS cho Ghi nhớ 7 ngày -->
+        <div class="ctrl-radius flex items-center justify-between px-4 py-3" style="background:var(--surface-subtle)">
+          <span class="text-[13.5px] font-medium opacity-85" id="lgRemember">Ghi nhớ phiên 7 ngày</span>
+          <button id="rememberToggle" type="button" role="switch" aria-checked="true" onclick="toggleRemember()" class="set-toggle accent on"></button>
+        </div>
 
-        <button id="btnSubmit" type="submit" class="btn-ios btn-accent mt-2 w-full rounded-2xl py-3.5 text-[15px] font-semibold text-white">
+        <button id="btnSubmit" type="submit" class="btn-ios btn-accent ctrl-radius mt-2 w-full py-3.5 text-[15px] font-semibold text-white">
           <span id="lgBtn">Đăng nhập</span>
         </button>
       </form>
@@ -105,7 +114,16 @@ const L = {
     sw: 'VI'
   }
 };
-let lang = localStorage.getItem('uu_lang') || (navigator.language.startsWith('vi') ? 'vi' : 'en');
+let lang = "{{.Language}}" || localStorage.getItem('uu_lang') || (navigator.language.startsWith('vi') ? 'vi' : 'en');
+let rememberOn = true;
+
+function toggleRemember() {
+  rememberOn = !rememberOn;
+  const btn = document.getElementById('rememberToggle');
+  btn.classList.toggle('on', rememberOn);
+  btn.setAttribute('aria-checked', String(rememberOn));
+}
+
 function applyLoginLang() {
   const d = L[lang] || L.vi;
   document.documentElement.lang = lang;
@@ -117,15 +135,18 @@ function applyLoginLang() {
   document.getElementById('lgBtn').textContent = d.btn;
   document.getElementById('langText').textContent = d.sw;
 }
+
 function toggleLoginLang() {
   lang = lang === 'vi' ? 'en' : 'vi';
   localStorage.setItem('uu_lang', lang);
   applyLoginLang();
 }
+
 function togglePass() {
   const inp = document.getElementById('password');
   inp.type = inp.type === 'password' ? 'text' : 'password';
 }
+
 async function submitLogin(e) {
   e.preventDefault();
   const d = L[lang] || L.vi;
@@ -141,7 +162,7 @@ async function submitLogin(e) {
       body: JSON.stringify({
         username: document.getElementById('username').value.trim(),
         password: document.getElementById('password').value,
-        remember: document.getElementById('remember').checked
+        remember: rememberOn
       })
     });
     const res = await r.json();
