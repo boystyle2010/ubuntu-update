@@ -130,6 +130,8 @@ function renderSettings() {
   if (settingsPage === 'appearance') { el.innerHTML = appearancePage(); updateSaveBar(); return; }
   if (settingsPage === 'language')   { el.innerHTML = languagePage(); updateSaveBar(); return; }
   if (settingsPage === 'general')    { el.innerHTML = generalPage(); updateSaveBar(); return; }
+  if (settingsPage === 'cleaner')    { el.innerHTML = cleanerPage(); updateSaveBar(); return; }
+  if (settingsPage === 'security')   { el.innerHTML = securityPage(); updateSaveBar(); return; }
   if (settingsPage === 'about')      { el.innerHTML = aboutPage(); updateSaveBar(); return; }
 
   const darkOn = document.documentElement.classList.contains('dark');
