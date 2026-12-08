@@ -1,461 +1,192 @@
 <!DOCTYPE html>
-<html lang="{{.Language}}">
+<html lang="{{.Language}}" class="{{if .Light}}light{{end}}" data-theme="{{.Theme}}" data-corner="{{.Corner}}" data-text="{{.TextSize}}" data-wallpaper="{{.Wallpaper}}" data-accent="{{.Accent}}" data-blur="{{.GlassBlur}}" data-opacity="{{.GlassOpacity}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#090f1d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="{{.Base}}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="{{.StatusBar}}">
 <meta name="apple-mobile-web-app-title" content="Ubuntu Update">
-<meta name="copyright" content="© 2026 boystyle2010">
 <title>Ubuntu Update</title>
 <link rel="icon" type="image/png" href="/icons/icon-192.png?v={{.Version}}">
 <link rel="apple-touch-icon" href="/icons/icon-512-maskable.png?v={{.Version}}">
 <link rel="manifest" href="/manifest.webmanifest">
-<script>
-(function () {
-  var h = document.documentElement;
-  var theme = "{{.Theme}}" || localStorage.getItem('uu_theme') || 'system';
-  var corner = "{{.CornerStyle}}" || 'rounded';
-  var accent = "{{.ThemeColor}}" || 'blue';
-  var soft = "{{.SoftMode}}" === "true";
-
-  if (corner === 'rounded' || corner === 'pill') h.setAttribute('data-radius', 'round');
-  else if (corner === 'sharp') h.setAttribute('data-radius', 'crisp');
-  else h.setAttribute('data-radius', 'soft');
-
-  if (/^(purple|pink|green|orange)$/.test(accent)) h.setAttribute('data-accent', accent);
-  if (soft) h.setAttribute('data-soft', '1');
-
-  var light = theme === 'light' || (theme === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
-  if (light) {
-    h.setAttribute('data-theme', 'light');
-    document.querySelector('meta[name="theme-color"]').setAttribute('content', '#eef2f7');
-    document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'light');
-  }
-})();
-</script>
+<script src="/static/js/theme.js?v={{.Version}}"></script>
+<link rel="stylesheet" href="/static/css/tailwind.css?v={{.Version}}">
+<link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
 <style>
-:root {
-  --bg: #090f1d;
-  --card: rgba(17, 25, 44, .62);
-  --input: rgba(5, 9, 20, .56);
-  --sep: rgba(255, 255, 255, .1);
-  --text: #fff;
-  --muted: #94a3b8;
-  --red: #ff453a;
-  --r-card: 28px;
-  --r-ctl: 16px;
-  --acc-a: 14, 165, 233;
-  --acc-b: 79, 70, 229;
-  --acc-rgb: 56, 189, 248;
-}
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body {
-  margin: 0; padding: 0; width: 100%; min-height: 100%;
-  background-color: #090f1d !important; color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased; overflow-x: hidden;
-}
-body {
-  min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
-  padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
-  position: relative; z-index: 1;
-}
-.ambient-bg {
-  position: fixed; inset: 0;
-  z-index: -1; pointer-events: none;
-  background:
-    linear-gradient(180deg, #090f1d 0%, transparent 22%, transparent 78%, #090f1d 100%),
-    radial-gradient(ellipse 65% 42% at 22% 45%, rgba(56, 189, 248, .16) 0%, transparent 70%),
-    radial-gradient(ellipse 65% 42% at 78% 55%, rgba(99, 102, 241, .16) 0%, transparent 70%),
-    #090f1d;
-}
-html[data-soft="1"] .ambient-bg { background: #090f1d; }
-
-.login-card {
-  width: 100%; max-width: 390px; background: var(--card);
-  -webkit-backdrop-filter: saturate(190%) blur(28px);
-  backdrop-filter: saturate(190%) blur(28px);
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: var(--r-card);
-  padding: 30px 24px 26px;
-  box-shadow: 0 18px 42px -14px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .15);
-  text-align: center;
-  animation: popIn .32s cubic-bezier(.2, .9, .3, 1);
-}
-@keyframes popIn {
-  from { opacity: 0; transform: scale(.94) translateY(10px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-.logo-wrap {
-  width: 76px; height: 76px; margin: 0 auto 16px; border-radius: 19px; overflow: hidden;
-  box-shadow: 0 12px 30px rgba(13, 31, 143, .5), inset 0 0 0 .5px rgba(255, 255, 255, .25);
-}
-.logo-wrap img { width: 100%; height: 100%; display: block; object-fit: cover; }
-
-h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
-.subtitle { margin: 7px 0 22px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
-
-.field-group { text-align: left; margin-bottom: 14px; }
-.field-label {
-  display: block; font-size: 12px; font-weight: 600; color: var(--muted);
-  margin: 0 0 6px 4px; text-transform: uppercase; letter-spacing: .04em;
-}
-.input-wrap { position: relative; display: flex; align-items: center; }
-.input-wrap svg.ic-left {
-  position: absolute; left: 14px; width: 18px; height: 18px; color: var(--muted); pointer-events: none;
-}
-.inp {
-  width: 100%; height: 48px; padding: 0 42px 0 42px;
-  border-radius: var(--r-ctl); border: 1px solid rgba(255, 255, 255, .1);
-  background: var(--input); color: var(--text); font-size: 16px; outline: none;
-  transition: border-color .15s, background .15s, box-shadow .15s;
-}
-.inp.otp-inp {
-  padding: 0 16px; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 24px; font-weight: 700; letter-spacing: 0.42em;
-}
-.inp:focus {
-  border-color: rgba(var(--acc-rgb), .7);
-  box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .16);
-}
-.eye-btn {
-  position: absolute; right: 8px; width: 32px; height: 32px; border: 0; border-radius: 8px;
-  background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer;
-}
-.eye-btn svg { width: 18px; height: 18px; }
-
-.rem-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 8px 2px 18px; font-size: 13.5px; color: #e5e5ea; text-align: left;
-}
-.ios-switch {
-  flex: none; width: 48px; height: 28px; border-radius: 999px; border: 0; padding: 0;
-  background: rgba(120, 120, 128, .36); position: relative; cursor: pointer;
-  transition: background-color .2s ease;
-}
-.ios-switch::after {
-  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
-  border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3);
-  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
-}
-.ios-switch.on { background: rgb(var(--acc-rgb)); }
-.ios-switch.on::after { transform: translateX(20px); }
-
-.err-box {
-  display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 12px;
-  background: rgba(255, 69, 58, .16); border: .5px solid var(--red);
-  color: #ff6961; font-size: 13px; font-weight: 500;
-}
-.err-box.show { display: block; }
-
-.btn-submit {
-  width: 100%; height: 50px; border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: var(--r-ctl); color: #fff;
-  background: linear-gradient(135deg, rgba(var(--acc-a), .92) 0%, rgba(var(--acc-b), .92) 100%);
-  font-size: 16px; font-weight: 700; cursor: pointer;
-  box-shadow: 0 6px 18px -6px rgba(var(--acc-rgb), .45), inset 0 1px 0 rgba(255, 255, 255, .32);
-  transition: transform .12s, opacity .15s;
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-}
-.btn-submit:active { transform: scale(.98); }
-.btn-submit:disabled { opacity: .55; cursor: not-allowed; }
-.btn-back {
-  margin-top: 12px; background: transparent; border: 0; color: var(--muted);
-  font-size: 13px; font-weight: 600; cursor: pointer; padding: 6px 12px;
-}
-.hidden { display: none !important; }
-
-.proto-foot {
-  margin-top: 20px; padding-top: 15px; border-top: .5px solid var(--sep);
-  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
-}
-.proto-badge {
-  font-size: 11px; font-weight: 600; color: var(--muted);
-  background: rgba(255, 255, 255, .06); padding: 3px 8px; border-radius: 6px;
-}
-.copy-foot { margin-top: 14px; font-size: 11.5px; color: #64748b; line-height: 1.5; }
-.copy-foot a { color: #94a3b8; text-decoration: none; font-weight: 600; }
-
-/* Light Mode */
-html[data-theme="light"] {
-  --bg: #eef2f7; --card: rgba(255, 255, 255, .78); --input: rgba(255, 255, 255, .92);
-  --sep: rgba(15, 23, 42, .1); --text: #0f172a; --muted: #475569; color-scheme: light;
-}
-html[data-theme="light"], html[data-theme="light"] body { background-color: #eef2f7 !important; }
-html[data-theme="light"] .ambient-bg {
-  background:
-    linear-gradient(180deg, #eef2f7 0%, transparent 22%, transparent 78%, #eef2f7 100%),
-    radial-gradient(ellipse 65% 42% at 22% 45%, rgba(56, 189, 248, .18) 0%, transparent 70%),
-    radial-gradient(ellipse 65% 42% at 78% 55%, rgba(129, 140, 248, .16) 0%, transparent 70%),
-    #eef2f7;
-}
-html[data-theme="light"][data-soft="1"] .ambient-bg { background: #eef2f7; }
-html[data-theme="light"] .login-card {
-  border-color: rgba(15, 23, 42, .1);
-  box-shadow: 0 18px 42px -18px rgba(15, 23, 42, .28), inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-html[data-theme="light"] .inp { border-color: rgba(15, 23, 42, .12); }
-html[data-theme="light"] .rem-row { color: #0f172a; }
-html[data-theme="light"] .proto-badge { background: rgba(15, 23, 42, .06); }
-html[data-theme="light"] .copy-foot a { color: #334155; }
-html[data-theme="light"] .err-box { color: #be123c; }
-
-/* Corner styles */
-html[data-radius="round"] { --r-card: 32px; --r-ctl: 9999px; }
-html[data-radius="round"] .eye-btn { border-radius: 9999px; }
-html[data-radius="round"] .err-box { border-radius: 18px; }
-html[data-radius="soft"] { --r-card: 24px; --r-ctl: 14px; }
-html[data-radius="crisp"] { --r-card: 12px; --r-ctl: 8px; }
-html[data-radius="crisp"] .logo-wrap { border-radius: 12px; }
-
-/* Accent colors */
-html[data-accent="purple"] { --acc-a: 139, 92, 246; --acc-b: 109, 40, 217; --acc-rgb: 167, 139, 250; }
-html[data-accent="pink"]   { --acc-a: 236, 72, 153; --acc-b: 190, 24, 93;  --acc-rgb: 244, 114, 182; }
-html[data-accent="green"]  { --acc-a: 16, 185, 129; --acc-b: 5, 150, 105;  --acc-rgb: 52, 211, 153; }
-html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc-rgb: 251, 191, 36; }
+  body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: calc(var(--sat) + 24px) 20px calc(var(--sab) + 24px); }
+  .login { width: 100%; max-width: 380px; padding: 30px 22px 22px; text-align: center; animation: pop .34s cubic-bezier(.2,.9,.3,1.1) both; border-radius: var(--r-sheet); }
+  .logo { width: 78px; height: 78px; margin: 0 auto 14px; border-radius: 22%; overflow: hidden; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.25), 0 16px 34px -12px var(--accent-glow); }
+  html[data-corner="sharp"] .logo { border-radius: 8px; }
+  .logo img { width: 100%; height: 100%; display: block; }
+  .lbl { display: block; margin: 0 0 6px 6px; text-align: left; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--faint); pointer-events: none; }
+  .field.pad { padding-left: 42px; padding-right: 44px; height: 48px; }
+  .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: transparent; color: var(--faint); display: grid; place-items: center; cursor: pointer; border-radius: 999px; }
+  .err { display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: var(--r-tile); background: rgba(251,113,133,.14); color: #f43f5e; font-size: .8rem; font-weight: 600; text-align: left; }
+  html:not(.light) .err { color: #fda4af; }
+  .err.show { display: flex; gap: 8px; align-items: flex-start; }
+  .chips { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--divider); display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
-  <div class="ambient-bg"></div>
-  <div class="login-card">
-    <div class="logo-wrap">
-      <img src="/icons/icon-512-maskable.png?v={{.Version}}" alt="Ubuntu Update">
-    </div>
-    <h1>Ubuntu Update</h1>
-    <p id="lgSub" class="subtitle"></p>
+  <div class="wallpaper" aria-hidden="true"></div>
+  <main class="login glass">
+    <div class="logo"><img src="/icons/icon-512-maskable.png?v={{.Version}}" alt=""></div>
+    <h1 class="text-[1.45rem] font-bold tracking-tight">Ubuntu Update</h1>
+    <p id="lgSub" class="muted mx-auto mb-5 mt-1.5 max-w-[290px] text-[.84rem] leading-snug"></p>
 
-    <div id="errBox" class="err-box"></div>
+    <div id="errBox" class="err" role="alert"><svg class="mt-px h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span id="errText"></span></div>
 
-    <!-- Step 1: Username & Password -->
-    <form id="loginForm">
-      <div class="field-group">
-        <span id="lgUserLabel" class="field-label"></span>
-        <div class="input-wrap">
-          <svg class="ic-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <input id="inpUser" class="inp" type="text" value="admin" autocomplete="username" required>
-        </div>
-      </div>
-
-      <div class="field-group">
-        <span id="lgPassLabel" class="field-label"></span>
-        <div class="input-wrap">
-          <svg class="ic-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <input id="inpPass" class="inp" type="password" autocomplete="current-password" required autofocus>
-          <button id="btnEye" class="eye-btn" type="button" aria-label="Show password">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="rem-row">
+    <form id="loginForm" autocomplete="on">
+      <label class="mb-3.5 block"><span id="lgUserLabel" class="lbl"></span>
+        <span class="relative block">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <input id="inpUser" class="field pad" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </span></label>
+      <label class="mb-3 block"><span id="lgPassLabel" class="lbl"></span>
+        <span class="relative block">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <input id="inpPass" class="field pad" type="password" autocomplete="current-password" required>
+          <button id="btnEye" class="eye" type="button" aria-label="Show password"><svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </span></label>
+      <div class="mb-4 flex items-center justify-between gap-3 px-1 text-left text-[.84rem]">
         <span id="lgRemember"></span>
-        <button id="remSwitch" type="button" role="switch" aria-checked="true" class="ios-switch on"></button>
+        <button id="remSwitch" type="button" role="switch" aria-checked="true" class="switch on"></button>
       </div>
-
-      <button id="btnSubmit" class="btn-submit" type="submit">
-        <span id="lgBtn"></span>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-      </button>
+      <button id="btnSubmit" class="btn btn-accent h-12 w-full text-[.98rem]" type="submit"><span id="lgBtn"></span>
+        <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
     </form>
 
-    <!-- Step 2: 2FA OTP Code -->
     <form id="otpForm" class="hidden">
-      <div class="field-group">
-        <span id="lgOtpLabel" class="field-label"></span>
-        <input id="inpOtp" class="inp otp-inp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+      <div class="r-icon mx-auto mb-3 grid h-12 w-12 place-items-center" style="background:var(--accent-soft);color:var(--accent-ink);border-radius:50%">
+        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
       </div>
-      <button id="btnOtpSubmit" class="btn-submit" type="submit">
-        <span id="lgOtpBtn"></span>
-      </button>
-      <button id="btnOtpBack" type="button" class="btn-back"></button>
+      <span id="lgOtpLabel" class="lbl !ml-0 !text-center"></span>
+      <div id="otpBox" class="mb-4 mt-2"></div>
+      <button id="btnOtpSubmit" class="btn btn-accent h-12 w-full text-[.98rem]" type="submit"><span id="lgOtpBtn"></span></button>
+      <p id="otpTimer" class="faint mt-2.5 text-[.72rem]"></p>
+      <button id="btnOtpBack" type="button" class="btn muted mt-1 px-3 py-2 text-[.8rem]"></button>
     </form>
 
-    <div class="proto-foot">
-      <span class="proto-badge">APT</span>
-      <span class="proto-badge">Host Mode</span>
-      <span class="proto-badge">2FA OTP</span>
-      <span class="proto-badge">PWA</span>
-    </div>
-    <div class="copy-foot">© 2026 <a href="https://github.com/boystyle2010" target="_blank" rel="noopener">boystyle2010</a> · Ubuntu Update</div>
-  </div>
+    <div class="chips"><span class="badge b-gray">APT</span><span class="badge b-gray">Host Mode</span><span class="badge b-gray">2FA</span><span class="badge b-gray">PWA</span></div>
+    <p class="faint mt-3 text-[.7rem]">© 2026 boystyle2010 · Ubuntu Update</p>
+  </main>
 
+<script src="/static/js/ui.js?v={{.Version}}"></script>
 <script>
 (function () {
   var L = {
-    vi: {
-      pageTitle: 'Đăng nhập • Ubuntu Update',
-      sub: 'Đăng nhập để quản lý cập nhật máy chủ Ubuntu',
-      subOtp: 'Nhập mã xác thực 6 số từ ứng dụng Authenticator',
-      user: 'Tài khoản',
-      userPh: 'Nhập tài khoản',
-      pass: 'Mật khẩu',
-      passPh: 'Nhập mật khẩu',
-      remember: 'Ghi nhớ đăng nhập (7 ngày)',
-      btn: 'Đăng nhập',
-      signing: 'Đang xác thực…',
-      otpLabel: 'Mã xác thực OTP (6 số)',
-      otpBtn: 'Xác nhận OTP',
-      otpBack: '← Quay lại đăng nhập',
-      invalid: 'Sai tài khoản hoặc mật khẩu.',
-      invalidOtp: 'Mã OTP không đúng hoặc đã hết hạn.',
-      otpExpired: 'Phiên OTP đã hết hạn, vui lòng đăng nhập lại.',
-      locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.',
-      net: 'Không thể kết nối tới máy chủ.'
-    },
-    en: {
-      pageTitle: 'Sign In • Ubuntu Update',
-      sub: 'Sign in to manage your Ubuntu Server host',
-      subOtp: 'Enter the 6-digit code from your Authenticator app',
-      user: 'Username',
-      userPh: 'Enter username',
-      pass: 'Password',
-      passPh: 'Enter password',
-      remember: 'Keep me signed in (7 days)',
-      btn: 'Sign In',
-      signing: 'Signing in…',
-      otpLabel: '6-Digit OTP Code',
-      otpBtn: 'Verify Code',
-      otpBack: '← Back to sign in',
-      invalid: 'Invalid username or password.',
-      invalidOtp: 'Invalid or expired OTP code.',
-      otpExpired: 'OTP session expired, please sign in again.',
-      locked: 'Too many failed attempts. Please wait {s}s.',
-      net: 'Connection error. Please try again.'
-    }
+    vi: { pageTitle: 'Đăng nhập • Ubuntu Update', sub: 'Đăng nhập để quản lý cập nhật máy chủ Ubuntu', subOtp: 'Nhập mã 6 số trong ứng dụng xác thực (Mật khẩu của Apple, Google Authenticator…)',
+      user: 'Tài khoản', userPh: 'Tên đăng nhập', pass: 'Mật khẩu', passPh: 'Mật khẩu', remember: 'Ghi nhớ đăng nhập 7 ngày', btn: 'Đăng nhập', signing: 'Đang xác thực…',
+      otpLabel: 'Xác thực 2 lớp', otpBtn: 'Xác nhận', otpBack: 'Quay lại đăng nhập', otpLeft: 'Mã đăng nhập còn hiệu lực {s} giây',
+      invalid: 'Sai tài khoản hoặc mật khẩu.', invalidOtp: 'Mã không đúng. Kiểm tra giờ trên điện thoại rồi thử lại.', otpExpired: 'Hết thời gian nhập mã, vui lòng đăng nhập lại.',
+      locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.', net: 'Không kết nối được máy chủ.', origin: 'Yêu cầu bị chặn (khác nguồn). Mở trang bằng đúng địa chỉ của ứng dụng.' },
+    en: { pageTitle: 'Sign In • Ubuntu Update', sub: 'Sign in to manage your Ubuntu Server host', subOtp: 'Enter the 6-digit code from your authenticator app (Apple Passwords, Google Authenticator…)',
+      user: 'Username', userPh: 'Username', pass: 'Password', passPh: 'Password', remember: 'Keep me signed in for 7 days', btn: 'Sign In', signing: 'Signing in…',
+      otpLabel: 'Two-factor sign-in', otpBtn: 'Verify', otpBack: 'Back to sign in', otpLeft: 'Sign-in code valid for {s}s',
+      invalid: 'Invalid username or password.', invalidOtp: 'Wrong code. Check the clock on your phone and try again.', otpExpired: 'Time is up, please sign in again.',
+      locked: 'Too many failed attempts. Please wait {s}s.', net: 'Cannot reach the server.', origin: 'Request blocked (different origin). Open the app at its own address.' }
   };
-
-  var lang = "{{.Language}}" === "en" ? "en" : "vi";
+  var lang = document.documentElement.lang === 'en' ? 'en' : 'vi';
   var d = L[lang];
+  var $ = function (id) { return document.getElementById(id); };
   document.title = d.pageTitle;
-  document.getElementById('lgSub').textContent = d.sub;
-  document.getElementById('lgUserLabel').textContent = d.user;
-  document.getElementById('inpUser').placeholder = d.userPh;
-  document.getElementById('lgPassLabel').textContent = d.pass;
-  document.getElementById('inpPass').placeholder = d.passPh;
-  document.getElementById('lgRemember').textContent = d.remember;
-  document.getElementById('lgBtn').textContent = d.btn;
-  document.getElementById('lgOtpLabel').textContent = d.otpLabel;
-  document.getElementById('lgOtpBtn').textContent = d.otpBtn;
-  document.getElementById('btnOtpBack').textContent = d.otpBack;
+  $('lgSub').textContent = d.sub;
+  $('lgUserLabel').textContent = d.user; $('inpUser').placeholder = d.userPh;
+  $('lgPassLabel').textContent = d.pass; $('inpPass').placeholder = d.passPh;
+  $('lgRemember').textContent = d.remember; $('lgBtn').textContent = d.btn;
+  $('lgOtpLabel').textContent = d.otpLabel; $('lgOtpBtn').textContent = d.otpBtn; $('btnOtpBack').textContent = d.otpBack;
+  try { $('inpUser').value = localStorage.getItem('uu_last_user') || ''; } catch (e) {}
+  ($('inpUser').value ? $('inpPass') : $('inpUser')).focus();
 
-  var rememberOn = true;
-  var otpToken = '';
-  var remBtn = document.getElementById('remSwitch');
-  remBtn.addEventListener('click', function () {
+  var rememberOn = true, otpToken = '', otpDeadline = 0, otpTimer = null, busy = false;
+  $('remSwitch').addEventListener('click', function () {
     rememberOn = !rememberOn;
-    remBtn.classList.toggle('on', rememberOn);
-    remBtn.setAttribute('aria-checked', String(rememberOn));
+    this.classList.toggle('on', rememberOn);
+    this.setAttribute('aria-checked', String(rememberOn));
   });
+  $('btnEye').addEventListener('click', function () { var p = $('inpPass'); p.type = p.type === 'password' ? 'text' : 'password'; });
 
-  var inpPass = document.getElementById('inpPass');
-  document.getElementById('btnEye').addEventListener('click', function () {
-    inpPass.type = inpPass.type === 'password' ? 'text' : 'password';
-  });
-
-  var form = document.getElementById('loginForm');
-  var otpForm = document.getElementById('otpForm');
-  var inpOtp = document.getElementById('inpOtp');
-  var errBox = document.getElementById('errBox');
-  var btn = document.getElementById('btnSubmit');
-  var btnOtp = document.getElementById('btnOtpSubmit');
-
-  function showErr(msg) {
-    errBox.textContent = msg;
-    errBox.classList.add('show');
+  function showErr(msg) { $('errText').textContent = msg; $('errBox').classList.add('show'); }
+  function hideErr() { $('errBox').classList.remove('show'); }
+  function errFor(res) {
+    var e = res && res.error;
+    if (e === 'locked') return d.locked.replace('{s}', res.retry_after || 300);
+    if (e === 'otp_expired') return d.otpExpired;
+    if (e === 'invalid_otp') return d.invalidOtp;
+    if (e === 'bad_origin') return d.origin;
+    return d.invalid;
+  }
+  function post(body) {
+    return fetch('/api/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (res) { return { ok: r.ok, res: res }; }); });
   }
 
-  document.getElementById('btnOtpBack').addEventListener('click', function () {
-    otpToken = '';
-    inpOtp.value = '';
-    errBox.classList.remove('show');
-    otpForm.classList.add('hidden');
-    form.classList.remove('hidden');
-    document.getElementById('lgSub').textContent = d.sub;
-    inpPass.focus();
-  });
+  var otp = otpInput($('otpBox'), { onComplete: function () { submitOtp(); } });
 
-  form.addEventListener('submit', function (e) {
+  function backToPassword(msg) {
+    otpToken = ''; clearInterval(otpTimer);
+    $('otpForm').classList.add('hidden'); $('loginForm').classList.remove('hidden');
+    $('lgSub').textContent = d.sub;
+    if (msg) showErr(msg); else hideErr();
+    $('inpPass').value = ''; $('inpPass').focus();
+  }
+  function startOtpTimer() {
+    otpDeadline = Date.now() + 180000;
+    clearInterval(otpTimer);
+    var tick = function () {
+      var s = Math.max(0, Math.round((otpDeadline - Date.now()) / 1000));
+      $('otpTimer').textContent = d.otpLeft.replace('{s}', s);
+      if (!s) backToPassword(d.otpExpired);
+    };
+    tick(); otpTimer = setInterval(tick, 1000);
+  }
+
+  $('btnOtpBack').addEventListener('click', function () { backToPassword(''); });
+
+  $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    errBox.classList.remove('show');
-    btn.disabled = true;
-    document.getElementById('lgBtn').textContent = d.signing;
-
-    fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: document.getElementById('inpUser').value.trim(),
-        password: inpPass.value,
-        remember: rememberOn
-      })
-    }).then(function (r) {
-      return r.json().then(function (res) { return { ok: r.ok, res: res }; });
-    }).then(function (data) {
-      if (data.ok && data.res && data.res.ok) {
-        location.replace('/');
-        return;
-      }
-      if (data.res && data.res.require_otp && data.res.otp_token) {
-        otpToken = data.res.otp_token;
-        form.classList.add('hidden');
-        otpForm.classList.remove('hidden');
-        document.getElementById('lgSub').textContent = d.subOtp;
-        inpOtp.value = '';
-        inpOtp.focus();
-        btn.disabled = false;
-        document.getElementById('lgBtn').textContent = d.btn;
-        return;
-      }
-      showErr((data.res && data.res.error === 'locked')
-        ? d.locked.replace('{s}', data.res.retry_after || 300)
-        : d.invalid);
-      btn.disabled = false;
-      document.getElementById('lgBtn').textContent = d.btn;
-    }).catch(function () {
-      showErr(d.net);
-      btn.disabled = false;
-      document.getElementById('lgBtn').textContent = d.btn;
+    if (busy) return;
+    busy = true; hideErr();
+    $('btnSubmit').disabled = true; $('lgBtn').textContent = d.signing;
+    var user = $('inpUser').value.trim();
+    post({ username: user, password: $('inpPass').value, remember: rememberOn }).then(function (x) {
+      try { localStorage.setItem('uu_last_user', user); } catch (e2) {}
+      if (x.ok && x.res && x.res.ok) { location.replace('/'); return; }
+      if (x.res && x.res.require_otp && x.res.otp_token) {
+        otpToken = x.res.otp_token;
+        $('loginForm').classList.add('hidden'); $('otpForm').classList.remove('hidden');
+        $('lgSub').textContent = d.subOtp;
+        otp.clear(); startOtpTimer();
+      } else showErr(errFor(x.res));
+    }).catch(function () { showErr(d.net); }).then(function () {
+      busy = false; $('btnSubmit').disabled = false; $('lgBtn').textContent = d.btn;
     });
   });
 
-  otpForm.addEventListener('submit', function (e) {
-    e.preventDefault();
-    errBox.classList.remove('show');
-    btnOtp.disabled = true;
-    document.getElementById('lgOtpBtn').textContent = d.signing;
-
-    fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        otp_token: otpToken,
-        otp_code: inpOtp.value.trim()
-      })
-    }).then(function (r) {
-      return r.json().then(function (res) { return { ok: r.ok, res: res }; });
-    }).then(function (data) {
-      if (data.ok && data.res && data.res.ok) {
-        location.replace('/');
-        return;
-      }
-      var err = data.res && data.res.error;
-      if (err === 'locked') showErr(d.locked.replace('{s}', data.res.retry_after || 300));
-      else if (err === 'otp_expired') showErr(d.otpExpired);
-      else showErr(d.invalidOtp);
-      btnOtp.disabled = false;
-      document.getElementById('lgOtpBtn').textContent = d.otpBtn;
-    }).catch(function () {
-      showErr(d.net);
-      btnOtp.disabled = false;
-      document.getElementById('lgOtpBtn').textContent = d.otpBtn;
+  function submitOtp() {
+    if (busy) return;
+    var code = otp.value();
+    if (code.length !== 6) { otp.error(); return; }
+    busy = true; hideErr();
+    $('btnOtpSubmit').disabled = true; $('lgOtpBtn').textContent = d.signing;
+    post({ otp_token: otpToken, otp_code: code }).then(function (x) {
+      if (x.ok && x.res && x.res.ok) { location.replace('/'); return; }
+      var err = x.res && x.res.error;
+      // The server allows 3 tries per code ticket; after that (or on lockout) sign in again.
+      if (err === 'otp_expired' || err === 'locked') { backToPassword(errFor(x.res)); return; }
+      otp.error(); otp.clear(); showErr(errFor(x.res));
+    }).catch(function () { showErr(d.net); }).then(function () {
+      busy = false; $('btnOtpSubmit').disabled = false; $('lgOtpBtn').textContent = d.otpBtn;
     });
-  });
+  }
+  $('otpForm').addEventListener('submit', function (e) { e.preventDefault(); submitOtp(); });
 })();
 </script>
+<script src="/static/js/pwa.js?v={{.Version}}"></script>
 </body>
 </html>

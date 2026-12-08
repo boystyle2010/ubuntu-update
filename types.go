@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -27,13 +28,65 @@ type Settings struct {
 	Theme                string   `json:"theme"`
 	Exclude              []string `json:"exclude"`
 	NotifyReboot         bool     `json:"notify_reboot"`
-	SoftMode             bool     `json:"soft_mode"`
 	CornerStyle          string   `json:"corner_style"`
 	Language             string   `json:"language"`
 	ThemeColor           string   `json:"theme_color"`
 	TextSize             string   `json:"text_size"`
 	GlassBlur            int      `json:"glass_blur"`
 	SurfaceOpacity       int      `json:"surface_opacity"`
+	Wallpaper            string   `json:"wallpaper"`
+}
+
+var hexColorRe = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// Accent presets (same as Home OS). Old named colours map to their hex value.
+var legacyAccents = map[string]string{
+	"blue": "#38bdf8", "purple": "#8b5cf6", "pink": "#ec4899", "green": "#10b981", "orange": "#f59e0b",
+}
+
+var wallpapers = map[string]bool{"aurora": true, "midnight": true, "sunset": true, "forest": true, "graphite": true}
+
+// normalizeSettings clamps every appearance value to what the UI offers, so a
+// stored or posted value can never inject anything into the pages.
+func normalizeSettings(s *Settings) {
+	if s.Theme != "system" && s.Theme != "light" && s.Theme != "dark" {
+		s.Theme = "system"
+	}
+	if s.CornerStyle == "pill" {
+		s.CornerStyle = "rounded"
+	}
+	if s.CornerStyle != "rounded" && s.CornerStyle != "sharp" && s.CornerStyle != "squircle" {
+		s.CornerStyle = "rounded"
+	}
+	if s.Language != "vi" && s.Language != "en" {
+		s.Language = "vi"
+	}
+	c := strings.ToLower(strings.TrimSpace(s.ThemeColor))
+	if v, ok := legacyAccents[c]; ok {
+		c = v
+	}
+	if !hexColorRe.MatchString(c) {
+		c = "#38bdf8"
+	}
+	s.ThemeColor = c
+	if s.TextSize != "small" && s.TextSize != "default" && s.TextSize != "large" && s.TextSize != "huge" {
+		s.TextSize = "default"
+	}
+	if s.GlassBlur < 0 || s.GlassBlur > 64 {
+		s.GlassBlur = 40
+	}
+	if s.SurfaceOpacity < 4 || s.SurfaceOpacity > 30 {
+		s.SurfaceOpacity = 10
+	}
+	if !wallpapers[s.Wallpaper] {
+		s.Wallpaper = "aurora"
+	}
+	if s.CheckIntervalHours < 0 || s.CheckIntervalHours > 24 {
+		s.CheckIntervalHours = 6
+	}
+	if s.Exclude == nil {
+		s.Exclude = []string{}
+	}
 }
 
 type HistoryEntry struct {
@@ -47,36 +100,40 @@ type HistoryEntry struct {
 }
 
 type State struct {
-	Mode           string         `json:"mode"`
-	ModeCode       string         `json:"mode_code"`
-	AuthEnabled    bool           `json:"auth_enabled"`
-	AppVersion     string         `json:"app_version"`        
-	LatestVersion  string         `json:"latest_version"`     
-	LatestURL      string         `json:"latest_release_url"` 
-	AppUpdateAvail bool           `json:"app_update_avail"`
-	MessageCode    string         `json:"message_code"`
-	MessageN       int            `json:"message_n"`
-	MessageSec     int            `json:"message_sec"`
-	Host           string         `json:"host"`
-	LastCheck      string         `json:"last_check"`
-	LastCheckOK    bool           `json:"last_check_ok"`
-	Packages       []Package      `json:"packages"`
-	SecurityCount  int            `json:"security_count"`
-	ExcludedCount  int            `json:"excluded_count"`
-	Checking       bool           `json:"checking"`
-	Updating       bool           `json:"updating"`
-	UpdatingPkg    string         `json:"updating_pkg"`
-	Log            []string       `json:"log"`
-	Message        string         `json:"message"`
-	Kernel         string         `json:"kernel"`
-	Uptime         string         `json:"uptime"`
-	DiskFree       string         `json:"disk_free"`
-	DiskFreeBytes  int64          `json:"disk_free_bytes"`
-	RebootRequired bool           `json:"reboot_required"`
-	RebootPkgs     []string       `json:"reboot_pkgs"`
-	Held           []string       `json:"held"`
-	History        []HistoryEntry `json:"history"`
-	Settings       Settings       `json:"settings"`
+	Mode            string         `json:"mode"`
+	ModeCode        string         `json:"mode_code"`
+	AuthEnabled     bool           `json:"auth_enabled"`
+	AppVersion      string         `json:"app_version"`
+	LatestVersion   string         `json:"latest_version"`
+	LatestURL       string         `json:"latest_release_url"`
+	AppUpdateAvail  bool           `json:"app_update_avail"`
+	DefaultPassword bool           `json:"default_password"`
+	LatestNotes     string         `json:"latest_notes"`
+	LatestPublished string         `json:"latest_published"`
+	AppCheckedAt    string         `json:"app_checked_at"`
+	MessageCode     string         `json:"message_code"`
+	MessageN        int            `json:"message_n"`
+	MessageSec      int            `json:"message_sec"`
+	Host            string         `json:"host"`
+	LastCheck       string         `json:"last_check"`
+	LastCheckOK     bool           `json:"last_check_ok"`
+	Packages        []Package      `json:"packages"`
+	SecurityCount   int            `json:"security_count"`
+	ExcludedCount   int            `json:"excluded_count"`
+	Checking        bool           `json:"checking"`
+	Updating        bool           `json:"updating"`
+	UpdatingPkg     string         `json:"updating_pkg"`
+	Log             []string       `json:"log"`
+	Message         string         `json:"message"`
+	Kernel          string         `json:"kernel"`
+	Uptime          string         `json:"uptime"`
+	DiskFree        string         `json:"disk_free"`
+	DiskFreeBytes   int64          `json:"disk_free_bytes"`
+	RebootRequired  bool           `json:"reboot_required"`
+	RebootPkgs      []string       `json:"reboot_pkgs"`
+	Held            []string       `json:"held"`
+	History         []HistoryEntry `json:"history"`
+	Settings        Settings       `json:"settings"`
 }
 
 var (
@@ -100,13 +157,13 @@ var (
 			Theme:                "system",
 			Exclude:              []string{},
 			NotifyReboot:         true,
-			SoftMode:             false,
 			CornerStyle:          "rounded",
 			Language:             "vi",
-			ThemeColor:           "blue",
+			ThemeColor:           "#38bdf8",
 			TextSize:             "default",
-			GlassBlur:            24,
-			SurfaceOpacity:       72,
+			GlassBlur:            40,
+			SurfaceOpacity:       10,
+			Wallpaper:            "aurora",
 		},
 		History: []HistoryEntry{},
 	}
@@ -208,10 +265,15 @@ func loadState() {
 	if s.Settings.CheckIntervalHours != 0 || s.Settings.Theme != "" {
 		settings = s.Settings
 	}
+	appVer := state.AppVersion
 	state = s
 	state.Mode, state.Host, state.Settings = mode, host, settings
+	normalizeSettings(&state.Settings)
 	state.AuthEnabled = password != ""
-	state.AppVersion = appVersion
+	state.AppVersion = appVer
+	state.LatestVersion, state.LatestURL, state.AppUpdateAvail = "", "", false
+	state.LatestNotes, state.LatestPublished, state.AppCheckedAt = "", "", ""
+	state.LatestNotes, state.LatestPublished, state.AppCheckedAt = "", "", ""
 	if state.ModeCode == "" {
 		state.ModeCode = "host"
 		if !hostMode {
@@ -253,6 +315,8 @@ func addHistory(actionCode, target, resultCode string, pkgs []string) {
 		actionLabel = "Cập nhật " + target
 	case "auto_security":
 		actionLabel = "Tự cài bảo mật"
+	case "cleanup":
+		actionLabel = "Dọn rác (" + target + ")"
 	}
 	resLabel := "Xong"
 	if resultCode != "ok" {

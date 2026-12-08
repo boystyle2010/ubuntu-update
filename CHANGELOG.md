@@ -5,13 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v0.4.0] - 2026-12-08
+### Added
+- **Junk Cleaner 2.0:** Background cleanup job with live progress, two new categories (crash reports, disabled Snap revisions), per-item details (e.g. packages `autoremove` will remove) and a confirmation listing exactly what will be cleaned. The **Clean Up** button on the home page now opens the cleaner and shows how much space can be freed.
+- **Confirmation dialogs:** Glass confirm dialogs with a "This will…" list for upgrade all / upgrade one, hold / unhold, reboot, cleanup, password change, disabling 2FA, logout and closing Settings with unsaved changes.
+- **Appearance:** Any accent color with a hex code field, 5 wallpapers, glass blur and surface opacity sliders, Dark / Light / Auto theme.
+- **About page:** App update card (current vs latest, release notes, check now), server info, links and license.
+- **Default password warning** on the home page when the sample password from `docker-compose.yml` is still in use.
+- `TRUSTED_PROXIES` environment variable for running behind a reverse proxy.
 
 ### Changed
+- Redesigned UI to match Home OS / AppManager Pro: stronger glass, consistent rounded corners in Settings, Settings with a draft + save bar, solid PWA status bar in the same color as the header.
+- Login page redesigned with the shared design system and a 6-cell OTP input (paste, autofill, auto-submit, countdown).
+- Tailwind CSS is compiled at image build time (no CDN); QR code library is bundled.
+- Release changelog generation groups conventional commits and no longer writes placeholder sections.
 
-- Release v0.4.0
+### Removed
+- "Calm background" setting.
 
-## [v0.4.0] - 2026-12-07
+### Fixed
+- Brute-force lockout never triggered after 5 failed sign-ins.
+- Cleanup button on the home page was not connected to the junk cleaner.
+
+### Security
+- Only trust `X-Forwarded-For` / `X-Forwarded-Proto` from `TRUSTED_PROXIES` (lockout could be bypassed by spoofing the header).
+- Reject cross-site state-changing requests (Origin / Sec-Fetch-Site check), add Content-Security-Policy, COOP, CORP and HSTS (over HTTPS).
+- Limit OTP guesses to 3 per sign-in ticket; wrong current-password checks count toward the lockout.
+- `apt-get install` for single packages uses `--only-upgrade` so the UI cannot install new packages.
+- Validate app update links and release notes from GitHub; no directory listing for static files.
+
+## [v0.4.0] - 2026-12-08
 
 Disk & Junk Cleaner, PBKDF2-SHA256 credential management, and 2FA OTP authentication.
 

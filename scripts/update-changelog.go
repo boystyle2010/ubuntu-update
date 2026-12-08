@@ -58,35 +58,88 @@ func sectionBody(text, header string) (body string, start, end int, found bool) 
 	return text[bodyStart:end], idx, end, true
 }
 
-// Chỉ lấy các commit chính (feat / fix / security / perf), bỏ qua hoàn toàn "Update xxx.go"
-var highlightCommitRe = regexp.MustCompile(`^(feat|fix|security|perf)(\([^)]+\))?:\s*(.+)$`)
+// Conventional-commit subjects become changelog lines, grouped like Keep a
+// Changelog. File-by-file commits ("Update main.go", "Create x.go"), merges,
+// chores and the bot's own release commits are noise and are skipped.
+var commitRe = regexp.MustCompile(`^(feat|fix|security|perf|refactor|docs|style|ui)(\([^)]+\))?!?:\s*(.+)$`)
+var noiseRe = regexp.MustCompile(`(?i)^(update|create|delete|add|rename|upload)\s+\S+\.\w+$|^merge |^chore`)
 
-func majorHighlightsSinceLastTag() []string {
-	root := repoRoot()
-	last := ""
-	if out, err := exec.Command("git", "-C", root, "describe", "--tags", "--abbrev=0").Output(); err == nil {
-		last = strings.TrimSpace(string(out))
+var groupOrder = []string{"Added", "Changed", "Fixed", "Security"}
+
+func groupFor(kind string) string {
+	switch kind {
+	case "feat":
+		return "Added"
+	case "fix":
+		return "Fixed"
+	case "security":
+		return "Security"
+	case "docs":
+		return ""
+	default:
+		return "Changed"
 	}
+}
+
+func lastTag() string {
+	out, err := exec.Command("git", "-C", repoRoot(), "describe", "--tags", "--abbrev=0").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func commitsSinceLastTag() map[string][]string {
 	rng := "HEAD"
-	if last != "" {
-		rng = last + "..HEAD"
+	if t := lastTag(); t != "" {
+		rng = t + "..HEAD"
 	}
-	out, err := exec.Command("git", "-C", root, "log", rng, "--pretty=format:%s").Output()
+	out, err := exec.Command("git", "-C", repoRoot(), "log", rng, "--no-merges", "--reverse", "--pretty=format:%s").Output()
 	if err != nil {
 		return nil
 	}
-	var entries []string
+	groups := map[string][]string{}
+	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		line = strings.TrimSpace(line)
-		if m := highlightCommitRe.FindStringSubmatch(line); m != nil {
-			entries = append(entries, strings.TrimSpace(m[3]))
+		if line == "" || noiseRe.MatchString(line) || strings.Contains(line, "[skip changelog]") {
+			continue
+		}
+		m := commitRe.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		g := groupFor(m[1])
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[3]), "[skip ci]"))
+		if g == "" || text == "" || seen[strings.ToLower(text)] {
+			continue
+		}
+		seen[strings.ToLower(text)] = true
+		text = strings.ToUpper(text[:1]) + text[1:]
+		groups[g] = append(groups[g], text)
+	}
+	return groups
+}
+
+func renderGroups(groups map[string][]string) string {
+	var b strings.Builder
+	for _, g := range groupOrder {
+		items := groups[g]
+		if len(items) == 0 {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("### " + g + "\n\n")
+		for _, it := range items {
+			b.WriteString("- " + it + "\n")
 		}
 	}
-	if len(entries) > 15 {
-		entries = entries[:15]
-	}
-	return entries
+	return strings.TrimSpace(b.String())
 }
+
+var versionHeaderRe = regexp.MustCompile(`(?m)^## \[(v\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})\s*$`)
 
 func main() {
 	version := flag.String("version", "", "New version, e.g. v1.1.0")
@@ -137,28 +190,47 @@ func main() {
 	body, start, end, found := sectionBody(text, "Unreleased")
 	body = strings.TrimSpace(body)
 
-	// Nếu [Unreleased] trống: chỉ lấy các commit chính (feat/fix/security/perf),
-	// không có thì ghi gọn 1 dòng Release — tuyệt đối không ghi từng file commit.
-	if body == "" {
-		highlights := majorHighlightsSinceLastTag()
-		if len(highlights) > 0 {
-			var b strings.Builder
-			b.WriteString("### Changed\n\n")
-			for _, h := range highlights {
-				b.WriteString("- " + h + "\n")
-			}
-			body = strings.TrimSpace(b.String())
-		} else {
-			body = fmt.Sprintf("### Changed\n\n- Release %s", *version)
+	// The version already has a hand-written section (e.g. notes written before
+	// the release): never add a second one. Only its date is set to today, and
+	// anything still under [Unreleased] is refused so nothing gets lost.
+	if _, vStart, _, exists := sectionBody(text, *version); exists {
+		if body != "" {
+			fmt.Fprintf(os.Stderr, "CHANGELOG already has a [%s] section and [Unreleased] is not empty: move the notes into one of them first.\n", *version)
+			os.Exit(1)
 		}
+		lineEnd := strings.IndexByte(text[vStart:], '\n')
+		if lineEnd < 0 {
+			lineEnd = len(text) - vStart
+		}
+		text = text[:vStart] + "## [" + *version + "] - " + today + text[vStart+lineEnd:]
+		if err := os.WriteFile(changelogPath, []byte(text), 0644); err != nil {
+			fmt.Fprintln(os.Stderr, "cannot write CHANGELOG.md:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("CHANGELOG already had [%s]; date set to %s\n", *version, today)
+		return
+	}
+
+	// [Unreleased] empty: build the notes from conventional commits
+	// (feat → Added, fix → Fixed, security → Security, perf/refactor/ui → Changed).
+	if body == "" {
+		body = renderGroups(commitsSinceLastTag())
+	}
+	if body == "" {
+		fmt.Fprintln(os.Stderr, "Nothing to release: [Unreleased] in CHANGELOG.md is empty and there are no feat:/fix:/security:/perf: commits since the last tag.")
+		fmt.Fprintln(os.Stderr, "Write the notes under ## [Unreleased] (### Added / ### Changed / ### Fixed / ### Security) and run the release again.")
+		os.Exit(1)
 	}
 
 	newSection := "## [" + *version + "] - " + today + "\n\n" + body + "\n"
 	if found {
 		text = text[:start] + "## [Unreleased]\n\n" + newSection + text[end:]
+	} else if m := versionHeaderRe.FindStringIndex(text); m != nil {
+		text = text[:m[0]] + "## [Unreleased]\n\n" + newSection + "\n" + text[m[0]:]
 	} else {
-		text = strings.TrimRight(text, "\n") + "\n\n" + newSection
+		text = strings.TrimRight(text, "\n") + "\n\n## [Unreleased]\n\n" + newSection
 	}
+	text = strings.ReplaceAll(text, "\n\n\n", "\n\n")
 	if err := os.WriteFile(changelogPath, []byte(text), 0644); err != nil {
 		fmt.Fprintln(os.Stderr, "cannot write CHANGELOG.md:", err)
 		os.Exit(1)

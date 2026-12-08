@@ -1,0 +1,140 @@
+/* ui.js — shared helpers: escaping, CSRF fetch, toast, glass dialogs (replace
+   window.confirm everywhere) and the 6-cell OTP input. Used by the dashboard
+   and the login page. */
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+async function apiFetch(url, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = Object.assign({}, options.headers || {});
+  if (method !== 'GET' && method !== 'HEAD') {
+    const csrf = getCookie('uu_csrf');
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+  }
+  const r = await fetch(url, Object.assign({}, options, { headers, credentials: 'same-origin' }));
+  if (r.status === 401 && !url.startsWith('/api/login')) {
+    window.location.replace('/login');
+    throw new Error('Unauthorized');
+  }
+  return r;
+}
+
+let _toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+const DLG_ICONS = {
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  update: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
+  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>',
+  logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>'
+};
+
+/* uiConfirm({title, message, will: [...], confirm, cancel, tone: accent|danger|warn|ok, icon})
+   → Promise<boolean>. "will" = the "This will…" list shown before any risky action. */
+function uiConfirm(o) {
+  return new Promise(resolve => {
+    const tone = o.tone || 'accent';
+    const toneBg = { accent: 'var(--accent-soft)', danger: 'rgba(251,113,133,.16)', warn: 'rgba(251,191,36,.18)', ok: 'rgba(52,211,153,.16)' }[tone];
+    const toneFg = { accent: 'var(--accent-ink)', danger: '#f43f5e', warn: '#f59e0b', ok: '#10b981' }[tone];
+    const btnCls = { accent: 'btn-accent', danger: 'btn-danger', warn: 'btn-warn', ok: 'btn-ok' }[tone];
+    const wrap = document.createElement('div');
+    wrap.className = 'dlg-overlay';
+    wrap.innerHTML = `<div class="dlg glass ${tone === 'danger' ? 'danger' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="dlgT">
+      <div class="dlg-icon" style="background:${toneBg};color:${toneFg}">${DLG_ICONS[o.icon || 'info'] || DLG_ICONS.info}</div>
+      <h3 id="dlgT" class="text-center text-[1.06rem] font-bold leading-snug">${esc(o.title)}</h3>
+      ${o.message ? `<p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(o.message)}</p>` : ''}
+      ${o.will && o.will.length ? `<div class="dlg-will"><p class="muted mb-1 text-[.68rem] font-bold uppercase tracking-wider">${esc(typeof t === 'function' ? t('will_do') : 'This will')}</p><ul>${o.will.map(w => `<li><span>${esc(w)}</span></li>`).join('')}</ul></div>` : ''}
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button data-act="no" class="btn btn-soft py-3 text-[.9rem]">${esc(o.cancel || (typeof t === 'function' ? t('cancel') : 'Cancel'))}</button>
+        <button data-act="yes" class="btn ${btnCls} py-3 text-[.9rem]">${esc(o.confirm || 'OK')}</button>
+      </div>
+    </div>`;
+    const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const onKey = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); done(false); }
+      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    };
+    wrap.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]');
+      if (a) done(a.dataset.act === 'yes');
+      else if (e.target === wrap) done(false);
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(wrap);
+    setTimeout(() => { const b = wrap.querySelector('[data-act="yes"]'); if (b) b.focus(); }, 30);
+  });
+}
+
+/* otpInput(el, {onComplete}) renders 6 cells in el. Typing moves to the next
+   cell, Backspace goes back, pasting "123 456" fills all cells, iOS "one-time
+   code" autofill lands in the first cell and is spread out. Returns
+   {value(), clear(), error(), focus()}. */
+function otpInput(el, opts = {}) {
+  el.classList.add('otp', 'mid');
+  el.innerHTML = '';
+  const cells = [];
+  for (let i = 0; i < 6; i++) {
+    if (i === 3) { const d = document.createElement('span'); d.className = 'otp-dash'; el.appendChild(d); }
+    const c = document.createElement('input');
+    c.type = 'text'; c.inputMode = 'numeric'; c.maxLength = i === 0 ? 6 : 1;
+    c.autocomplete = i === 0 ? 'one-time-code' : 'off';
+    c.setAttribute('aria-label', 'Digit ' + (i + 1));
+    c.pattern = '[0-9]*';
+    cells.push(c); el.appendChild(c);
+  }
+  const value = () => cells.map(c => c.value).join('');
+  const sync = () => {
+    cells.forEach(c => c.classList.toggle('filled', !!c.value));
+    el.classList.remove('error');
+    if (value().length === 6 && opts.onComplete) opts.onComplete(value());
+  };
+  const fill = (from, digits) => {
+    let i = from;
+    for (const d of digits) { if (i > 5) break; cells[i].value = d; i++; }
+    cells[Math.min(i, 5)].focus();
+    sync();
+  };
+  cells.forEach((c, i) => {
+    c.addEventListener('input', () => {
+      const digits = c.value.replace(/\D/g, '');
+      if (digits.length > 1) { c.value = ''; fill(i, digits); return; }
+      c.value = digits;
+      if (digits && i < 5) cells[i + 1].focus();
+      sync();
+    });
+    c.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !c.value && i > 0) { cells[i - 1].value = ''; cells[i - 1].focus(); sync(); e.preventDefault(); }
+      if (e.key === 'ArrowLeft' && i > 0) cells[i - 1].focus();
+      if (e.key === 'ArrowRight' && i < 5) cells[i + 1].focus();
+    });
+    c.addEventListener('paste', e => {
+      const digits = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+      if (digits) { e.preventDefault(); fill(0, digits); }
+    });
+    c.addEventListener('focus', () => c.select());
+  });
+  return {
+    value,
+    clear() { cells.forEach(c => { c.value = ''; c.classList.remove('filled'); }); cells[0].focus(); },
+    error() { el.classList.remove('error'); void el.offsetWidth; el.classList.add('error'); },
+    focus() { (cells.find(c => !c.value) || cells[5]).focus(); }
+  };
+}

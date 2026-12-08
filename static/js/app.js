@@ -1,20 +1,20 @@
-/* app.js — Logic chính, đồng bộ CSRF, i18n và iOS Toast */
+/* app.js — dashboard: status polling, package list, actions (all risky actions
+   go through uiConfirm with a "This will…" list). */
 let current = {
   packages: [], security_count: 0, checking: false, updating: false,
   message: '', last_check: null, host: '', mode: '', mode_code: 'host',
-  auth_enabled: false, kernel: '', uptime: '', disk_free: '',
+  auth_enabled: true, kernel: '', uptime: '', disk_free: '',
   reboot_required: false, held: [], history: [],
   settings: {
     check_interval_hours: 6, auto_security: false, confirm_before_upgrade: true,
-    theme: 'system', exclude: [], notify_reboot: true, soft_mode: false,
-    corner_style: 'rounded', language: 'vi', theme_color: 'blue',
-    text_size: 'default', glass_blur: 24, surface_opacity: 72
+    theme: 'system', exclude: [], notify_reboot: true,
+    corner_style: 'rounded', language: 'vi', theme_color: '#38bdf8',
+    text_size: 'default', glass_blur: 40, surface_opacity: 10, wallpaper: 'aurora'
   }
 };
 let filter = 'all';
-let bottomTab = 'history';
 let draft = JSON.parse(JSON.stringify(current.settings));
-let toastTimer = null;
+let loadedOnce = false;
 
 const gradients = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#e11d48', '#4f46e5'];
 function gradFor(name) {
@@ -22,90 +22,38 @@ function gradFor(name) {
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return gradients[h % gradients.length];
 }
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-}
-
-function getCookie(name) {
-  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
-  return m ? decodeURIComponent(m[1]) : '';
-}
-
-async function apiFetch(url, options = {}) {
-  const method = (options.method || 'GET').toUpperCase();
-  const headers = Object.assign({}, options.headers || {});
-  if (method !== 'GET' && method !== 'HEAD') {
-    const csrf = getCookie('uu_csrf');
-    if (csrf) headers['X-CSRF-Token'] = csrf;
-  }
-  const r = await fetch(url, Object.assign({}, options, { headers }));
-  if (r.status === 401) {
-    window.location.replace('/login');
-    throw new Error('Unauthorized');
-  }
-  return r;
-}
-
-function showToast(msg) {
-  const el = document.getElementById('iosToast');
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
-}
 
 function isSettingsOpen() {
   const o = document.getElementById('settingsOverlay');
-  return o && !o.classList.contains('hidden');
+  return !!(o && o.classList.contains('open'));
 }
 
-function applyTheme(theme) {
-  const tVal = theme || 'system';
-  localStorage.setItem('uu_theme', tVal);
-  const dark = tVal === 'dark' || (tVal === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#090e1a' : '#eef2f7');
-}
-
-function applySoft(on) {
-  document.body.classList.toggle('soft', !!on);
-}
-
-function applyCorner(style) {
-  const valid = ['rounded', 'sharp', 'squircle', 'pill'];
-  const s = valid.includes(style) ? style : 'rounded';
-  document.body.classList.remove('radius-rounded', 'radius-sharp', 'radius-squircle', 'radius-pill');
-  document.body.classList.add('radius-' + s);
-}
+function applyLook(s) { if (window.UU_LOOK) window.UU_LOOK(s || {}); }
+window.UU_CURRENT_LOOK = () => (isSettingsOpen() ? draft : current.settings);
 
 async function refresh() {
   try {
     const r = await apiFetch('/api/status');
+    if (!r.ok) return;
     const s = await r.json();
     current = s;
     if (!current.settings) current.settings = {};
-    // QUAN TRỌNG: Không ghi đè draft khi người dùng đang mở bảng Cài đặt!
+    // Never overwrite the draft while Settings is open.
     if (!isSettingsOpen()) {
       draft = JSON.parse(JSON.stringify(current.settings));
-      applyTheme(current.settings.theme || 'system');
-      applySoft(!!current.settings.soft_mode);
+      applyLook(current.settings);
       applyLanguage(current.settings.language || 'vi');
-      applyAppearance(current.settings);
+    } else if (typeof settingsPage !== 'undefined' && settingsPage === 'about') {
+      renderSettings();
     }
+    loadedOnce = true;
     render();
-  } catch (e) {
-    // 401 đã tự redirect
-  }
+  } catch (e) { /* 401 redirects */ }
 }
 
 async function manualRefresh() {
   const icon = document.getElementById('refreshIcon');
-  if (icon) {
-    icon.style.transform = 'rotate(360deg)';
-    setTimeout(() => { icon.style.transform = ''; }, 520);
-  }
+  if (icon) { icon.style.transform = 'rotate(360deg)'; setTimeout(() => { icon.style.transform = ''; }, 520); }
   await refresh();
 }
 
@@ -113,33 +61,39 @@ function formatHistoryAction(e) {
   if (e.action_code === 'upgrade_all') return t('hist_upgrade_all');
   if (e.action_code === 'upgrade_one') return tf('hist_upgrade_one', { pkg: e.target || '' });
   if (e.action_code === 'auto_security') return t('hist_auto_security');
+  if (e.action_code === 'cleanup') return tf('hist_cleanup', { size: e.target || '' });
   return e.action || '';
 }
-
 function formatHistoryResult(e) {
   if (e.result_code === 'ok') return t('hist_ok');
   if (e.result_code === 'failed') return t('hist_failed');
   return e.result || '';
 }
+function historyIcon(e) {
+  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], cleanup: ['trash', 't-amber'] };
+  const [ic, cls] = map[e.action_code] || ['info', 't-gray'];
+  const svg = ic === 'shield' ? uiIcon('shield', '') : (DLG_ICONS[ic] || DLG_ICONS.info);
+  return `<span class="app-tile ${cls}">${svg}</span>`;
+}
 
 function render() {
   const s = current;
-  document.getElementById('count').textContent = (s.packages || []).length;
-  document.getElementById('secCount').textContent = s.security_count ?? (s.packages || []).filter(p => p.security).length;
+  const pkgs = s.packages || [];
+  document.getElementById('count').textContent = pkgs.length;
+  document.getElementById('secCount').textContent = s.security_count ?? pkgs.filter(p => p.security).length;
 
-  const hostParts = (s.host || '—').split(/\s+[—–-]\s+/); // <-- SỬA (bắt mọi loại dấu gạch ngang)
-  const hnEl = document.getElementById('hostName');
-  const hoEl = document.getElementById('hostOS');
-  if (hnEl) hnEl.textContent = hostParts[0] || '—';
-  if (hoEl) hoEl.textContent = hostParts.slice(1).join(' — ') || 'Ubuntu Server';
+  const hostParts = (s.host || '—').split(/\s+[—–-]\s+/);
+  document.getElementById('hostName').textContent = hostParts[0] || '—';
+  document.getElementById('hostOS').textContent = hostParts.slice(1).join(' — ') || 'Ubuntu Server';
 
-  const modeText = s.mode_code === 'host' ? t('mode_host') : (s.mode_code === 'container' ? t('mode_container') : (s.mode || ''));
-  document.getElementById('modeInfo').textContent = modeText;
-  document.getElementById('navSubtitle').textContent = s.mode_code === 'host' ? 'Host Mode' : 'Container Mode';
-  document.getElementById('modeBadge').textContent = s.mode_code === 'host' ? 'HOST' : 'CONTAINER';
+  const host = s.mode_code === 'host';
+  document.getElementById('modeInfo').textContent = host ? t('mode_host') : t('mode_container');
+  document.getElementById('modeBadgeText').textContent = host ? 'HOST' : 'CONTAINER';
+  document.getElementById('modeBadge').className = 'badge ' + (host ? 'b-ok' : 'b-warn');
 
   document.getElementById('kernel').textContent = s.kernel || '—';
-  document.getElementById('uptime').textContent = s.uptime || '—';
+  document.getElementById('uptime').textContent = shortUptime(s.uptime);
+  document.getElementById('kernel').title = s.kernel || '';
   document.getElementById('disk').textContent = s.disk_free ? `${s.disk_free} ${t('disk_free_suffix')}` : '—';
   document.getElementById('lastCheck').textContent = s.last_check || t('never');
 
@@ -147,17 +101,21 @@ function render() {
   if (s.updating) {
     const pkgLabel = s.updating_pkg === 'all' ? t('updating_all') : (s.updating_pkg === 'security' ? t('updating_sec') : s.updating_pkg);
     stateText = t('updating_pkg') + pkgLabel;
-  } else if (s.checking) {
-    stateText = t('checking');
-  }
-  document.getElementById('state').textContent = stateText;
+  } else if (s.checking) stateText = t('checking');
+  document.getElementById('state').textContent = (s.checking || s.updating) ? '· ' + stateText : '';
+  document.getElementById('heldCount').textContent = (s.held || []).length;
+  const si = document.getElementById('stateIcon');
+  const busyNow = s.checking || s.updating;
+  const failed = /failed/.test(s.message_code || '');
+  si.style.background = busyNow ? 'var(--accent-soft)' : failed ? 'rgba(251,113,133,.16)' : pkgs.length ? 'rgba(251,191,36,.18)' : 'rgba(52,211,153,.16)';
+  si.style.color = busyNow ? 'var(--accent-ink)' : failed ? '#f43f5e' : pkgs.length ? '#f59e0b' : '#10b981';
+  si.innerHTML = busyNow ? spinner().replace('h-4 w-4', 'h-3.5 w-3.5') : uiIcon(failed ? 'close' : pkgs.length ? 'info' : 'check', 'h-3.5 w-3.5');
 
-  const uDot = document.getElementById('appUpdateDot');
-  if (uDot) uDot.classList.toggle('hidden', !s.app_update_avail);
-  
-  const pkgCount = (s.packages || []).length;
-  document.getElementById('statusPill').textContent = pkgCount ? `${pkgCount} ${t('updates_n')}` : t('uptodate');
-  document.getElementById('dot').className = 'h-2 w-2 rounded-full ' + (pkgCount ? 'bg-amber-500' : 'bg-emerald-500');
+  document.getElementById('appUpdateDot').classList.toggle('hidden', !s.app_update_avail);
+  document.getElementById('navSubtitle').textContent = loadedOnce
+    ? (pkgs.length ? `${pkgs.length} ${t('updates_n')}` : t('uptodate'))
+    : t('loading');
+  document.getElementById('dot').className = 'h-1.5 w-1.5 shrink-0 rounded-full ' + (s.checking || s.updating ? 'bg-sky-400 animate-pulse' : pkgs.length ? 'bg-amber-400' : 'bg-emerald-400');
 
   document.getElementById('message').textContent = s.message_code
     ? tf('msg_' + s.message_code, { n: s.message_n, sec: s.message_sec })
@@ -165,50 +123,68 @@ function render() {
 
   const showReboot = !!(s.reboot_required && s.settings && s.settings.notify_reboot !== false);
   document.getElementById('rebootBanner').classList.toggle('hidden', !showReboot);
+  const rd = document.getElementById('rebootDesc');
+  if (rd) rd.textContent = (s.reboot_pkgs && s.reboot_pkgs.length) ? tf('reboot_desc_pkgs', { pkgs: s.reboot_pkgs.slice(0, 3).join(', ') + (s.reboot_pkgs.length > 3 ? '…' : '') }) : t('reboot_desc');
+
+  const pw = document.getElementById('pwBanner');
+  const noAuth = loadedOnce && s.auth_enabled === false;
+  const weak = !!s.default_password;
+  pw.classList.toggle('hidden', !(noAuth || weak));
+  if (noAuth || weak) {
+    document.getElementById('pwBannerTitle').textContent = noAuth ? t('pw_none_title') : t('pw_default_title');
+    document.getElementById('pwBannerText').textContent = noAuth ? t('pw_none_text') : t('pw_default_text');
+  }
 
   const bc = document.getElementById('btnCheck');
   const ba = document.getElementById('btnAll');
   bc.disabled = s.checking || s.updating;
-  ba.disabled = s.updating || s.checking || !pkgCount;
-  bc.textContent = s.checking ? t('checking') : t('check_updates');
-  ba.textContent = s.updating ? t('updating') : t('update_all');
+  ba.disabled = s.updating || s.checking || !pkgs.length;
+  bc.innerHTML = s.checking ? `${spinner()}<span>${esc(t('checking'))}</span>` : `<span>${esc(t('check_updates'))}</span>`;
+  ba.innerHTML = s.updating ? `${spinner()}<span>${esc(t('updating'))}</span>` : `<span>${esc(t('update_all'))}</span>`;
 
-  document.getElementById('log').textContent = (s.log || []).slice(-60).join('\n') || '—';
+  document.getElementById('log').textContent = (s.log || []).slice(-80).join('\n') || '—';
 
   const h = document.getElementById('history');
   if (!s.history || !s.history.length) {
-    h.innerHTML = `<p class="py-4 text-center opacity-55">${esc(t('no_history'))}</p>`;
+    h.innerHTML = `<p class="muted py-6 text-center text-[.84rem]">${esc(t('no_history'))}</p>`;
   } else {
-    h.innerHTML = s.history.slice(0, 10).map(e => {
+    h.innerHTML = s.history.slice(0, 12).map(e => {
       const ok = e.result_code ? e.result_code === 'ok' : (e.result === 'Xong');
-      const badgeCls = ok ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400';
       const pkgsStr = (e.packages || []).slice(0, 4).join(', ') + ((e.packages || []).length > 4 ? '…' : '');
-      return `<div class="flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5" style="background:var(--surface-subtle)">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <b class="truncate">${esc(formatHistoryAction(e))}</b>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeCls}">${esc(formatHistoryResult(e))}</span>
-          </div>
-          ${pkgsStr ? `<p class="mt-0.5 truncate font-mono text-[11.5px] opacity-60">${esc(pkgsStr)}</p>` : ''}
+      return `<div class="tile flex items-center gap-3 px-3 py-2.5">
+        ${historyIcon(e)}
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2"><b class="truncate text-[.88rem]">${esc(formatHistoryAction(e))}</b>
+            <span class="badge ${ok ? 'b-ok' : 'b-bad'}">${esc(formatHistoryResult(e))}</span></div>
+          ${pkgsStr ? `<p class="muted mt-0.5 truncate font-mono text-[.7rem]">${esc(pkgsStr)}</p>` : ''}
         </div>
-        <span class="shrink-0 font-mono text-[11.5px] opacity-55">${esc(e.time)}</span>
+        <span class="faint shrink-0 font-mono text-[.68rem]">${esc(e.time)}</span>
       </div>`;
     }).join('');
   }
-
   renderList();
+}
+
+function shortUptime(u) {
+  if (!u) return '—';
+  const vi = currentLang() === 'vi';
+  const units = vi ? { year: 'năm', month: 'tháng', week: 'tuần', day: 'ngày', hour: 'giờ', minute: 'phút' } : { year: 'y', month: 'mo', week: 'w', day: 'd', hour: 'h', minute: 'm' };
+  const parts = [];
+  for (const m of u.matchAll(/(\d+)\s+(year|month|week|day|hour|minute)s?/g)) parts.push(m[1] + (vi ? ' ' : '') + units[m[2]]);
+  return parts.slice(0, 2).join(' ') || u.replace(/^up\s+/, '');
+}
+
+function spinner() {
+  return '<svg class="spin h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg>';
 }
 
 function setFilter(f) {
   filter = f;
-  document.querySelectorAll('.filter-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.filter === f);
-  });
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
   renderList();
 }
 
 function setBottomTab(tab) {
-  bottomTab = tab;
   document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
   document.getElementById('tabLog').classList.toggle('active', tab === 'log');
   document.getElementById('panelHistory').classList.toggle('hidden', tab !== 'history');
@@ -223,58 +199,52 @@ function renderList() {
   if (filter === 'other') pkgs = pkgs.filter(p => !p.security);
 
   const secN = allPkgs.filter(p => p.security).length;
-  document.getElementById('listTitle').textContent =
-    `${t('list_updates')} — ${allPkgs.length} ${t('packages')} • ${secN} ${t('security_badge')}${current.excluded_count ? ` • ${current.excluded_count} ${t('excluded')}` : ''}`;
-
-  const setCount = (id, n) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = n ? `(${n})` : '';
-  };
+  document.getElementById('listTitle').innerHTML =
+    `<span>${esc(t('list_updates'))}</span><span class="val">${allPkgs.length} ${esc(t('packages'))}${current.excluded_count ? ` · ${current.excluded_count} ${esc(t('excluded'))}` : ''}</span>`;
+  const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n ? n : ''; };
   setCount('countAll', allPkgs.length);
   setCount('countSec', secN);
   setCount('countOther', allPkgs.length - secN);
 
   const list = document.getElementById('list');
   if (!pkgs.length) {
-    list.innerHTML = `<div class="px-5 py-12 text-center">
-      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-xl text-emerald-500">✓</div>
-      <div class="mt-3 text-[15px] font-bold">${esc(t('no_match'))}</div>
-      <div class="mt-1 text-[13px] opacity-60">${esc(t('no_match_hint'))}</div>
+    const none = !allPkgs.length;
+    list.innerHTML = `<div class="px-5 py-11 text-center">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full ${none ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 muted'}">${uiIcon(none ? 'check' : 'info', 'h-6 w-6')}</div>
+      <div class="mt-3 text-[.95rem] font-bold">${esc(none ? t('all_uptodate') : t('no_match'))}</div>
+      <div class="muted mt-1 text-[.8rem]">${esc(none ? t('all_uptodate_hint') : t('no_match_hint'))}</div>
     </div>`;
     return;
   }
 
-  list.innerHTML = pkgs.map((p, i) => {
+  list.innerHTML = `<div class="divide">` + pkgs.map(p => {
     const svg = appIconSvg(p.name);
     const iconHtml = svg
-      ? `<span class="block h-11 w-11 shrink-0 overflow-hidden rounded-[13px] shadow-sm">${svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</span>`
-      : `<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] text-[17px] font-bold text-white shadow-sm" style="background:${gradFor(p.name)}">${esc(p.name[0].toUpperCase())}</div>`;
-
-    return `<div class="px-4 py-3.5 ${i ? 'border-t' : ''}" style="${i ? 'border-color:var(--divider)' : ''}">
+      ? `<span class="r-icon block h-11 w-11 shrink-0 overflow-hidden shadow-sm">${svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</span>`
+      : `<div class="r-icon flex h-11 w-11 shrink-0 items-center justify-center text-[1.05rem] font-bold text-white shadow-sm" style="background:${gradFor(p.name)}">${esc(p.name[0].toUpperCase())}</div>`;
+    const busy = current.updating;
+    return `<div class="px-4 py-3.5">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           ${iconHtml}
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <span class="truncate text-[15px] font-bold">${esc(p.name)}</span>
-              ${p.security ? `<span class="shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-bold text-rose-500">${esc(t('security_badge'))}</span>` : ''}
-            </div>
-            <div class="mt-1.5 flex items-center gap-1.5 overflow-x-auto font-mono text-[11.5px] whitespace-nowrap">
-              <span class="opacity-60">${esc(p.current)}</span>
-              <span class="opacity-40">→</span>
-              <span class="ver-new">${esc(p.new)}</span>
+            <div class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
+              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}</div>
+            <div class="mt-1.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap font-mono text-[.7rem]">
+              <span class="muted">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new">${esc(p.new)}</span>
             </div>
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0 sm:items-center">
-          <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius flex h-9 items-center justify-center px-4 text-xs font-semibold opacity-85 hover:opacity-100 sm:min-w-[82px]" style="background:var(--surface-subtle);border:1px solid var(--divider)">${esc(t('hold'))}</button>
-          <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius flex h-9 items-center justify-center px-4 text-xs font-semibold text-white sm:min-w-[88px]">${esc(t('update'))}</button>
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+          <button ${busy ? 'disabled' : ''} onclick="holdPkg('${esc(p.name)}')" class="btn btn-soft h-9 px-4 text-[.76rem] sm:min-w-[84px]">${esc(t('hold'))}</button>
+          <button ${busy ? 'disabled' : ''} onclick="upgradeOne('${esc(p.name)}')" class="btn btn-accent h-9 px-4 text-[.76rem] sm:min-w-[92px]">${esc(t('update'))}</button>
         </div>
       </div>
     </div>`;
-  }).join('');
+  }).join('') + `</div>`;
 }
 
+/* ---------- Actions ---------- */
 async function check() {
   showToast(t('toast_checking'));
   await apiFetch('/api/check', { method: 'POST' });
@@ -291,58 +261,111 @@ async function simulate() {
 }
 
 async function upgradeAll() {
-  if (current.settings.confirm_before_upgrade && !confirm(tf('confirm_all', { n: current.packages.length }))) return;
+  const pk = current.packages || [];
+  if (current.settings.confirm_before_upgrade !== false) {
+    const sec = pk.filter(p => p.security).length;
+    const ok = await uiConfirm({
+      icon: 'update', tone: 'ok',
+      title: tf('confirm_all', { n: pk.length }),
+      will: [
+        tf('will_install_n', { n: pk.length, sec }),
+        t('will_only_upgrade'),
+        current.settings.exclude && current.settings.exclude.length ? tf('will_skip_excluded', { n: current.settings.exclude.length }) : t('will_may_restart_services'),
+      ],
+      confirm: t('update_all')
+    });
+    if (!ok) return;
+  }
   showToast(t('toast_updating'));
   await apiFetch('/api/upgrade-all', { method: 'POST' });
   refresh();
 }
 
 async function upgradeOne(pkg) {
-  if (current.settings.confirm_before_upgrade && !confirm(tf('confirm_one', { pkg }))) return;
+  const p = (current.packages || []).find(x => x.name === pkg) || {};
+  if (current.settings.confirm_before_upgrade !== false) {
+    const ok = await uiConfirm({
+      icon: 'update', tone: 'accent',
+      title: tf('confirm_one', { pkg }),
+      will: [tf('will_install_one', { pkg, from: p.current || '?', to: p.new || '?' }), t('will_only_upgrade')],
+      confirm: t('update')
+    });
+    if (!ok) return;
+  }
   showToast(t('toast_updating'));
   await apiFetch('/api/upgrade/' + encodeURIComponent(pkg), { method: 'POST' });
   refresh();
 }
 
 async function holdPkg(pkg) {
-  if (!confirm(tf('confirm_hold', { pkg }))) return;
-  await apiFetch('/api/hold/' + encodeURIComponent(pkg), { method: 'POST' });
-  showToast(tf('toast_held', { pkg }));
+  const ok = await uiConfirm({
+    icon: 'pause', tone: 'warn',
+    title: tf('confirm_hold', { pkg }),
+    will: [tf('will_hold', { pkg }), t('will_hold_undo')],
+    confirm: t('hold')
+  });
+  if (!ok) return;
+  const r = await apiFetch('/api/hold/' + encodeURIComponent(pkg), { method: 'POST' });
+  showToast(r.ok ? tf('toast_held', { pkg }) : t('action_failed'));
   refresh();
 }
 
 async function unholdPkg(pkg) {
-  await apiFetch('/api/unhold/' + encodeURIComponent(pkg), { method: 'POST' });
-  showToast(tf('toast_unheld', { pkg }));
-  refresh();
+  const ok = await uiConfirm({
+    icon: 'update', tone: 'accent',
+    title: tf('confirm_unhold', { pkg }),
+    will: [tf('will_unhold', { pkg })],
+    confirm: t('unhold')
+  });
+  if (!ok) return;
+  const r = await apiFetch('/api/unhold/' + encodeURIComponent(pkg), { method: 'POST' });
+  showToast(r.ok ? tf('toast_unheld', { pkg }) : t('action_failed'));
+  await refresh();
+  if (isSettingsOpen()) renderSettings();
 }
 
-async function cleanUp() {
-  if (!confirm(t('confirm_clean'))) return;
-  showToast(t('toast_cleaning'));
-  await apiFetch('/api/clean', { method: 'POST' });
-  refresh();
-}
+function openCleaner() { openSettingsPage('cleaner'); }
 
 async function rebootHost() {
-  if (!confirm(t('confirm_reboot'))) return;
+  const ok = await uiConfirm({
+    icon: 'power', tone: 'danger',
+    title: t('confirm_reboot'),
+    will: [t('will_reboot_1'), t('will_reboot_2'), t('will_reboot_3')],
+    confirm: t('reboot_btn')
+  });
+  if (!ok) return;
   await apiFetch('/api/reboot', { method: 'POST' });
   showToast(t('reboot_wait'));
 }
 
 async function logout() {
-  if (!confirm(t('confirm_logout'))) return;
+  const ok = await uiConfirm({ icon: 'logout', tone: 'danger', title: t('confirm_logout'), confirm: t('logout') });
+  if (!ok) return;
   await apiFetch('/api/logout', { method: 'POST' });
   window.location.replace('/login');
 }
 
+async function loadJunkHint() {
+  try {
+    const r = await apiFetch('/api/cleaner/status');
+    const d = await r.json();
+    const rep = d.report;
+    const el = document.getElementById('junkHint');
+    if (el && rep && rep.total_junk_bytes > 50 * 1024 * 1024) { el.textContent = rep.total_junk; el.classList.remove('hidden'); }
+    else if (el) el.classList.add('hidden');
+  } catch {}
+}
+
+window.addEventListener('scroll', () => {
+  document.getElementById('appHeader').classList.toggle('scrolled', window.scrollY > 4);
+}, { passive: true });
+
 document.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    document.getElementById('q').focus();
-  }
-  if (e.key === 'Escape') closeSettings();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('q').focus(); }
+  if (e.key === 'Escape' && isSettingsOpen() && !document.querySelector('.dlg-overlay')) closeSettings();
 });
 
+applyLanguage(document.documentElement.lang || 'vi');
 refresh();
-setInterval(refresh, 3000);
+loadJunkHint();
+setInterval(() => { if (!document.hidden) refresh(); }, 3000);

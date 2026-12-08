@@ -128,7 +128,7 @@ func doUpgradeSecurity() {
 	mu.Unlock()
 
 	aptMu.Lock()
-	args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--"}, names...)
+	args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--only-upgrade", "--"}, names...)
 	rc := runCmd(args)
 	aptMu.Unlock()
 
@@ -165,7 +165,7 @@ func doUpgrade(pkg string) {
 	var names []string
 	if pkg != "" {
 		addLog("Updating package on HOST: " + pkg)
-		rc = runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--", pkg})
+		rc = runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--only-upgrade", "--", pkg})
 		names = []string{pkg}
 	} else {
 		mu.Lock()
@@ -178,7 +178,7 @@ func doUpgrade(pkg string) {
 			rc = 0
 		} else {
 			addLog(fmt.Sprintf("Updating %d packages on HOST...", len(toUpgrade)))
-			args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--"}, toUpgrade...)
+			args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--only-upgrade", "--"}, toUpgrade...)
 			rc = runCmd(args)
 		}
 		names = toUpgrade

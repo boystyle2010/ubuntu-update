@@ -28,7 +28,7 @@
 
 ## Highlights
 
-- **iOS Liquid Glass UI:** Translucent navigation bar, Bento stats grid, customizable blur, opacity, corner styles, accent colors, Dark/Light mode, and calm background toggle.
+- **iOS Liquid Glass UI:** Translucent navigation bar, Bento stats grid, Glass blur & opacity, corner styles, any accent color (hex), 5 wallpapers, Dark/Light/Auto mode and a solid PWA status bar.
 - **Dedicated Login & Hardened Security:** Custom `/login` page with `HttpOnly` + `SameSite=Strict` session cookies, CSRF token validation, brute-force lockout (5 attempts / 5 min), strict package-name regex against argument injection, and `dpkg` concurrency lock.
 - **Unified EN / VI Localization:** Instant language switching across the main dashboard, login screen, update history, disk usage, and settings.
 - **Host Mode via `nsenter`:** Runs `apt-get` directly on the real Ubuntu Server host from inside a lightweight Go container.
@@ -63,6 +63,7 @@ go run .
 | `UPDATE_GUI_USERNAME` | `admin` | Login username for the `/login` page |
 | `UPDATE_GUI_PASSWORD` | *(empty)* | Login password (**required for production**) |
 | `HOST_MODE` | `1` | Set to `1` to run APT on the host via `nsenter` |
+| `TRUSTED_PROXIES` | *(empty)* | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` headers are trusted (e.g. `172.17.0.1,10.0.0.0/8`) |
 
 ## ⚠️ Security Notice
 

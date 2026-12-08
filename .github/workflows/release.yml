@@ -150,6 +150,10 @@ jobs:
           IS_PRERELEASE: ${{ inputs.prerelease }}
         run: |
           go run scripts/update-changelog.go --extract "$VERSION" > RELEASE_NOTES.md
+          PREV_TAG=$(git describe --tags --abbrev=0 "$RELEASE_SHA^" 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            printf '\n\n**Full changelog:** https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$PREV_TAG" "$VERSION" >> RELEASE_NOTES.md
+          fi
           cat RELEASE_NOTES.md
           if [ "$IS_PRERELEASE" = "true" ]; then
             gh release create "$VERSION" --target "$RELEASE_SHA" --title "$VERSION" --notes-file RELEASE_NOTES.md --prerelease

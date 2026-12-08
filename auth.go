@@ -48,6 +48,7 @@ type sessionData struct {
 }
 
 type pendingOTPLogin struct {
+	Fails     int
 	Username  string
 	Remember  bool
 	IP        string
@@ -57,6 +58,7 @@ type pendingOTPLogin struct {
 type loginAttempt struct {
 	Count     int
 	LockedEnd time.Time
+	LastFail  time.Time
 }
 
 var (
@@ -233,6 +235,19 @@ func initAuthConfig() {
 	}
 }
 
+// The password printed in docker-compose.yml is public: warn while it is in use.
+const documentedDefaultPassword = "doi-mat-khau-nay-di"
+
+func refreshDefaultPasswordFlag() {
+	credMu.Lock()
+	hash := creds.PasswordHash
+	credMu.Unlock()
+	weak := hash != "" && verifyPassword(documentedDefaultPassword, hash)
+	mu.Lock()
+	state.DefaultPassword = weak
+	mu.Unlock()
+}
+
 func loadSessions() {
 	b, err := os.ReadFile(sessionsFile())
 	if err != nil {
@@ -275,7 +290,7 @@ func init() {
 	initAuthConfig()
 	loadSessions()
 	go func() {
-		for range time.Tick(30 * time.Minute) {
+		for range time.Tick(5 * time.Minute) {
 			now := time.Now()
 			changed := false
 			sessMu.Lock()
@@ -291,6 +306,13 @@ func init() {
 				}
 			}
 			sessMu.Unlock()
+			rateMu.Lock()
+			for ip, a := range attempts {
+				if now.After(a.LockedEnd) && now.Sub(a.LastFail) > lockoutDuration {
+					delete(attempts, ip)
+				}
+			}
+			rateMu.Unlock()
 			if changed {
 				saveSessions()
 			}
@@ -306,10 +328,36 @@ func randomToken(nBytes int) string {
 	return hex.EncodeToString(b)
 }
 
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		return strings.TrimSpace(strings.Split(xff, ",")[0])
+// trustedProxies lists the reverse proxies (TRUSTED_PROXIES, comma separated
+// IPs or CIDRs) whose X-Forwarded-For / X-Forwarded-Proto headers are believed.
+// Without it those headers are ignored: anyone could otherwise send a fake
+// X-Forwarded-For on every request and never hit the login lockout.
+var trustedProxies = parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+
+func parseTrustedProxies(v string) []*net.IPNet {
+	var out []*net.IPNet
+	for _, part := range strings.Split(v, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if !strings.Contains(part, "/") {
+			if ip := net.ParseIP(part); ip != nil {
+				if ip.To4() != nil {
+					part += "/32"
+				} else {
+					part += "/128"
+				}
+			}
+		}
+		if _, n, err := net.ParseCIDR(part); err == nil {
+			out = append(out, n)
+		}
 	}
+	return out
+}
+
+func remoteHost(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -317,8 +365,65 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
+func fromTrustedProxy(r *http.Request) bool {
+	ip := net.ParseIP(remoteHost(r))
+	if ip == nil {
+		return false
+	}
+	for _, n := range trustedProxies {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func clientIP(r *http.Request) string {
+	if fromTrustedProxy(r) {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			// Right-most entry = the address the trusted proxy actually saw.
+			parts := strings.Split(xff, ",")
+			if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-1])); ip != nil {
+				return ip.String()
+			}
+		}
+	}
+	return remoteHost(r)
+}
+
 func isHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	if r.TLS != nil {
+		return true
+	}
+	return fromTrustedProxy(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// sameOrigin rejects cross-site state-changing requests (defence in depth on top
+// of the CSRF token; also stops login CSRF and DNS-rebinding style posts).
+func sameOrigin(r *http.Request) bool {
+	// Modern browsers say where the request came from. This also works behind
+	// a reverse proxy that rewrites the Host header.
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-origin", "none":
+		return true
+	case "cross-site", "same-site":
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // non-browser client (curl); still needs session + CSRF token
+	}
+	u, err := url.Parse(origin)
+	if err != nil || origin == "null" {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	if fh := r.Header.Get("X-Forwarded-Host"); fh != "" && fromTrustedProxy(r) {
+		return strings.EqualFold(u.Host, strings.TrimSpace(strings.Split(fh, ",")[0]))
+	}
+	return false
 }
 
 func setAuthCookies(w http.ResponseWriter, r *http.Request, sid, csrf string, maxAge int) {
@@ -377,7 +482,23 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+		w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=(), usb=()")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		// All scripts, styles and fonts are served by this app (no CDN). Inline
+		// handlers are still used by the UI, hence 'unsafe-inline' for scripts.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; "+
+			"style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "+
+			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; worker-src 'self'")
+		if isHTTPS(r) {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && !sameOrigin(r) {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "bad_origin"})
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -435,12 +556,18 @@ func requireAPIAuth(next http.HandlerFunc) http.HandlerFunc {
 func recordAuthFail(ip string) (bool, int) {
 	rateMu.Lock()
 	defer rateMu.Unlock()
+	now := time.Now()
 	att, exists := attempts[ip]
-	if !exists || time.Now().After(att.LockedEnd) {
+	// Start a fresh window when there is no record, when a previous lockout has
+	// ended, or when the last failure is old. (Before, a zero LockedEnd counted
+	// as "lockout over", so the counter was reset on every failure and the
+	// lockout never triggered.)
+	if !exists || (!att.LockedEnd.IsZero() && now.After(att.LockedEnd)) || now.Sub(att.LastFail) > lockoutDuration {
 		att = &loginAttempt{}
 		attempts[ip] = att
 	}
 	att.Count++
+	att.LastFail = time.Now()
 	if att.Count >= maxLoginAttempts {
 		att.LockedEnd = time.Now().Add(lockoutDuration)
 		att.Count = 0
@@ -460,42 +587,9 @@ func handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	mu.Lock()
-	s := state.Settings
-	mu.Unlock()
-
-	if s.Theme == "" {
-		s.Theme = "system"
-	}
-	if s.ThemeColor == "" {
-		s.ThemeColor = "blue"
-	}
-	if s.CornerStyle == "" {
-		s.CornerStyle = "rounded"
-	}
-	if s.TextSize == "" {
-		s.TextSize = "default"
-	}
-	if s.Language == "" {
-		s.Language = "vi"
-	}
-	if s.SurfaceOpacity <= 0 {
-		s.SurfaceOpacity = 55
-	}
-
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = tmplLogin.Execute(w, map[string]any{
-		"Version":        assetVersion,
-		"Theme":          s.Theme,
-		"ThemeColor":     s.ThemeColor,
-		"CornerStyle":    s.CornerStyle,
-		"TextSize":       s.TextSize,
-		"GlassBlur":      s.GlassBlur,
-		"SurfaceOpacity": float64(s.SurfaceOpacity) / 100.0,
-		"SoftMode":       s.SoftMode,
-		"Language":       s.Language,
-	})
+	_ = tmplLogin.Execute(w, pageData(r))
 }
 
 func issueSession(w http.ResponseWriter, r *http.Request, username string, remember bool, ip string) {
@@ -571,6 +665,18 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 
 		step, valid := verifyTOTPCode(secret, req.OTPCode, lastStep)
 		if !valid {
+			// At most 3 guesses per OTP ticket: after that the password step has
+			// to be repeated (and that step no longer clears the lockout counter).
+			sessMu.Lock()
+			if p, ok := otpSessions[req.OTPToken]; ok {
+				p.Fails++
+				if p.Fails >= 3 {
+					delete(otpSessions, req.OTPToken)
+				} else {
+					otpSessions[req.OTPToken] = p
+				}
+			}
+			sessMu.Unlock()
 			locked, retry := recordAuthFail(ip)
 			time.Sleep(350 * time.Millisecond)
 			w.WriteHeader(http.StatusUnauthorized)
@@ -621,11 +727,9 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rateMu.Lock()
-	delete(attempts, ip)
-	rateMu.Unlock()
-
 	if totpOn {
+		// Do NOT clear the failure counter yet: otherwise someone who knows the
+		// password could alternate password / OTP guesses without ever being locked.
 		tok := randomToken(24)
 		sessMu.Lock()
 		otpSessions[tok] = pendingOTPLogin{
@@ -638,6 +742,10 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "require_otp": true, "otp_token": tok})
 		return
 	}
+
+	rateMu.Lock()
+	delete(attempts, ip)
+	rateMu.Unlock()
 
 	issueSession(w, r, cUser, req.Remember, ip)
 }
@@ -658,6 +766,40 @@ func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- Account Security APIs (Change Credentials & 2FA OTP) ----------
+
+// checkCurrentPassword re-verifies the password for sensitive changes. Wrong
+// guesses count toward the same per-IP lockout as the login page, so a stolen
+// session cookie cannot be used to brute-force the password.
+func checkCurrentPassword(w http.ResponseWriter, r *http.Request, pass string) bool {
+	credMu.Lock()
+	hash := creds.PasswordHash
+	credMu.Unlock()
+	if hash == "" {
+		return true
+	}
+	ip := clientIP(r)
+	rateMu.Lock()
+	if att, ok := attempts[ip]; ok && time.Now().Before(att.LockedEnd) {
+		remain := int(time.Until(att.LockedEnd).Seconds()) + 1
+		rateMu.Unlock()
+		w.WriteHeader(http.StatusTooManyRequests)
+		writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": remain})
+		return false
+	}
+	rateMu.Unlock()
+	if !verifyPassword(pass, hash) {
+		locked, retry := recordAuthFail(ip)
+		time.Sleep(350 * time.Millisecond)
+		w.WriteHeader(http.StatusUnauthorized)
+		if locked {
+			writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
+		} else {
+			writeJSON(w, map[string]any{"ok": false, "error": "wrong_password"})
+		}
+		return false
+	}
+	return true
+}
 
 func handleAuthInfo(w http.ResponseWriter, r *http.Request) {
 	credMu.Lock()
@@ -690,13 +832,10 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	credMu.Lock()
-	if creds.PasswordHash != "" && !verifyPassword(req.CurrentPassword, creds.PasswordHash) {
-		credMu.Unlock()
-		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]any{"ok": false, "error": "wrong_password"})
+	if !checkCurrentPassword(w, r, req.CurrentPassword) {
 		return
 	}
+	credMu.Lock()
 
 	newUser := strings.TrimSpace(req.NewUsername)
 	if newUser != "" {
@@ -711,7 +850,7 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 
 	passChanged := false
 	if req.NewPassword != "" {
-		if len(req.NewPassword) < 6 {
+		if len(req.NewPassword) < 8 || len(req.NewPassword) > 256 {
 			credMu.Unlock()
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(w, map[string]any{"ok": false, "error": "weak_password"})
@@ -727,6 +866,7 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
+	refreshDefaultPasswordFlag()
 
 	// Revoke other sessions when password changes, keep current session alive
 	if passChanged {
@@ -832,13 +972,10 @@ func handleOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	credMu.Lock()
-	if creds.PasswordHash != "" && !verifyPassword(req.CurrentPassword, creds.PasswordHash) {
-		credMu.Unlock()
-		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]any{"ok": false, "error": "wrong_password"})
+	if !checkCurrentPassword(w, r, req.CurrentPassword) {
 		return
 	}
+	credMu.Lock()
 	sec := creds.TOTPSecret
 	lastStep := creds.LastTOTPStep
 	credMu.Unlock()

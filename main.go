@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -58,11 +59,19 @@ func checkAppUpdate() (string, string, bool, error) {
 		return "", "", false, http.ErrNotSupported
 	}
 	var rel struct {
-		TagName string `json:"tag_name"`
-		HTMLURL string `json:"html_url"`
+		TagName     string `json:"tag_name"`
+		HTMLURL     string `json:"html_url"`
+		Body        string `json:"body"`
+		PublishedAt string `json:"published_at"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
 		return "", "", false, err
+	}
+	if !strings.HasPrefix(rel.HTMLURL, "https://github.com/boystyle2010/ubuntu-update/") {
+		rel.HTMLURL = "https://github.com/boystyle2010/ubuntu-update/releases"
+	}
+	if len(rel.TagName) > 40 {
+		rel.TagName = rel.TagName[:40]
 	}
 	mu.Lock()
 	cur := state.AppVersion
@@ -70,6 +79,15 @@ func checkAppUpdate() (string, string, bool, error) {
 	state.LatestVersion = rel.TagName
 	state.LatestURL = rel.HTMLURL
 	state.AppUpdateAvail = avail
+	if len(rel.Body) > 6000 {
+		rel.Body = rel.Body[:6000] + "\n…"
+	}
+	state.LatestNotes = rel.Body // rendered as plain text by the UI (escaped)
+	state.LatestPublished = ""
+	if t, err := time.Parse(time.RFC3339, rel.PublishedAt); err == nil {
+		state.LatestPublished = t.Format("2006-01-02")
+	}
+	state.AppCheckedAt = time.Now().Format("02/01/2006 15:04")
 	mu.Unlock()
 	return rel.TagName, rel.HTMLURL, avail, nil
 }
@@ -80,8 +98,9 @@ func main() {
 	state.Host = getHostInfo()
 	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
+	refreshDefaultPasswordFlag()
 
-	if password == "" {
+	if !isAuthEnabled() {
 		log.Println("WARNING: UPDATE_GUI_PASSWORD is empty! Web UI has NO login protection.")
 	}
 	if hostMode {
@@ -94,8 +113,8 @@ func main() {
 
 	mux := http.NewServeMux()
 	// Static assets & PWA (public)
-	mux.Handle("/icons/", http.StripPrefix("/icons/", http.FileServer(http.Dir("icons"))))
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
+	mux.Handle("/icons/", http.StripPrefix("/icons/", noListing(http.FileServer(http.Dir("icons")))))
+	mux.Handle("/static/", http.StripPrefix("/static/", noListing(http.FileServer(http.Dir("static")))))
 	mux.HandleFunc("/manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/manifest+json")
 		http.ServeFile(w, r, "public/manifest.webmanifest")
@@ -118,23 +137,14 @@ func main() {
 	mux.HandleFunc("/api/logout", requireAPIAuth(handleLogoutAPI))
 
 	// Main page
-    mux.HandleFunc("/", requirePageAuth(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", requirePageAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
-		mu.Lock()
-		curTheme := state.Settings.Theme
-		mu.Unlock()
-		if curTheme == "" {
-			curTheme = "system"
-		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		if err := tmplIndex.Execute(w, map[string]string{
-			"Version": assetVersion,
-			"Theme":   curTheme,
-		}); err != nil {
+		if err := tmplIndex.Execute(w, pageData(r)); err != nil {
 			log.Println("template:", err)
 		}
 	}))
@@ -167,27 +177,7 @@ func main() {
 			http.Error(w, "Invalid check interval", http.StatusBadRequest)
 			return
 		}
-		if s.Theme != "system" && s.Theme != "light" && s.Theme != "dark" {
-			s.Theme = "system"
-		}
-		if s.CornerStyle != "rounded" && s.CornerStyle != "sharp" && s.CornerStyle != "squircle" && s.CornerStyle != "pill" {
-			s.CornerStyle = "rounded"
-		}
-		if s.Language != "vi" && s.Language != "en" {
-			s.Language = "vi"
-		}
-		if s.ThemeColor != "pink" && s.ThemeColor != "blue" && s.ThemeColor != "purple" && s.ThemeColor != "green" && s.ThemeColor != "orange" {
-			s.ThemeColor = "blue"
-		}
-		if s.TextSize != "small" && s.TextSize != "default" && s.TextSize != "large" && s.TextSize != "huge" {
-			s.TextSize = "default"
-		}
-		if s.GlassBlur < 0 || s.GlassBlur > 60 {
-			s.GlassBlur = 24
-		}
-		if s.SurfaceOpacity < 10 || s.SurfaceOpacity > 100 {
-			s.SurfaceOpacity = 72
-		}
+		normalizeSettings(&s)
 		cleanEx := make([]string, 0, len(s.Exclude))
 		seen := map[string]bool{}
 		for _, item := range s.Exclude {
@@ -290,22 +280,6 @@ func main() {
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
 
-	mux.HandleFunc("/api/clean", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		go func() {
-			aptMu.Lock()
-			_ = runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "autoremove", "-y"})
-			_ = runCmd([]string{"apt-get", "autoclean"})
-			aptMu.Unlock()
-			addLog("Cleanup finished (autoremove + autoclean).")
-			getSystemInfo()
-		}()
-		writeJSON(w, map[string]any{"ok": true})
-	}))
-
 	mux.HandleFunc("/api/reboot", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -317,8 +291,8 @@ func main() {
 		}()
 		writeJSON(w, map[string]any{"ok": true})
 	}))
-	
-	mux.HandleFunc("/api/app-update/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) { // <-- THÊM
+
+	mux.HandleFunc("/api/app-update/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -329,18 +303,26 @@ func main() {
 			writeJSON(w, map[string]any{"ok": false, "error": "fetch_failed"})
 			return
 		}
+		mu.Lock()
+		curVer := state.AppVersion
+		notes, pub, checked := state.LatestNotes, state.LatestPublished, state.AppCheckedAt
+		mu.Unlock()
 		writeJSON(w, map[string]any{
 			"ok":               true,
-			"app_version":      state.AppVersion,
+			"app_version":      curVer,
 			"latest_version":   latest,
 			"latest_url":       url,
 			"app_update_avail": avail,
+			"latest_notes":     notes,
+			"latest_published": pub,
+			"app_checked_at":   checked,
 		})
 	}))
 
 	// Cleaner APIs
 	mux.HandleFunc("/api/cleaner/scan", requireAPIAuth(handleCleanerScan))
 	mux.HandleFunc("/api/cleaner/run", requireAPIAuth(handleCleanerRun))
+	mux.HandleFunc("/api/cleaner/status", requireAPIAuth(handleCleanerStatus))
 
 	// Account & 2FA OTP APIs
 	mux.HandleFunc("/api/auth/info", requireAPIAuth(handleAuthInfo))
@@ -351,7 +333,12 @@ func main() {
 
 	go doCheck()
 	go autoChecker()
-	go func() { _, _, _, _ = checkAppUpdate() }() // <-- THÊM
+	go func() {
+		for {
+			_, _, _, _ = checkAppUpdate()
+			time.Sleep(6 * time.Hour)
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:              ":5000",

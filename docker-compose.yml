@@ -73,7 +73,7 @@ x-casaos:
     en_US: |
       Check which packages have updates and update your Ubuntu Server HOST
       (not the container) from a modern iOS-style glass UI.
-      Go + Tailwind CSS 4, PWA, soft mode, corner styles, EN/VI language.
+      Go + Tailwind CSS 4, PWA, glass themes, corner styles, EN/VI language.
       Runs privileged + pid: host and uses nsenter to run apt on the host.
       WARNING: privileged container — change UPDATE_GUI_PASSWORD and
       expose port 5000 on LAN/VPN only, never to the Internet.

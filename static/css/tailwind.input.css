@@ -1,0 +1,6 @@
+/* Tailwind v4 source. Compiled at image build time (Dockerfile stage "css")
+   into static/css/tailwind.css, which is not committed. */
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@source "../../templates";
+@source "../js";

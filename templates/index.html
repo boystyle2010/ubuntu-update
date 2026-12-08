@@ -1,223 +1,176 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{.Language}}" class="{{if .Light}}light{{end}}" data-theme="{{.Theme}}" data-corner="{{.Corner}}" data-text="{{.TextSize}}" data-wallpaper="{{.Wallpaper}}" data-accent="{{.Accent}}" data-blur="{{.GlassBlur}}" data-opacity="{{.GlassOpacity}}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ubuntu Update — Host</title>
+<title>Ubuntu Update</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png?v={{.Version}}">
 <link rel="apple-touch-icon" href="/icons/icon-512-maskable.png?v={{.Version}}">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#090e1a">
+<meta name="theme-color" content="{{.Base}}">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<!-- Solid status bar (never black-translucent: the page would slide under the clock).
+     Chosen on the server because iOS reads it only when the app is added to the Home Screen. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="{{.StatusBar}}">
 <meta name="apple-mobile-web-app-title" content="Ubuntu Update">
-<script>
-(function() {
-  var t = "{{.Theme}}" || localStorage.getItem('uu_theme') || 'system';
-  var isDark = t === 'dark' || (t === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', isDark);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark ? '#090e1a' : '#eef2f7');
-  document.querySelector('meta[name="color-scheme"]').setAttribute('content', isDark ? 'dark' : 'light');
-})();
-</script>
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="/static/js/theme.js?v={{.Version}}"></script>
+<link rel="stylesheet" href="/static/css/tailwind.css?v={{.Version}}">
 <link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
 </head>
-<body class="min-h-screen antialiased selection:bg-sky-500/25">
-  <div class="ios-wallpaper">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-  </div>
+<body>
+  <div class="wallpaper" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- Toast thông báo kiểu Dynamic Island -->
-  <div id="iosToast" class="ios-toast" role="status" aria-live="polite"></div>
-
-  <!-- Top Navigation Bar -->
-  <nav class="glass-nav sticky top-0 z-30">
-    <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+  <header id="appHeader" class="app-header">
+    <div class="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
       <div class="flex min-w-0 items-center gap-3">
-        <img src="/icons/icon-512-maskable.png?v={{.Version}}" alt="Ubuntu Update" class="h-10 w-10 shrink-0 rounded-[12px] shadow-md ring-1 ring-white/20">
+        <img src="/icons/icon-512-maskable.png?v={{.Version}}" alt="" class="r-icon h-10 w-10 shrink-0 shadow-lg">
         <div class="min-w-0">
-          <h1 class="truncate text-[17px] font-bold tracking-tight" data-i18n="app_name">Ubuntu Update</h1>
-          <p class="truncate text-[11.5px] font-medium opacity-60" id="navSubtitle">Host Mode</p>
+          <h1 class="truncate text-[1.08rem] font-bold tracking-tight" data-i18n="app_name">Ubuntu Update</h1>
+          <p class="muted flex items-center gap-1.5 truncate text-[.74rem] font-medium">
+            <span id="dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"></span>
+            <span id="navSubtitle">—</span>
+          </p>
         </div>
       </div>
-
-      <div class="flex shrink-0 items-center gap-2">
-        <span class="glass-pill hidden items-center gap-2 px-3 py-1.5 text-xs font-semibold sm:inline-flex">
-          <span id="dot" class="h-2 w-2 rounded-full bg-amber-500"></span>
-          <span id="statusPill" data-i18n="loading">Đang tải…</span>
-        </span>
-        <button onclick="openSettings()" class="glass-pill ctrl-radius btn-ios relative flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-semibold" data-i18n-title="settings">
-          <span id="appUpdateDot" class="hidden absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"></span>
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span data-i18n="settings">Cài đặt</span>
-        </button>
-      </div>
+      <button onclick="openSettings()" class="btn glass-ctl icon-btn relative" data-i18n-title="settings" aria-label="Settings">
+        <span id="appUpdateDot" class="absolute -right-0.5 -top-0.5 hidden h-2.5 w-2.5 rounded-full bg-rose-500 ring-2" style="--tw-ring-color:var(--base)"></span>
+        <svg class="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
-  </nav>
+  </header>
 
-  <main class="mx-auto max-w-4xl space-y-5 px-4 pt-5 pb-16 sm:px-6">
-    <!-- Reboot Required Banner -->
-    <section id="rebootBanner" class="glass-card gold-border rise hidden px-5 py-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+  <main class="mx-auto max-w-4xl space-y-4 px-4 pb-16 pt-4 sm:px-6">
+    <!-- Default / missing password warning -->
+    <section id="pwBanner" class="glass rise hidden p-4">
+      <div class="flex items-start gap-3">
+        <span class="app-tile t-red mt-0.5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>
         <div class="min-w-0 flex-1">
-          <p class="text-[15px] font-bold text-amber-600 dark:text-amber-400" data-i18n="reboot_title">Cần khởi động lại máy host</p>
-          <p class="mt-0.5 text-[13px] opacity-75" data-i18n="reboot_desc">Đã cài kernel / thư viện hệ thống mới. Khởi động lại để áp dụng.</p>
+          <p id="pwBannerTitle" class="text-[.95rem] font-bold"></p>
+          <p id="pwBannerText" class="muted mt-0.5 text-[.8rem] leading-snug"></p>
         </div>
-        <button onclick="rebootHost()" class="btn-ios pill-radius shrink-0 bg-amber-500 px-4 py-2 text-[13px] font-bold text-white shadow-md" data-i18n="reboot_btn">Khởi động lại</button>
+        <button onclick="openSettingsPage('security')" class="btn btn-accent shrink-0 px-3.5 py-2 text-[.78rem]" data-i18n="fix_now">Sửa ngay</button>
       </div>
     </section>
 
-    <!-- Hero Managing Host Card + Bento Stats -->
-    <section class="rise grid gap-4 md:grid-cols-12">
-    <!-- Managing Host Card -->
-      <div class="glass-card flex flex-col justify-between p-5 md:col-span-7">
-        <div class="flex items-center gap-3.5">
-          <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-[15px] text-white shadow-md" style="background:linear-gradient(135deg, var(--accent-2), var(--accent))">
-            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center justify-between gap-2">
-              <h2 id="hostName" class="truncate text-[20px] font-bold leading-tight tracking-tight">—</h2>
-              <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-500">
-                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                <span id="modeBadge">HOST</span>
-              </span>
-            </div>
-            <p id="hostOS" class="mt-0.5 text-[13.5px] font-semibold leading-snug opacity-80">—</p>
-            <p id="modeInfo" class="mt-0.5 text-[11.5px] opacity-55">—</p>
-          </div>
+    <!-- Reboot required -->
+    <section id="rebootBanner" class="glass rise hidden p-4">
+      <div class="flex items-center gap-3">
+        <span class="app-tile t-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
+        <div class="min-w-0 flex-1">
+          <p class="text-[.95rem] font-bold" data-i18n="reboot_title">Cần khởi động lại máy host</p>
+          <p class="muted mt-0.5 text-[.8rem] leading-snug" id="rebootDesc" data-i18n="reboot_desc">Đã cài kernel / thư viện hệ thống mới.</p>
         </div>
-
-        <!-- 3 ô thông số hệ thống gọn gàng -->
-        <div class="mt-4 grid grid-cols-2 gap-2.5">
-          <div class="rounded-2xl px-3.5 py-2.5" style="background:var(--surface-subtle)">
-            <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-55">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
-              <span data-i18n="kernel">Kernel</span>
-            </div>
-            <p id="kernel" class="mt-1 truncate font-mono text-[13px] font-bold">—</p>
-          </div>
-          <div class="rounded-2xl px-3.5 py-2.5" style="background:var(--surface-subtle)">
-            <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-55">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-              <span data-i18n="disk">Ổ đĩa</span>
-            </div>
-            <p id="disk" class="mt-1 truncate text-[13px] font-bold">—</p>
-          </div>
-          <div class="col-span-2 rounded-2xl px-3.5 py-2.5" style="background:var(--surface-subtle)">
-            <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-55">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span data-i18n="uptime">Uptime</span>
-            </div>
-            <p id="uptime" class="mt-1 truncate text-[13px] font-bold">—</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2x2 Bento Stats -->
-      <div class="grid grid-cols-2 gap-3 md:col-span-5">
-        <div class="glass-card flex flex-col justify-between p-4">
-          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_new">Gói có bản mới</span>
-          <span id="count" class="mt-2 text-[32px] font-bold leading-none tracking-tight">—</span>
-        </div>
-        <div class="glass-card flex flex-col justify-between p-4">
-          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_sec">Bản vá bảo mật</span>
-          <span id="secCount" class="mt-2 text-[32px] font-bold leading-none tracking-tight text-rose-500">—</span>
-        </div>
-        <div class="glass-card flex flex-col justify-between p-4">
-          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_last">Kiểm tra cuối</span>
-          <span id="lastCheck" class="mt-1.5 text-[13px] font-bold leading-snug">—</span>
-        </div>
-        <div class="glass-card flex flex-col justify-between p-4">
-          <span class="text-[12px] font-semibold opacity-60" data-i18n="stat_state">Trạng thái</span>
-          <span id="state" class="mt-1.5 truncate text-[13px] font-bold leading-snug">—</span>
-        </div>
+        <button onclick="rebootHost()" class="btn btn-warn shrink-0 px-3.5 py-2 text-[.78rem]" data-i18n="reboot_btn">Khởi động lại</button>
       </div>
     </section>
 
-    <!-- Quick Action Bar -->
+    <!-- Host card -->
+    <section class="glass-card rise p-4 sm:p-5">
+      <div class="flex items-center gap-3.5">
+        <div class="r-icon flex h-12 w-12 shrink-0 items-center justify-center text-white t-accent" style="box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 22px -10px var(--accent-glow)">
+          <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="hostName" class="truncate text-[1.22rem] font-bold leading-tight tracking-tight">—</h2>
+            <span id="modeBadge" class="badge b-ok"><span class="h-1.5 w-1.5 rounded-full bg-current"></span><span id="modeBadgeText">HOST</span></span>
+          </div>
+          <p id="hostOS" class="mt-0.5 truncate text-[.84rem] font-semibold opacity-85">—</p>
+          <p id="modeInfo" class="faint mt-0.5 truncate text-[.72rem]">—</p>
+        </div>
+      </div>
+      <div class="mt-4 grid grid-cols-3 gap-2">
+        <div class="tile px-3 py-2.5"><p class="muted text-[.66rem] font-semibold uppercase tracking-wider" data-i18n="kernel">Kernel</p><p id="kernel" class="mt-0.5 line-clamp-2 break-words font-mono text-[.8rem] font-bold">—</p></div>
+        <div class="tile px-3 py-2.5"><p class="muted text-[.66rem] font-semibold uppercase tracking-wider" data-i18n="disk">Ổ đĩa</p><p id="disk" class="mt-0.5 line-clamp-2 break-words text-[.8rem] font-bold">—</p></div>
+        <div class="tile px-3 py-2.5"><p class="muted text-[.66rem] font-semibold uppercase tracking-wider" data-i18n="uptime">Uptime</p><p id="uptime" class="mt-0.5 line-clamp-2 break-words text-[.8rem] font-bold">—</p></div>
+      </div>
+      <div class="mt-3 flex items-center gap-2.5 border-t pt-3" style="border-color:var(--divider)">
+        <span id="stateIcon" class="grid h-6 w-6 shrink-0 place-items-center rounded-full"></span>
+        <p class="min-w-0 flex-1 text-[.82rem] font-medium leading-snug"><span id="message" data-i18n="loading">Đang tải…</span> <span id="state" class="faint"></span></p>
+      </div>
+    </section>
+
+    <!-- Stats -->
+    <section class="rise grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="glass-card p-4"><p class="muted text-[.74rem] font-semibold" data-i18n="stat_new">Gói có bản mới</p><p id="count" class="mt-1.5 text-[2rem] font-bold leading-none tracking-tight">—</p></div>
+      <div class="glass-card p-4"><p class="muted text-[.74rem] font-semibold" data-i18n="stat_sec">Bản vá bảo mật</p><p id="secCount" class="mt-1.5 text-[2rem] font-bold leading-none tracking-tight text-rose-500">—</p></div>
+      <div class="glass-card p-4"><p class="muted text-[.74rem] font-semibold" data-i18n="stat_last">Kiểm tra cuối</p><p id="lastCheck" class="mt-1.5 text-[.84rem] font-bold leading-snug">—</p></div>
+      <button onclick="openSettingsPage('general')" class="glass-card p-4 text-left"><p class="muted text-[.74rem] font-semibold" data-i18n="stat_held">Gói đang giữ</p><p id="heldCount" class="mt-1.5 text-[2rem] font-bold leading-none tracking-tight">—</p></button>
+    </section>
+
+    <!-- Actions -->
     <section class="rise grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      <button id="btnCheck" onclick="check()" class="btn-ios btn-accent ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold text-white" data-i18n="check_updates">Kiểm tra cập nhật</button>
-      <button id="btnAll" onclick="upgradeAll()" class="btn-ios btn-success ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold text-white" data-i18n="update_all">Cập nhật tất cả</button>
-      <button onclick="simulate()" class="btn-ios glass-pill ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold" data-i18n="preview">Xem trước</button>
-      <button onclick="cleanUp()" class="btn-ios glass-pill ctrl-radius flex h-12 items-center justify-center whitespace-nowrap px-3 text-[13.5px] font-semibold" data-i18n="cleanup">Dọn dẹp</button>
+      <button id="btnCheck" onclick="check()" class="btn btn-accent h-12 px-3 text-[.86rem]"><span data-i18n="check_updates">Kiểm tra cập nhật</span></button>
+      <button id="btnAll" onclick="upgradeAll()" class="btn btn-ok h-12 px-3 text-[.86rem]"><span data-i18n="update_all">Cập nhật tất cả</span></button>
+      <button onclick="simulate()" class="btn glass-ctl h-12 px-3 text-[.86rem]">
+        <svg class="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span data-i18n="preview">Xem trước</span></button>
+      <button onclick="openCleaner()" class="btn glass-ctl h-12 gap-2 whitespace-nowrap px-3 text-[.86rem]">
+        <svg class="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        <span data-i18n="cleanup">Dọn dẹp</span><span id="junkHint" class="badge b-warn hidden px-1.5 text-[.68rem]"></span></button>
     </section>
 
-    <!-- Status Message Line -->
-    <div id="message" class="glass-card rise px-4 py-3 text-[13.5px] font-medium opacity-90" data-i18n="loading">Đang tải…</div>
 
-    <!-- Dry-run Preview Box -->
-    <div id="simulateBox" class="glass-terminal rise hidden p-4">
+    <div id="simulateBox" class="term rise hidden p-4">
       <div class="flex items-center justify-between gap-2">
-        <b class="text-[13.5px]" data-i18n="preview_title">Xem trước (dry-run) — chưa cài gì cả</b>
-        <button onclick="document.getElementById('simulateBox').classList.add('hidden')" class="pill-radius bg-white/15 px-3 py-1 text-xs font-semibold text-white hover:bg-white/25" data-i18n="close">Đóng</button>
+        <b class="text-[.86rem]" data-i18n="preview_title">Xem trước (dry-run)</b>
+        <button onclick="document.getElementById('simulateBox').classList.add('hidden')" class="btn r-ctl bg-white/15 px-3 py-1 text-xs text-white" data-i18n="close">Đóng</button>
       </div>
-      <pre id="simulateOut" class="mt-3 max-h-[240px] overflow-auto rounded-xl bg-black/40 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
+      <pre id="simulateOut" class="mt-3 max-h-[260px] overflow-auto p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
     </div>
 
-    <!-- Search & iOS Segmented Filter -->
-    <section class="rise flex flex-col gap-3 sm:flex-row sm:items-center">
-      <div class="glass-pill flex flex-1 items-center gap-2.5 px-4 py-2.5">
-        <svg class="h-4 w-4 shrink-0 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-        <input id="q" type="search" placeholder="Tìm gói…  (⌘K)" oninput="renderList()" class="w-full bg-transparent text-[14.5px] outline-none placeholder:opacity-50">
-        <kbd class="hidden rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold opacity-55 sm:inline" style="background:var(--surface-subtle)">⌘K</kbd>
-      </div>
-
-      <div class="ios-segmented w-full sm:w-auto sm:min-w-[290px]">
-        <button data-filter="all" onclick="setFilter('all')" class="filter-btn seg-btn active whitespace-nowrap"><span data-i18n="all">Tất cả</span> <span class="opacity-65" id="countAll"></span></button>
-        <button data-filter="security" onclick="setFilter('security')" class="filter-btn seg-btn whitespace-nowrap"><span data-i18n="security">Bảo mật</span> <span class="opacity-65" id="countSec"></span></button>
-        <button data-filter="other" onclick="setFilter('other')" class="filter-btn seg-btn whitespace-nowrap"><span data-i18n="other">Khác</span> <span class="opacity-65" id="countOther"></span></button>
+    <!-- Search + filter -->
+    <section class="rise flex flex-col gap-2.5 sm:flex-row sm:items-center">
+      <label class="glass-ctl flex flex-1 items-center gap-2.5 px-4 py-2.5">
+        <svg class="h-4 w-4 shrink-0 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input id="q" type="search" oninput="renderList()" class="w-full bg-transparent text-[16px] outline-none placeholder:opacity-50" autocomplete="off">
+      </label>
+      <div class="seg sm:min-w-[300px]">
+        <button data-filter="all" onclick="setFilter('all')" class="filter-btn active"><span data-i18n="all">Tất cả</span> <span class="opacity-60" id="countAll"></span></button>
+        <button data-filter="security" onclick="setFilter('security')" class="filter-btn"><span data-i18n="security">Bảo mật</span> <span class="opacity-60" id="countSec"></span></button>
+        <button data-filter="other" onclick="setFilter('other')" class="filter-btn"><span data-i18n="other">Khác</span> <span class="opacity-60" id="countOther"></span></button>
       </div>
     </section>
 
-    <!-- Package List -->
     <section class="rise">
-      <p id="listTitle" class="mb-2 px-1 text-[11.5px] font-bold uppercase tracking-[0.08em] opacity-55">Có bản mới</p>
+      <p id="listTitle" class="group-label !mt-1"></p>
       <div id="list" class="glass-card"></div>
     </section>
 
-    <!-- Tabbed History & Terminal Log -->
     <section class="rise">
       <div class="mb-3 flex items-center gap-2.5">
-        <div class="ios-segmented flex-1">
-          <button id="tabHistory" onclick="setBottomTab('history')" class="seg-btn active whitespace-nowrap" data-i18n="history_title">Lịch sử cập nhật</button>
-          <button id="tabLog" onclick="setBottomTab('log')" class="seg-btn whitespace-nowrap" data-i18n="log_title">Nhật ký</button>
+        <div class="seg flex-1">
+          <button id="tabHistory" onclick="setBottomTab('history')" class="active" data-i18n="history_title">Lịch sử</button>
+          <button id="tabLog" onclick="setBottomTab('log')" data-i18n="log_title">Nhật ký</button>
         </div>
-        <button onclick="manualRefresh()" class="glass-pill ctrl-radius btn-ios flex h-[44px] w-[44px] shrink-0 items-center justify-center" data-i18n-title="refresh" aria-label="Refresh">
+        <button onclick="manualRefresh()" class="btn glass-ctl icon-btn" data-i18n-title="refresh" aria-label="Refresh">
           <svg id="refreshIcon" class="h-[18px] w-[18px] transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
         </button>
       </div>
-
-      <div id="panelHistory" class="glass-card p-4">
-        <div id="history" class="space-y-2 text-[13.5px]"></div>
-      </div>
-
-      <div id="panelLog" class="glass-terminal hidden p-4">
-        <p class="mb-2.5 text-xs text-slate-400" data-i18n="log_hint"></p>
-        <pre id="log" class="max-h-[260px] overflow-auto rounded-xl bg-black/40 p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
+      <div id="panelHistory" class="glass-card p-2.5"><div id="history" class="space-y-1.5 text-[.86rem]"></div></div>
+      <div id="panelLog" class="term hidden p-4">
+        <pre id="log" class="max-h-[300px] overflow-auto p-3.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-slate-200">—</pre>
       </div>
     </section>
   </main>
 
-  <!-- Settings Drawer với Floating Save Popup -->
-  <div id="settingsOverlay" onclick="if(event.target===this) closeSettings()" class="fixed inset-0 z-50 hidden items-stretch justify-end bg-black/35 backdrop-blur-sm">
-    <div class="settings-sheet slide-in relative flex h-full w-full flex-col sm:w-[440px]">
-      <div id="settingsBody" class="flex-1 overflow-y-auto pb-28"></div>
-      <div id="settingsSaveBar" class="save-float-bar"></div>
+  <div id="settingsOverlay" class="sheet-overlay" onclick="if(event.target===this) closeSettings()">
+    <div class="sheet" role="dialog" aria-modal="true">
+      <div class="wallpaper" aria-hidden="true"></div>
+      <div id="settingsHead" class="sheet-head"></div>
+      <div id="settingsBody" class="sheet-body"></div>
+      <div id="settingsSaveBar" class="save-bar"></div>
     </div>
   </div>
 
   <script src="/static/js/icons.js?v={{.Version}}"></script>
   <script src="/static/js/i18n.js?v={{.Version}}"></script>
+  <script src="/static/js/ui.js?v={{.Version}}"></script>
   <script src="/static/js/pwa.js?v={{.Version}}"></script>
   <script src="/static/js/settings.js?v={{.Version}}"></script>
   <script src="/static/js/app.js?v={{.Version}}"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="/static/js/icons.js?v={{.Version}}"></script>
+  <script src="/static/js/vendor/qrcode.js?v={{.Version}}" defer></script>
 </body>
 </html>
