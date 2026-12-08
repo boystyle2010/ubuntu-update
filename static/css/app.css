@@ -97,6 +97,9 @@ body { margin: 0; background: transparent; min-height: 100vh; min-height: 100lvh
      status bar can only be black or white, so the header follows it there. */
   --top: var(--base);
   --wp-top: linear-gradient(180deg, var(--top) 0, var(--top) 88px, transparent 300px);
+  /* iOS 26 Safari fills the strip under its floating toolbar with one flat colour
+     (the wallpaper's base). Ease the last ~15% into that colour so there is no seam. */
+  --wp-bottom: linear-gradient(0deg, var(--base) 0, color-mix(in srgb, var(--base) 70%, transparent) 6%, transparent 16%);
 }
 @media (display-mode: standalone) { :root { --top: #000000; } html.light { --top: #ffffff; } }
 
@@ -116,43 +119,43 @@ html.light[data-wallpaper="forest"]   { --base: #e5f3ec; }
 html.light[data-wallpaper="graphite"] { --base: #eceff4; }
 
 html[data-wallpaper="aurora"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 75% 45% at 12% 30%, rgba(56,189,248,.22) 0%, transparent 72%),
   radial-gradient(ellipse 70% 45% at 88% 48%, rgba(99,102,241,.22) 0%, transparent 72%),
-  radial-gradient(ellipse 70% 42% at 50% 86%, rgba(168,85,247,.18) 0%, transparent 74%),
+  radial-gradient(ellipse 70% 42% at 50% 74%, rgba(168,85,247,.18) 0%, transparent 74%),
   var(--base); }
 html[data-wallpaper="midnight"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 95% 48% at 50% 42%, rgba(99,102,241,.24) 0%, transparent 72%),
-  radial-gradient(ellipse 70% 40% at 80% 88%, rgba(56,189,248,.14) 0%, transparent 72%),
+  radial-gradient(ellipse 70% 40% at 80% 74%, rgba(56,189,248,.14) 0%, transparent 72%),
   var(--base); }
 html[data-wallpaper="sunset"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 80% 45% at 12% 34%, rgba(244,63,94,.24) 0%, transparent 72%),
   radial-gradient(ellipse 75% 45% at 88% 62%, rgba(245,158,11,.16) 0%, transparent 72%),
-  radial-gradient(ellipse 70% 40% at 30% 92%, rgba(217,70,239,.14) 0%, transparent 74%),
+  radial-gradient(ellipse 70% 40% at 30% 76%, rgba(217,70,239,.14) 0%, transparent 74%),
   var(--base); }
 html[data-wallpaper="forest"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 80% 45% at 88% 34%, rgba(16,185,129,.22) 0%, transparent 72%),
   radial-gradient(ellipse 75% 42% at 12% 66%, rgba(20,184,166,.16) 0%, transparent 72%),
-  radial-gradient(ellipse 70% 40% at 70% 94%, rgba(34,197,94,.12) 0%, transparent 74%),
+  radial-gradient(ellipse 70% 40% at 70% 78%, rgba(34,197,94,.12) 0%, transparent 74%),
   var(--base); }
 html[data-wallpaper="graphite"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 90% 45% at 50% 44%, color-mix(in srgb, var(--accent) 18%, transparent) 0%, transparent 72%),
-  radial-gradient(ellipse 70% 40% at 50% 96%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 74%),
+  radial-gradient(ellipse 70% 40% at 50% 80%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 74%),
   var(--base); }
 html.light[data-wallpaper="aurora"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 75% 45% at 12% 30%, rgba(56,189,248,.28) 0%, transparent 72%),
   radial-gradient(ellipse 70% 45% at 88% 48%, rgba(99,102,241,.20) 0%, transparent 72%),
-  radial-gradient(ellipse 70% 42% at 50% 86%, rgba(236,72,153,.14) 0%, transparent 74%),
+  radial-gradient(ellipse 70% 42% at 50% 74%, rgba(236,72,153,.14) 0%, transparent 74%),
   var(--base); }
-html.light[data-wallpaper="midnight"] { --wp: var(--wp-top), radial-gradient(ellipse 95% 48% at 50% 42%, rgba(99,102,241,.20) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 80% 88%, rgba(56,189,248,.16) 0%, transparent 72%), var(--base); }
-html.light[data-wallpaper="sunset"] { --wp: var(--wp-top), radial-gradient(ellipse 80% 45% at 12% 34%, rgba(251,113,133,.24) 0%, transparent 72%), radial-gradient(ellipse 75% 45% at 88% 62%, rgba(251,191,36,.20) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 30% 92%, rgba(217,70,239,.12) 0%, transparent 74%), var(--base); }
-html.light[data-wallpaper="forest"] { --wp: var(--wp-top), radial-gradient(ellipse 80% 45% at 88% 34%, rgba(52,211,153,.24) 0%, transparent 72%), radial-gradient(ellipse 75% 42% at 12% 66%, rgba(45,212,191,.16) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 70% 94%, rgba(74,222,128,.12) 0%, transparent 74%), var(--base); }
-html.light[data-wallpaper="graphite"] { --wp: var(--wp-top), radial-gradient(ellipse 90% 45% at 50% 44%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 50% 96%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 74%), var(--base); }
+html.light[data-wallpaper="midnight"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 95% 48% at 50% 42%, rgba(99,102,241,.20) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 80% 74%, rgba(56,189,248,.16) 0%, transparent 72%), var(--base); }
+html.light[data-wallpaper="sunset"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 80% 45% at 12% 34%, rgba(251,113,133,.24) 0%, transparent 72%), radial-gradient(ellipse 75% 45% at 88% 62%, rgba(251,191,36,.20) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 30% 76%, rgba(217,70,239,.12) 0%, transparent 74%), var(--base); }
+html.light[data-wallpaper="forest"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 80% 45% at 88% 34%, rgba(52,211,153,.24) 0%, transparent 72%), radial-gradient(ellipse 75% 42% at 12% 66%, rgba(45,212,191,.16) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 70% 78%, rgba(74,222,128,.12) 0%, transparent 74%), var(--base); }
+html.light[data-wallpaper="graphite"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 90% 45% at 50% 44%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 72%), radial-gradient(ellipse 70% 40% at 50% 80%, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 74%), var(--base); }
 
 /* ===== Liquid glass ===== */
 .glass, .glass-card {
