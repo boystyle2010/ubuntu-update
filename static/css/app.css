@@ -65,7 +65,7 @@ html:not(.light) { --accent-ink: color-mix(in srgb, var(--accent) 70%, #fff); }
 html[data-corner="squircle"] { --r-card: 16px; --r-sheet: 20px; --r-tile: 12px; --r-ctl: 12px; --r-inner: 9px; --r-icon: 10px; --r-chip: 8px; }
 html[data-corner="sharp"]    { --r-card: 5px;  --r-sheet: 6px;  --r-tile: 4px;  --r-ctl: 5px;  --r-inner: 3px; --r-icon: 5px;  --r-chip: 4px; }
 
-html { font-size: 16px; -webkit-text-size-adjust: 100%; background: var(--base); }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; background: var(--base); min-height: 100%; height: -webkit-fill-available; } /* same as Home OS / AppManager */
 html[data-text="small"] { font-size: 14.5px; }
 html[data-text="large"] { font-size: 17.5px; }
 html[data-text="huge"]  { font-size: 19px; }
