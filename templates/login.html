@@ -1,233 +1,367 @@
 <!DOCTYPE html>
 <html lang="{{.Language}}">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ubuntu Update — Login</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#090f1d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Ubuntu Update">
+<meta name="copyright" content="© 2026 boystyle2010">
+<title>Ubuntu Update</title>
 <link rel="icon" type="image/png" href="/icons/icon-192.png?v={{.Version}}">
 <link rel="apple-touch-icon" href="/icons/icon-512-maskable.png?v={{.Version}}">
-<meta name="theme-color" content="#090e1a">
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
-<style>
-  :root {
-    --glass-blur: {{.GlassBlur}}px;
-    --glass-opacity: {{.SurfaceOpacity}};
-  }
-  .login-host-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 9999px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent);
-    background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  }
-  .login-chip {
-    padding: 4px 10px;
-    border-radius: 8px;
-    font-size: 11px;
-    font-weight: 600;
-    background: var(--surface-subtle);
-    border: 1px solid var(--divider);
-    opacity: 0.78;
-  }
-</style>
+<link rel="manifest" href="/manifest.webmanifest">
 <script>
-  (function() {
-    const serverTheme = "{{.Theme}}" || localStorage.getItem('uu_theme') || 'system';
-    const isDark = serverTheme === 'dark' || (serverTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('dark', isDark);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', isDark ? '#090e1a' : '#eef2f7');
-  })();
+(function () {
+  var h = document.documentElement;
+  var theme = "{{.Theme}}" || localStorage.getItem('uu_theme') || 'system';
+  var corner = "{{.CornerStyle}}" || 'rounded';
+  var accent = "{{.ThemeColor}}" || 'blue';
+  var soft = "{{.SoftMode}}" === "true";
+
+  if (corner === 'rounded' || corner === 'pill') h.setAttribute('data-radius', 'round');
+  else if (corner === 'sharp') h.setAttribute('data-radius', 'crisp');
+  else h.setAttribute('data-radius', 'soft');
+
+  if (/^(purple|pink|green|orange)$/.test(accent)) h.setAttribute('data-accent', accent);
+  if (soft) h.setAttribute('data-soft', '1');
+
+  var light = theme === 'light' || (theme === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+  if (light) {
+    h.setAttribute('data-theme', 'light');
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', '#eef2f7');
+    document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'light');
+  }
+})();
 </script>
-</head>
-<body data-theme-color="{{.ThemeColor}}" class="radius-{{.CornerStyle}} text-{{.TextSize}}{{if .SoftMode}} soft{{end}} min-h-screen flex items-center justify-center p-4 antialiased">
-  <div class="ios-wallpaper">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-  </div>
+<style>
+:root {
+  --bg: #090f1d;
+  --card: rgba(17, 25, 44, .62);
+  --input: rgba(5, 9, 20, .56);
+  --sep: rgba(255, 255, 255, .1);
+  --text: #fff;
+  --muted: #94a3b8;
+  --red: #ff453a;
+  --r-card: 28px;
+  --r-ctl: 16px;
+  --acc-a: 14, 165, 233;
+  --acc-b: 79, 70, 229;
+  --acc-rgb: 56, 189, 248;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; min-height: 100%;
+  background-color: #090f1d !important; color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+body {
+  min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  position: relative; z-index: 1;
+}
+.ambient-bg {
+  position: fixed; top: -120px; left: -120px; right: -120px; bottom: -120px;
+  z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 45% at 12% 30%, rgba(56, 189, 248, .2) 0%, transparent 72%),
+    radial-gradient(ellipse 70% 45% at 88% 40%, rgba(99, 102, 241, .2) 0%, transparent 72%),
+    radial-gradient(ellipse 65% 40% at 50% 80%, rgba(168, 85, 247, .14) 0%, transparent 74%),
+    #090f1d;
+  transform: translateZ(0); -webkit-transform: translateZ(0);
+}
+html[data-soft="1"] .ambient-bg { background: #090f1d; }
 
-  <!-- Nút đổi ngôn ngữ góc trên phải -->
-  <div class="fixed right-5 z-20" style="top:calc(16px + env(safe-area-inset-top, 0px))">
-    <button id="langSwitch" onclick="toggleLoginLang()" class="glass-pill ctrl-radius btn-ios flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold">
-      <svg class="h-3.5 w-3.5 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-      <span id="langText">EN</span>
-    </button>
-  </div>
-
-  <main class="rise relative z-10 w-full max-w-[390px]">
-    <div class="glass-card p-7 sm:p-8">
-      <!-- App Icon + Title + Host Pill -->
-      <div class="flex flex-col items-center text-center">
-        <div class="h-[72px] w-[72px] overflow-hidden rounded-[20px] shadow-xl ring-1 ring-white/25" style="box-shadow:0 12px 30px -6px var(--accent-glow)">
-          <img src="/icons/icon-512-maskable.png?v={{.Version}}" alt="Ubuntu Update" class="h-full w-full object-cover">
-        </div>
-        <h1 class="mt-4 text-[25px] font-bold tracking-tight" id="lgTitle">Ubuntu Update</h1>
-        <div class="login-host-pill mt-2">
-          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span id="hostBadge" class="truncate max-w-[230px]">localhost</span>
-        </div>
-      </div>
-
-      <!-- Error Alert -->
-      <div id="errBox" class="ctrl-radius mt-5 hidden border border-red-500/35 bg-red-500/12 px-4 py-3 text-center text-[13px] font-medium text-red-500 dark:text-red-300"></div>
-
-      <!-- Form -->
-      <form id="loginForm" class="mt-6 space-y-4" onsubmit="submitLogin(event)">
-        <div>
-          <label for="username" class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.1em] opacity-60" id="lgUserLabel">Tài khoản</label>
-          <div class="relative">
-            <svg class="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <input id="username" name="username" type="text" value="admin" autocomplete="username" required
-              class="ios-input w-full py-3 pl-11 pr-4 text-[14.5px]" placeholder="Enter username">
-          </div>
-        </div>
-
-        <div>
-          <label for="password" class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.1em] opacity-60" id="lgPassLabel">Mật khẩu</label>
-          <div class="relative">
-            <svg class="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <input id="password" name="password" type="password" autocomplete="current-password" required autofocus
-              class="ios-input w-full py-3 pl-11 pr-11 text-[14.5px]" placeholder="Enter password">
-            <button type="button" onclick="togglePass()" aria-label="Show password"
-              class="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 opacity-55 hover:opacity-100">
-              <svg id="eyeIcon" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Giữ công tắc bật/tắt iOS cho Ghi nhớ 7 ngày -->
-        <div class="flex items-center justify-between pt-1">
-          <span class="text-[13.5px] font-medium opacity-85" id="lgRemember">Ghi nhớ đăng nhập (7 ngày)</span>
-          <button id="rememberToggle" type="button" role="switch" aria-checked="true" onclick="toggleRemember()" class="set-toggle accent on"></button>
-        </div>
-
-        <!-- Nút Sign In → đồng bộ màu & bo góc -->
-        <button id="btnSubmit" type="submit" class="btn-ios btn-accent ctrl-radius mt-2 flex w-full items-center justify-center gap-2 py-3.5 text-[15px] font-bold text-white">
-          <span id="lgBtn">Đăng nhập</span>
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-        </button>
-      </form>
-
-      <!-- Footer Badges & Copyright (giống mẫu OmniDrive Pro) -->
-      <div class="mt-6 pt-5" style="border-top:1px solid var(--divider)">
-        <div class="flex flex-wrap items-center justify-center gap-1.5">
-          <span class="login-chip">APT</span>
-          <span class="login-chip">Host Mode</span>
-          <span class="login-chip">Security</span>
-          <span class="login-chip">PWA</span>
-        </div>
-        <p class="mt-3.5 text-center text-[11.5px] opacity-45">© 2026 boystyle2010 · Ubuntu Update</p>
-      </div>
-    </div>
-  </main>
-
-<script>
-const L = {
-  vi: {
-    user: 'Tài khoản',
-    userPh: 'Nhập tài khoản',
-    pass: 'Mật khẩu',
-    passPh: 'Nhập mật khẩu',
-    remember: 'Ghi nhớ đăng nhập (7 ngày)',
-    btn: 'Đăng nhập',
-    signing: 'Đang xác thực…',
-    invalid: 'Sai tài khoản hoặc mật khẩu.',
-    locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.',
-    net: 'Không thể kết nối tới máy chủ.',
-    sw: 'EN'
-  },
-  en: {
-    user: 'Username',
-    userPh: 'Enter username',
-    pass: 'Password',
-    passPh: 'Enter password',
-    remember: 'Keep me signed in (7 days)',
-    btn: 'Sign In',
-    signing: 'Signing in…',
-    invalid: 'Invalid username or password.',
-    locked: 'Too many failed attempts. Please wait {s}s.',
-    net: 'Unable to reach the server.',
-    sw: 'VI'
-  }
-};
-let lang = "{{.Language}}" || localStorage.getItem('uu_lang') || (navigator.language.startsWith('vi') ? 'vi' : 'en');
-let rememberOn = true;
-
-document.getElementById('hostBadge').textContent = window.location.host || 'ubuntu-update';
-
-function toggleRemember() {
-  rememberOn = !rememberOn;
-  const btn = document.getElementById('rememberToggle');
-  btn.classList.toggle('on', rememberOn);
-  btn.setAttribute('aria-checked', String(rememberOn));
+.login-card {
+  width: 100%; max-width: 390px; background: var(--card);
+  -webkit-backdrop-filter: saturate(190%) blur(28px);
+  backdrop-filter: saturate(190%) blur(28px);
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: var(--r-card);
+  padding: 30px 24px 26px;
+  box-shadow: 0 18px 42px -14px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .15);
+  text-align: center;
+  animation: popIn .32s cubic-bezier(.2, .9, .3, 1);
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(.94) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-function applyLoginLang() {
-  const d = L[lang] || L.vi;
-  document.documentElement.lang = lang;
+.logo-wrap {
+  width: 76px; height: 76px; margin: 0 auto 16px; border-radius: 19px; overflow: hidden;
+  box-shadow: 0 12px 30px rgba(13, 31, 143, .5), inset 0 0 0 .5px rgba(255, 255, 255, .25);
+}
+.logo-wrap img { width: 100%; height: 100%; display: block; object-fit: cover; }
+
+h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
+.subtitle {
+  margin: 7px 0 22px; font-size: 13.5px; color: var(--muted); line-height: 1.45;
+}
+
+.field-group { text-align: left; margin-bottom: 14px; }
+.field-label {
+  display: block; font-size: 12px; font-weight: 600; color: var(--muted);
+  margin: 0 0 6px 4px; text-transform: uppercase; letter-spacing: .04em;
+}
+.input-wrap { position: relative; display: flex; align-items: center; }
+.input-wrap svg.ic-left {
+  position: absolute; left: 14px; width: 18px; height: 18px; color: var(--muted); pointer-events: none;
+}
+.inp {
+  width: 100%; height: 48px; padding: 0 42px 0 42px;
+  border-radius: var(--r-ctl); border: 1px solid rgba(255, 255, 255, .1);
+  background: var(--input); color: var(--text); font-size: 16px; outline: none;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.inp:focus {
+  border-color: rgba(var(--acc-rgb), .7);
+  box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .16);
+}
+.eye-btn {
+  position: absolute; right: 8px; width: 32px; height: 32px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer;
+}
+.eye-btn svg { width: 18px; height: 18px; }
+
+/* Công tắc bật/tắt iOS cho Ghi nhớ 7 ngày */
+.rem-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 8px 2px 18px; font-size: 13.5px; color: #e5e5ea; text-align: left;
+}
+.ios-switch {
+  flex: none; width: 48px; height: 28px; border-radius: 999px; border: 0; padding: 0;
+  background: rgba(120, 120, 128, .36); position: relative; cursor: pointer;
+  transition: background-color .2s ease;
+}
+.ios-switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+  border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3);
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.ios-switch.on { background: rgb(var(--acc-rgb)); }
+.ios-switch.on::after { transform: translateX(20px); }
+
+.err-box {
+  display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(255, 69, 58, .16); border: .5px solid var(--red);
+  color: #ff6961; font-size: 13px; font-weight: 500;
+}
+.err-box.show { display: block; }
+
+.btn-submit {
+  width: 100%; height: 50px; border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: var(--r-ctl); color: #fff;
+  background: linear-gradient(135deg, rgba(var(--acc-a), .92) 0%, rgba(var(--acc-b), .92) 100%);
+  font-size: 16px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 6px 18px -6px rgba(var(--acc-rgb), .45), inset 0 1px 0 rgba(255, 255, 255, .32);
+  transition: transform .12s, opacity .15s;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-submit:active { transform: scale(.98); }
+.btn-submit:disabled { opacity: .55; cursor: not-allowed; }
+
+.proto-foot {
+  margin-top: 20px; padding-top: 15px; border-top: .5px solid var(--sep);
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+}
+.proto-badge {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  background: rgba(255, 255, 255, .06); padding: 3px 8px; border-radius: 6px;
+}
+.copy-foot { margin-top: 14px; font-size: 11.5px; color: #64748b; line-height: 1.5; }
+.copy-foot a { color: #94a3b8; text-decoration: none; font-weight: 600; }
+
+/* Light Mode */
+html[data-theme="light"] {
+  --bg: #eef2f7; --card: rgba(255, 255, 255, .78); --input: rgba(255, 255, 255, .92);
+  --sep: rgba(15, 23, 42, .1); --text: #0f172a; --muted: #475569; color-scheme: light;
+}
+html[data-theme="light"], html[data-theme="light"] body { background-color: #eef2f7 !important; }
+html[data-theme="light"] .ambient-bg {
+  background:
+    radial-gradient(ellipse 75% 45% at 12% 30%, rgba(56, 189, 248, .22) 0%, transparent 72%),
+    radial-gradient(ellipse 70% 45% at 88% 40%, rgba(129, 140, 248, .2) 0%, transparent 72%),
+    radial-gradient(ellipse 65% 40% at 50% 80%, rgba(192, 132, 252, .14) 0%, transparent 74%),
+    #eef2f7;
+}
+html[data-theme="light"][data-soft="1"] .ambient-bg { background: #eef2f7; }
+html[data-theme="light"] .login-card {
+  border-color: rgba(15, 23, 42, .1);
+  box-shadow: 0 18px 42px -18px rgba(15, 23, 42, .28), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+html[data-theme="light"] .inp { border-color: rgba(15, 23, 42, .12); }
+html[data-theme="light"] .rem-row { color: #0f172a; }
+html[data-theme="light"] .proto-badge { background: rgba(15, 23, 42, .06); }
+html[data-theme="light"] .copy-foot a { color: #334155; }
+html[data-theme="light"] .err-box { color: #be123c; }
+
+/* Corner styles synced with Settings */
+html[data-radius="round"] { --r-card: 32px; --r-ctl: 9999px; }
+html[data-radius="round"] .eye-btn { border-radius: 9999px; }
+html[data-radius="round"] .err-box { border-radius: 18px; }
+html[data-radius="soft"] { --r-card: 24px; --r-ctl: 14px; }
+html[data-radius="crisp"] { --r-card: 12px; --r-ctl: 8px; }
+html[data-radius="crisp"] .logo-wrap { border-radius: 12px; }
+
+/* Accent colors synced with Settings */
+html[data-accent="purple"] { --acc-a: 139, 92, 246; --acc-b: 109, 40, 217; --acc-rgb: 167, 139, 250; }
+html[data-accent="pink"]   { --acc-a: 236, 72, 153; --acc-b: 190, 24, 93;  --acc-rgb: 244, 114, 182; }
+html[data-accent="green"]  { --acc-a: 16, 185, 129; --acc-b: 5, 150, 105;  --acc-rgb: 52, 211, 153; }
+html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc-rgb: 251, 191, 36; }
+</style>
+</head>
+<body>
+  <div class="ambient-bg"></div>
+  <div class="login-card">
+    <div class="logo-wrap">
+      <img src="/icons/icon-512-maskable.png?v={{.Version}}" alt="Ubuntu Update">
+    </div>
+    <h1>Ubuntu Update</h1>
+    <p id="lgSub" class="subtitle"></p>
+
+    <div id="errBox" class="err-box"></div>
+
+    <form id="loginForm">
+      <div class="field-group">
+        <span id="lgUserLabel" class="field-label"></span>
+        <div class="input-wrap">
+          <svg class="ic-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <input id="inpUser" class="inp" type="text" value="admin" autocomplete="username" required>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <span id="lgPassLabel" class="field-label"></span>
+        <div class="input-wrap">
+          <svg class="ic-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <input id="inpPass" class="inp" type="password" autocomplete="current-password" required autofocus>
+          <button id="btnEye" class="eye-btn" type="button" aria-label="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="rem-row">
+        <span id="lgRemember"></span>
+        <button id="remSwitch" type="button" role="switch" aria-checked="true" class="ios-switch on"></button>
+      </div>
+
+      <button id="btnSubmit" class="btn-submit" type="submit">
+        <span id="lgBtn"></span>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+
+    <div class="proto-foot">
+      <span class="proto-badge">APT</span>
+      <span class="proto-badge">Host Mode</span>
+      <span class="proto-badge">Security</span>
+      <span class="proto-badge">PWA</span>
+    </div>
+    <div class="copy-foot">© 2026 <a href="https://github.com/boystyle2010" target="_blank" rel="noopener">boystyle2010</a> · Ubuntu Update</div>
+  </div>
+
+<script>
+(function () {
+  var L = {
+    vi: {
+      pageTitle: 'Đăng nhập • Ubuntu Update',
+      sub: 'Đăng nhập để quản lý cập nhật máy chủ Ubuntu',
+      user: 'Tài khoản',
+      userPh: 'Nhập tài khoản',
+      pass: 'Mật khẩu',
+      passPh: 'Nhập mật khẩu',
+      remember: 'Ghi nhớ đăng nhập (7 ngày)',
+      btn: 'Đăng nhập',
+      signing: 'Đang xác thực…',
+      invalid: 'Sai tài khoản hoặc mật khẩu.',
+      locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.',
+      net: 'Không thể kết nối tới máy chủ.'
+    },
+    en: {
+      pageTitle: 'Sign In • Ubuntu Update',
+      sub: 'Sign in to manage your Ubuntu Server host',
+      user: 'Username',
+      userPh: 'Enter username',
+      pass: 'Password',
+      passPh: 'Enter password',
+      remember: 'Keep me signed in (7 days)',
+      btn: 'Sign In',
+      signing: 'Signing in…',
+      invalid: 'Invalid username or password.',
+      locked: 'Too many failed attempts. Please wait {s}s.',
+      net: 'Connection error. Please try again.'
+    }
+  };
+
+  var lang = "{{.Language}}" === "en" ? "en" : "vi";
+  var d = L[lang];
+  document.title = d.pageTitle;
+  document.getElementById('lgSub').textContent = d.sub;
   document.getElementById('lgUserLabel').textContent = d.user;
-  document.getElementById('username').placeholder = d.userPh;
+  document.getElementById('inpUser').placeholder = d.userPh;
   document.getElementById('lgPassLabel').textContent = d.pass;
-  document.getElementById('password').placeholder = d.passPh;
+  document.getElementById('inpPass').placeholder = d.passPh;
   document.getElementById('lgRemember').textContent = d.remember;
   document.getElementById('lgBtn').textContent = d.btn;
-  document.getElementById('langText').textContent = d.sw;
-}
 
-function toggleLoginLang() {
-  lang = lang === 'vi' ? 'en' : 'vi';
-  localStorage.setItem('uu_lang', lang);
-  applyLoginLang();
-}
+  var rememberOn = true;
+  var remBtn = document.getElementById('remSwitch');
+  remBtn.addEventListener('click', function () {
+    rememberOn = !rememberOn;
+    remBtn.classList.toggle('on', rememberOn);
+    remBtn.setAttribute('aria-checked', String(rememberOn));
+  });
 
-function togglePass() {
-  const inp = document.getElementById('password');
-  inp.type = inp.type === 'password' ? 'text' : 'password';
-}
+  var inpPass = document.getElementById('inpPass');
+  document.getElementById('btnEye').addEventListener('click', function () {
+    inpPass.type = inpPass.type === 'password' ? 'text' : 'password';
+  });
 
-async function submitLogin(e) {
-  e.preventDefault();
-  const d = L[lang] || L.vi;
-  const errBox = document.getElementById('errBox');
-  const btn = document.getElementById('btnSubmit');
-  errBox.classList.add('hidden');
-  btn.disabled = true;
-  document.getElementById('lgBtn').textContent = d.signing;
-  try {
-    const r = await fetch('/api/login', {
+  var form = document.getElementById('loginForm');
+  var errBox = document.getElementById('errBox');
+  var btn = document.getElementById('btnSubmit');
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    errBox.classList.remove('show');
+    btn.disabled = true;
+    document.getElementById('lgBtn').textContent = d.signing;
+
+    fetch('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        username: document.getElementById('username').value.trim(),
-        password: document.getElementById('password').value,
+        username: document.getElementById('inpUser').value.trim(),
+        password: inpPass.value,
         remember: rememberOn
       })
+    }).then(function (r) {
+      return r.json().then(function (res) { return { ok: r.ok, res: res }; });
+    }).then(function (data) {
+      if (data.ok && data.res && data.res.ok) {
+        location.replace('/');
+      } else {
+        errBox.textContent = (data.res && data.res.error === 'locked')
+          ? d.locked.replace('{s}', data.res.retry_after || 300)
+          : d.invalid;
+        errBox.classList.add('show');
+        btn.disabled = false;
+        document.getElementById('lgBtn').textContent = d.btn;
+      }
+    }).catch(function () {
+      errBox.textContent = d.net;
+      errBox.classList.add('show');
+      btn.disabled = false;
+      document.getElementById('lgBtn').textContent = d.btn;
     });
-    const res = await r.json();
-    if (r.ok && res.ok) {
-      window.location.replace('/');
-      return;
-    }
-    errBox.textContent = res.error === 'locked'
-      ? d.locked.replace('{s}', res.retry_after || 300)
-      : d.invalid;
-    errBox.classList.remove('hidden');
-  } catch {
-    errBox.textContent = d.net;
-    errBox.classList.remove('hidden');
-  } finally {
-    btn.disabled = false;
-    document.getElementById('lgBtn').textContent = d.btn;
-  }
-}
-applyLoginLang();
+  });
+})();
 </script>
 </body>
 </html>
