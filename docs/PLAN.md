@@ -27,7 +27,8 @@ Làm **tất cả** các mục dưới đây trong bản v0.6.0, theo đúng th�
 8. Mã dự phòng cho 2FA (10 mã dùng 1 lần) — hiện mất điện thoại chỉ còn cách `RESET_AUTH=1`.
 9. Nâng cấp bản phát hành Ubuntu (`do-release-upgrade`) — chỉ hiện thông báo + hướng dẫn, không tự chạy.
 10. Theo dõi kernel / livepatch, dung lượng `/boot`.
-11. Thêm ngôn ngữ (zh / es / de / fr / ja) như AppManager.
+
+Ngôn ngữ: chỉ giữ **tiếng Anh + tiếng Việt** (chủ repo chốt 2026-12-08, không thêm ngôn ngữ khác). Mọi chữ mới phải có ở cả `I18N.en` và `I18N.vi` trong `static/js/i18n.js`.
 
 ## Cần chủ repo thử trên máy thật
 - Build image Docker (CI) + chạy Host Mode trên Ubuntu thật: apt / snap / journalctl, trình dọn rác (đặc biệt Snap cũ, `autoremove`).
