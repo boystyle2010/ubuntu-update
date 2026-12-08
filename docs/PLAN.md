@@ -2,6 +2,14 @@
 
 Việc đề xuất sau bản v0.5.0 (2026-12-08). Làm theo thứ tự ưu tiên; xong việc nào thì gạch đi và ghi phiên bản.
 
+## Bản tiếp theo (sau v0.5.3) — chủ repo yêu cầu 2026-12-08
+0. **Bảng tiến trình khi cập nhật** (Cập nhật tất cả / cập nhật 1 gói / Xem trước)
+   - Bảng (sheet) hiện ngay khi bấm: thanh % + các bước *Chuẩn bị → Tải gói (n/N, MB) → Giải nén / cài đặt (gói đang cài) → Cấu hình → Dọn dẹp → Xong*, thời gian đã chạy.
+   - Lấy tiến trình thật từ apt: `apt-get -o APT::Status-Fd=3` (dòng `dlstatus:` / `pmstatus:` có % và tên gói) thay vì đoán từ log; gửi qua API `GET /api/status` (trường `progress {stage, percent, pkg, done, total}`) — giữ tương thích nếu sau này Home OS / AppManager hiển thị tiến trình (giống `progress` của AppManager `jobs`).
+   - Đóng bảng vẫn chạy nền; mở lại trang thì hiện tiếp đúng bước; có nút xem log chi tiết (Terminal Log).
+   - Kết thúc: tóm tắt số gói đã cập nhật / lỗi, có cần khởi động lại không (nút Khởi động lại); lỗi thì hiện dòng lỗi apt dễ hiểu + gợi ý (dpkg bị khoá, mất mạng, hết dung lượng).
+   - Không cho bấm cập nhật lần 2 khi đang chạy (nút chuyển thành "Đang cập nhật… xem tiến trình").
+
 ## Ưu tiên cao
 1. **Tự cập nhật theo lịch**
    - Tuỳ chọn: chỉ bản vá bảo mật / mọi bản, ngày trong tuần + giờ (vd 03:00), bỏ qua gói đang giữ.
