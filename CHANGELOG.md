@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.5.1] - 2026-12-08
+
 ### Changed
 - New app icon (console window + update badge) in the same style as AppManager Pro and OmniDrive; `icons/icon.svg` is the source, PNGs are rendered with `tools/render-icons.js`.
 - Pushes to `main` now publish the `edge` image; `latest` is only published by releases.
