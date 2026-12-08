@@ -306,7 +306,8 @@ function appearancePage() {
 function wallpaperThumb(w) {
   const light = document.documentElement.classList.contains('light');
   const g = (shape, at, c) => `radial-gradient(${shape} at ${at}, ${c} 0%, transparent 72%)`;
-  const base = light ? '#f3f6fb' : '#000';
+  const BASES = { aurora: ['#090f1d', '#e5eef9'], midnight: ['#0a0f1c', '#e7eaf7'], sunset: ['#140b14', '#f9ecef'], forest: ['#07130f', '#e5f3ec'], graphite: ['#0d1016', '#eceff4'] };
+  const base = (BASES[w] || BASES.aurora)[light ? 1 : 0];
   const map = {
     aurora: [g('ellipse 90% 60%', '10% 40%', 'rgba(14,165,233,.55)'), g('ellipse 80% 60%', '95% 60%', 'rgba(192,38,211,.45)'), g('ellipse 90% 50%', '40% 100%', 'rgba(79,70,229,.45)')],
     midnight: [g('ellipse 100% 70%', '50% 50%', 'rgba(99,102,241,.55)')],

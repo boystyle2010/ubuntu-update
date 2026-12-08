@@ -32,7 +32,10 @@
     root.dataset.corner = s.corner_style || 'rounded';
     root.dataset.text = s.text_size || 'default';
     root.dataset.wallpaper = s.wallpaper || 'aurora';
-    var base = light ? '#ffffff' : '#000000';
+    // Same colours as wallpaperBase in ui.go and html[data-wallpaper] --base in app.css
+    var BASES = { aurora: ['#090f1d', '#e5eef9'], midnight: ['#0a0f1c', '#e7eaf7'], sunset: ['#140b14', '#f9ecef'], forest: ['#07130f', '#e5f3ec'], graphite: ['#0d1016', '#eceff4'] };
+    var pair = BASES[root.dataset.wallpaper] || BASES.aurora;
+    var base = light ? pair[1] : pair[0];
     setMeta('theme-color', base);
     // Remember the resolved scheme so the server can pick the matching solid
     // status bar ("black" / "default") next time the page is rendered.

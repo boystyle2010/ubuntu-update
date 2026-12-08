@@ -16,14 +16,16 @@ func noListing(h http.Handler) http.Handler {
 	})
 }
 
-// Wallpaper base colours. The top of every wallpaper is exactly this colour and
-// so are the header and the iOS theme-color, so the solid status bar blends in.
+// Wallpaper base colours (tinted, like Home OS / AppManager). They must match
+// html[data-wallpaper] --base in static/css/app.css and BASES in static/js/theme.js:
+// the page background, the theme-color and the strip iOS 26 Safari paints under
+// its floating toolbar all use this colour.
 var wallpaperBase = map[string][2]string{ // dark, light
-	"aurora":   {"#000000", "#ffffff"},
-	"midnight": {"#000000", "#ffffff"},
-	"sunset":   {"#000000", "#ffffff"},
-	"forest":   {"#000000", "#ffffff"},
-	"graphite": {"#000000", "#ffffff"},
+	"aurora":   {"#090f1d", "#e5eef9"},
+	"midnight": {"#0a0f1c", "#e7eaf7"},
+	"sunset":   {"#140b14", "#f9ecef"},
+	"forest":   {"#07130f", "#e5f3ec"},
+	"graphite": {"#0d1016", "#eceff4"},
 }
 
 // pageData is shared by the dashboard and the login page. The status bar style
