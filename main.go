@@ -78,7 +78,7 @@ func main() {
 	loadState()
 	mu.Lock()
 	state.Host = getHostInfo()
-	state.AuthEnabled = password != ""
+	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
 
 	if password == "" {
@@ -337,6 +337,17 @@ func main() {
 			"app_update_avail": avail,
 		})
 	}))
+
+	// Cleaner APIs
+	mux.HandleFunc("/api/cleaner/scan", requireAPIAuth(handleCleanerScan))
+	mux.HandleFunc("/api/cleaner/run", requireAPIAuth(handleCleanerRun))
+
+	// Account & 2FA OTP APIs
+	mux.HandleFunc("/api/auth/info", requireAPIAuth(handleAuthInfo))
+	mux.HandleFunc("/api/auth/credentials", requireAPIAuth(handleAuthCredentials))
+	mux.HandleFunc("/api/auth/otp/setup", requireAPIAuth(handleOTPSetup))
+	mux.HandleFunc("/api/auth/otp/enable", requireAPIAuth(handleOTPEnable))
+	mux.HandleFunc("/api/auth/otp/disable", requireAPIAuth(handleOTPDisable))
 
 	go doCheck()
 	go autoChecker()
