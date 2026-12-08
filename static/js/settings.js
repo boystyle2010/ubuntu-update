@@ -96,6 +96,8 @@ function openSettings() {
   o.classList.remove('hidden');
   o.classList.add('flex');
   renderSettings();
+  const el = document.getElementById('settingsBody');
+  if (el) el.scrollTop = 0;
 }
 
 function closeSettings() {
@@ -115,6 +117,8 @@ function closeSettings() {
 function goSettingsPage(p) {
   settingsPage = p;
   renderSettings();
+  const el = document.getElementById('settingsBody');
+  if (el) el.scrollTop = 0;
 }
 
 function renderSettings() {
