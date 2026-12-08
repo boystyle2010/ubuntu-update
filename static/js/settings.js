@@ -179,9 +179,9 @@ function renderSettings() {
 function subHeader(title) {
   return `<div class="px-5 py-6">
     <div class="flex items-center justify-between pb-4" style="border-bottom:1px solid var(--divider)">
-      <button onclick="goSettingsPage('main')" class="btn-glass-icon" aria-label="Back">${uiIcon('back', 'h-5 w-5')}</button>
+      <button onclick="goSettingsPage('main')" class="btn-glass-icon" aria-label="Back">${uiIcon('back', 'h-[18px] w-[18px]')}</button> // <-- SỬA
       <h2 class="text-[18px] font-bold">${esc(title)}</h2>
-      <button onclick="closeSettings()" class="btn-glass-icon text-lg" aria-label="Close">×</button>
+      <button onclick="closeSettings()" class="btn-glass-icon" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button> // <-- SỬA
     </div>`;
 }
 
