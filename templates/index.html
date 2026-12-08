@@ -7,11 +7,21 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png?v={{.Version}}">
 <link rel="apple-touch-icon" href="/icons/icon-512-maskable.png?v={{.Version}}">
+<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#090e1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Ubuntu Update">
+<script>
+(function() {
+  var t = "{{.Theme}}" || localStorage.getItem('uu_theme') || 'system';
+  var isDark = t === 'dark' || (t === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', isDark);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', isDark ? '#090e1a' : '#eef2f7');
+  document.querySelector('meta[name="color-scheme"]').setAttribute('content', isDark ? 'dark' : 'light');
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
 </head>
