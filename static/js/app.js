@@ -244,7 +244,7 @@ function renderList() {
     return;
   }
 
-list.innerHTML = pkgs.map((p, i) => {
+  list.innerHTML = pkgs.map((p, i) => {
     const svg = appIconSvg(p.name);
     const iconHtml = svg
       ? `<span class="block h-11 w-11 shrink-0 overflow-hidden rounded-[13px] shadow-sm">${svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</span>`
@@ -266,9 +266,9 @@ list.innerHTML = pkgs.map((p, i) => {
             </div>
           </div>
         </div>
-        <div class="flex shrink-0 items-center justify-end gap-2 pl-[56px] sm:pl-0">
-          <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-semibold opacity-80 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
-          <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius flex-1 sm:flex-none px-4 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
+        <div class="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0 sm:items-center">
+          <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius flex h-9 items-center justify-center px-4 text-xs font-semibold opacity-85 hover:opacity-100 sm:min-w-[82px]" style="background:var(--surface-subtle);border:1px solid var(--divider)">${esc(t('hold'))}</button>
+          <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius flex h-9 items-center justify-center px-4 text-xs font-semibold text-white sm:min-w-[88px]">${esc(t('update'))}</button>
         </div>
       </div>
     </div>`;
