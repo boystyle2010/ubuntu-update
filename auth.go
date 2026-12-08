@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -22,9 +23,9 @@ const (
 )
 
 type sessionData struct {
-	Username  string
-	CSRFToken string
-	ExpiresAt time.Time
+	Username  string    `json:"username"`
+	CSRFToken string    `json:"csrf_token"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type loginAttempt struct {
@@ -46,17 +47,63 @@ var (
 	attempts = map[string]*loginAttempt{}
 )
 
+func sessionsFile() string { return filepath.Join("data", "sessions.json") }
+
+func loadSessions() {
+	b, err := os.ReadFile(sessionsFile())
+	if err != nil {
+		return
+	}
+	var loaded map[string]sessionData
+	if err := json.Unmarshal(b, &loaded); err != nil {
+		return
+	}
+	now := time.Now()
+	sessMu.Lock()
+	for k, v := range loaded {
+		if now.Before(v.ExpiresAt) {
+			sessions[k] = v
+		}
+	}
+	sessMu.Unlock()
+}
+
+func saveSessions() {
+	sessMu.Lock()
+	snap := make(map[string]sessionData, len(sessions))
+	now := time.Now()
+	for k, v := range sessions {
+		if now.Before(v.ExpiresAt) {
+			snap[k] = v
+		}
+	}
+	sessMu.Unlock()
+
+	_ = os.MkdirAll("data", 0700)
+	b, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(sessionsFile(), b, 0600)
+}
+
 func init() {
+	loadSessions()
 	go func() {
 		for range time.Tick(30 * time.Minute) {
 			now := time.Now()
+			changed := false
 			sessMu.Lock()
 			for k, v := range sessions {
 				if now.After(v.ExpiresAt) {
 					delete(sessions, k)
+					changed = true
 				}
 			}
 			sessMu.Unlock()
+			if changed {
+				saveSessions()
+			}
 		}
 	}()
 }
@@ -84,14 +131,21 @@ func isHTTPS(r *http.Request) bool {
 
 func setAuthCookies(w http.ResponseWriter, r *http.Request, sid, csrf string, maxAge int) {
 	secure := isHTTPS(r)
+	var exp time.Time
+	if maxAge > 0 {
+		exp = time.Now().Add(time.Duration(maxAge) * time.Second)
+	} else {
+		exp = time.Unix(0, 0)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    sid,
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		MaxAge:   maxAge,
+		Expires:  exp,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     csrfCookieName,
@@ -99,8 +153,9 @@ func setAuthCookies(w http.ResponseWriter, r *http.Request, sid, csrf string, ma
 		Path:     "/",
 		HttpOnly: false,
 		Secure:   secure,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		MaxAge:   maxAge,
+		Expires:  exp,
 	})
 }
 
@@ -110,14 +165,18 @@ func getValidSession(r *http.Request) (sessionData, bool) {
 		return sessionData{}, false
 	}
 	sessMu.Lock()
-	defer sessMu.Unlock()
 	s, ok := sessions[c.Value]
 	if !ok || time.Now().After(s.ExpiresAt) {
 		if ok {
 			delete(sessions, c.Value)
+			sessMu.Unlock()
+			saveSessions()
+			return sessionData{}, false
 		}
+		sessMu.Unlock()
 		return sessionData{}, false
 	}
+	sessMu.Unlock()
 	return s, true
 }
 
@@ -190,9 +249,42 @@ func handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
+	mu.Lock()
+	s := state.Settings
+	mu.Unlock()
+
+	if s.Theme == "" {
+		s.Theme = "system"
+	}
+	if s.ThemeColor == "" {
+		s.ThemeColor = "blue"
+	}
+	if s.CornerStyle == "" {
+		s.CornerStyle = "rounded"
+	}
+	if s.TextSize == "" {
+		s.TextSize = "default"
+	}
+	if s.Language == "" {
+		s.Language = "vi"
+	}
+	if s.SurfaceOpacity <= 0 {
+		s.SurfaceOpacity = 55
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = tmplLogin.Execute(w, map[string]string{"Version": assetVersion})
+	_ = tmplLogin.Execute(w, map[string]any{
+		"Version":        assetVersion,
+		"Theme":          s.Theme,
+		"ThemeColor":     s.ThemeColor,
+		"CornerStyle":    s.CornerStyle,
+		"TextSize":       s.TextSize,
+		"GlassBlur":      s.GlassBlur,
+		"SurfaceOpacity": float64(s.SurfaceOpacity) / 100.0,
+		"SoftMode":       s.SoftMode,
+		"Language":       s.Language,
+	})
 }
 
 func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
@@ -271,9 +363,10 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt: time.Now().Add(ttl),
 	}
 	sessMu.Unlock()
+	saveSessions()
 
 	setAuthCookies(w, r, sid, csrf, int(ttl.Seconds()))
-	addLog("Login succeeded from " + ip) //
+	addLog("Login succeeded from " + ip)
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -286,6 +379,7 @@ func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
 		sessMu.Lock()
 		delete(sessions, c.Value)
 		sessMu.Unlock()
+		saveSessions()
 	}
 	setAuthCookies(w, r, "", "", -1)
 	writeJSON(w, map[string]any{"ok": true})
