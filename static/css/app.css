@@ -93,42 +93,46 @@ body { margin: 0; background: transparent; min-height: 100vh; min-height: 100lvh
 }
 :root {
   --wp-top: linear-gradient(180deg, var(--base) 0, var(--base) 88px, transparent 300px);
+  /* iOS 26 Safari does not draw fixed layers under its floating toolbar: it extends
+     the layer's edge colour instead. Fade the bottom into --base so that strip
+     continues the wallpaper with no visible cut. */
+  --wp-bottom: linear-gradient(0deg, var(--base) 0, var(--base) 6%, transparent 30%);
 }
 html[data-wallpaper="aurora"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 80% 40% at 8% 34%, rgba(14,165,233,.30) 0%, transparent 70%),
   radial-gradient(ellipse 70% 42% at 96% 52%, rgba(192,38,211,.24) 0%, transparent 70%),
-  radial-gradient(ellipse 75% 36% at 40% 92%, rgba(79,70,229,.26) 0%, transparent 72%),
+  radial-gradient(ellipse 75% 36% at 40% 72%, rgba(79,70,229,.26) 0%, transparent 72%),
   var(--base); }
 html[data-wallpaper="midnight"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 95% 48% at 50% 46%, rgba(99,102,241,.32) 0%, transparent 72%),
-  radial-gradient(ellipse 60% 34% at 88% 92%, rgba(56,189,248,.16) 0%, transparent 70%),
+  radial-gradient(ellipse 60% 34% at 88% 72%, rgba(56,189,248,.16) 0%, transparent 70%),
   var(--base); }
 html[data-wallpaper="sunset"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 80% 42% at 12% 40%, rgba(244,63,94,.30) 0%, transparent 72%),
-  radial-gradient(ellipse 72% 40% at 88% 76%, rgba(245,158,11,.22) 0%, transparent 72%),
+  radial-gradient(ellipse 72% 40% at 88% 68%, rgba(245,158,11,.22) 0%, transparent 72%),
   var(--base); }
 html[data-wallpaper="forest"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 80% 42% at 88% 38%, rgba(16,185,129,.28) 0%, transparent 72%),
-  radial-gradient(ellipse 66% 38% at 12% 82%, rgba(20,184,166,.18) 0%, transparent 72%),
+  radial-gradient(ellipse 66% 38% at 12% 70%, rgba(20,184,166,.18) 0%, transparent 72%),
   var(--base); }
 html[data-wallpaper="graphite"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 90% 45% at 50% 50%, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 72%),
   var(--base); }
 html.light[data-wallpaper="aurora"] { --wp:
-  var(--wp-top),
+  var(--wp-top), var(--wp-bottom),
   radial-gradient(ellipse 85% 42% at 8% 34%, rgba(56,189,248,.42) 0%, transparent 70%),
   radial-gradient(ellipse 75% 44% at 96% 55%, rgba(236,72,153,.30) 0%, transparent 70%),
-  radial-gradient(ellipse 80% 38% at 40% 92%, rgba(129,140,248,.34) 0%, transparent 72%),
-  #f1f4fa; }
-html.light[data-wallpaper="midnight"] { --wp: var(--wp-top), radial-gradient(ellipse 95% 48% at 50% 46%, rgba(99,102,241,.24) 0%, transparent 72%), #f2f4fc; }
-html.light[data-wallpaper="sunset"] { --wp: var(--wp-top), radial-gradient(ellipse 80% 42% at 12% 40%, rgba(251,113,133,.28) 0%, transparent 72%), radial-gradient(ellipse 72% 40% at 88% 76%, rgba(251,191,36,.24) 0%, transparent 72%), #fdf4f4; }
-html.light[data-wallpaper="forest"] { --wp: var(--wp-top), radial-gradient(ellipse 80% 42% at 88% 38%, rgba(52,211,153,.28) 0%, transparent 72%), #eff8f4; }
-html.light[data-wallpaper="graphite"] { --wp: var(--wp-top), radial-gradient(ellipse 90% 45% at 50% 50%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 72%), #f3f5f8; }
+  radial-gradient(ellipse 80% 38% at 40% 72%, rgba(129,140,248,.34) 0%, transparent 72%),
+  var(--base); }
+html.light[data-wallpaper="midnight"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 95% 48% at 50% 46%, rgba(99,102,241,.24) 0%, transparent 72%), var(--base); }
+html.light[data-wallpaper="sunset"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 80% 42% at 12% 40%, rgba(251,113,133,.28) 0%, transparent 72%), radial-gradient(ellipse 72% 40% at 88% 68%, rgba(251,191,36,.24) 0%, transparent 72%), var(--base); }
+html.light[data-wallpaper="forest"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 80% 42% at 88% 38%, rgba(52,211,153,.28) 0%, transparent 72%), var(--base); }
+html.light[data-wallpaper="graphite"] { --wp: var(--wp-top), var(--wp-bottom), radial-gradient(ellipse 90% 45% at 50% 50%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 72%), var(--base); }
 
 /* ===== Liquid glass ===== */
 .glass, .glass-card {
@@ -351,7 +355,10 @@ html[data-corner="sharp"] .color-pick input[type="color"]::-webkit-color-swatch 
    animation must not leave a transform behind (fill: backwards), otherwise the
    fixed wallpaper would be sized to the sheet instead of the viewport. */
 .sheet > .wallpaper { position: fixed; top: 0; left: 0; right: 0; height: 100lvh; }
-@media (max-width: 639px) { .sheet { overflow: visible; background: transparent; } }
+@media (max-width: 639px) {
+  .sheet { overflow: visible; background: transparent; }
+  .sheet-overlay { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } /* the sheet covers the screen */
+}
 @media (min-width: 640px) { .sheet > .wallpaper { position: absolute; height: 100%; } }
 @media (min-width: 640px) {
   .sheet { width: 460px; border-top-left-radius: var(--r-sheet); border-bottom-left-radius: var(--r-sheet); box-shadow: -20px 0 60px -20px rgba(0,0,0,.6); }

@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- iPhone (iOS 26 Safari): the wallpaper ended in a hard black strip behind the floating toolbar; the wallpaper now fades into the base colour at the bottom so the strip continues it seamlessly (home and Settings).
+
 ## [v0.5.1] - 2026-12-08
 
 ### Changed
