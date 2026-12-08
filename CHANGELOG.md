@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- New app icon (console window + update badge) in the same style as AppManager Pro and OmniDrive; `icons/icon.svg` is the source, PNGs are rendered with `tools/render-icons.js`.
+- Pushes to `main` now publish the `edge` image; `latest` is only published by releases.
+
+### Fixed
+- Home page wallpaper was hidden behind the page background (only black was visible).
+- Settings wallpaper did not reach the bottom of the screen behind Safari's toolbar on iPhone.
+- Image now carries OCI labels (version, source), so AppManager Pro and other update checkers show the real version instead of `latest`.
+
 ## [v0.5.0] - 2026-12-08
 
 ### Added

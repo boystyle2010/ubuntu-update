@@ -91,14 +91,13 @@ ubuntu-update/
 │   ├── css/app.css            # iOS Liquid Glass design system
 │   └── js/                    # app.js, settings.js, i18n.js, icons.js, pwa.js
 ├── scripts/                   # check-base-images.go & update-changelog.go
-└── tools/make_png_icons.go    # Regenerates icons/*.png with 4x supersampling
+└── tools/render-icons.js      # Renders icons/icon.svg to icons/*.png (Playwright)
 ```
 
 ## GitHub Actions Workflows
 
 | Workflow | Trigger | Purpose |
 | :--- | :--- | :--- |
-| `build.yml` | Push to `main`, PR, or manual | Runs `go vet` + `go build`, builds multi-arch (`amd64` + `arm64`), pushes `latest` to GHCR, writes Job Summary |
-| `generate-icons.yml` | Push changing `make_png_icons.go` or manual | Regenerates `icons/*.png` and commits automatically |
+| `build.yml` | Push to `main`, PR, or manual | Runs `go vet` + `go build`, builds multi-arch (`amd64` + `arm64`), pushes `edge` + `sha-*` to GHCR (`latest` is only pushed by releases), writes Job Summary |
 | `check-base-images.yml` | Weekly (Mon 03:00 UTC) or manual | Checks `golang` / `ubuntu` LTS patch updates via Docker Hub API and updates `Dockerfile` + `CHANGELOG.md` |
 | `release.yml` | **Manual only** | Creates a Verified commit via GitHub GraphQL API, pushes versioned GHCR image, creates GitHub Release |

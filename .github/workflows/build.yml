@@ -54,7 +54,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=edge,enable={{is_default_branch}}
             type=sha,prefix=sha-,enable={{is_default_branch}}
 
       - name: Build and push (amd64 + arm64)

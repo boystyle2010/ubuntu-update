@@ -17,6 +17,16 @@ RUN npm init -y >/dev/null \
 
 # --- Runtime: Ubuntu 24.04 (for nsenter, apt-utils) ---
 FROM ubuntu:24.04
+ARG APP_VERSION=dev
+# The ubuntu base image labels its own version (24.04); override it so update
+# checkers (AppManager Pro, Watchtower...) see the app version and the source repo.
+LABEL org.opencontainers.image.title="Ubuntu Update" \
+      org.opencontainers.image.description="Check and install Ubuntu Server host updates from a web UI" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.ref.name="ubuntu-update" \
+      org.opencontainers.image.source="https://github.com/boystyle2010/ubuntu-update" \
+      org.opencontainers.image.url="https://github.com/boystyle2010/ubuntu-update" \
+      org.opencontainers.image.licenses="MIT"
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
     ca-certificates \

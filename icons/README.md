@@ -8,4 +8,5 @@ no new file needed.
 Only the PNG files remain here, because PWA / CasaOS require real PNG files:
 - `icon-192.png`, `icon-512.png`, `icon-512-maskable.png` — the app's main icon
   for PWA (manifest) and CasaOS (x-casaos.icon via jsDelivr).
-- Redraw the PNGs with: `go run tools/make_png_icons.go`
+- Source: `icon.svg` (same style as AppManager Pro / OmniDrive). After editing it,
+  render the PNGs with `node tools/render-icons.js` (needs Playwright + Chromium) and commit them.
