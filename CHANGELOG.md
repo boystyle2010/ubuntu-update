@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.5.3] - 2026-12-08
+
 ### Fixed
 - iPhone: the bottom of the wallpaper now eases into the base colour, so it blends with the strip Safari paints under its floating toolbar (visible seam in Settings).
 
