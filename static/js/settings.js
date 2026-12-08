@@ -9,7 +9,7 @@ const THEME_COLORS = [
   { id: 'orange', color: '#ff9500' },
 ];
 const TEXT_SIZES = ['small', 'default', 'large', 'huge'];
-const CORNER_STYLES = ['rounded', 'squircle', 'sharp', 'pill'];
+const CORNER_STYLES = ['rounded', 'squircle', 'sharp']; // <-- SỬA (bỏ 'pill' trùng lặp)
 const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
 const TRACKED_KEYS = [
   'theme', 'soft_mode', 'theme_color', 'text_size', 'corner_style',
@@ -189,26 +189,47 @@ function subHeader(title) {
 function appearancePage() {
   const s = draft;
   const blurVal = s.glass_blur ?? 24;
-  const opVal = s.surface_opacity ?? 72;
+  const opVal = s.surface_opacity ?? 55;
+  const activeCorner = s.corner_style === 'pill' ? 'rounded' : (s.corner_style || 'rounded');
+  const activeColorHex = (THEME_COLORS.find(c => c.id === (s.theme_color || 'blue')) || THEME_COLORS[0]).color.toUpperCase();
+
   return subHeader(t('appearance')) + `
+    <p class="set-group-label">${esc(t('preview'))}</p>
+    <div class="preview-stage">
+      <div class="set-card p-4" style="border:0;box-shadow:none">
+        <div class="flex items-center gap-3">
+          <img src="/icons/icon-192.png" alt="" class="h-12 w-12 shrink-0 rounded-[14px] shadow-md">
+          <div class="min-w-0 flex-1">
+            <b class="block truncate text-[16px]">Ubuntu Update</b>
+            <small class="block text-[12.5px] opacity-65">Host Mode • ${current.packages.length} ${esc(t('packages'))}</small>
+          </div>
+          <span class="pill-radius btn-accent px-3.5 py-1 text-xs font-bold text-white">HOST</span>
+        </div>
+        <div class="preview-bar-glass mt-3.5"></div>
+      </div>
+    </div>
+
     <p class="set-group-label flex justify-between"><span>${esc(t('theme_color'))}</span><span style="color:var(--accent);text-transform:none">${esc(colorName(s.theme_color))}</span></p>
-    <div class="set-card p-4"><div class="flex justify-between">
-      ${THEME_COLORS.map(c => `<button class="color-dot ${s.theme_color === c.id ? 'on' : ''}" style="background:${c.color}" title="${esc(colorName(c.id))}" onclick="draft.theme_color='${c.id}';applyAppearance(draft);renderSettings()"></button>`).join('')}
+    <div class="set-card p-3.5"><div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        ${THEME_COLORS.map(c => `<button class="color-dot ${(s.theme_color || 'blue') === c.id ? 'on' : ''}" style="background:${c.color}" title="${esc(colorName(c.id))}" onclick="draft.theme_color='${c.id}';applyAppearance(draft);renderSettings()">${(s.theme_color || 'blue') === c.id ? uiIcon('check', 'h-4 w-4') : ''}</button>`).join('')}
+      </div>
+      <span class="hidden font-mono text-xs font-semibold opacity-65 sm:inline">${activeColorHex}</span>
     </div></div>
 
     <p class="set-group-label flex justify-between"><span>${esc(t('text_size'))}</span><span style="color:var(--accent);text-transform:none">${esc(textSizeName(s.text_size))}</span></p>
-    <div class="set-card p-2"><div class="grid grid-cols-4 gap-1">
-      ${TEXT_SIZES.map((id, i) => `<button onclick="draft.text_size='${id}';applyAppearance(draft);renderSettings()" class="rounded-xl py-2.5 font-bold transition ${s.text_size === id ? 'text-white' : 'opacity-60'}" style="${s.text_size === id ? 'background:var(--accent)' : ''};font-size:${13 + i * 2.5}px">Aa</button>`).join('')}
+    <div class="set-card p-1.5"><div class="grid grid-cols-4 gap-1.5">
+      ${TEXT_SIZES.map((id, i) => `<button onclick="draft.text_size='${id}';applyAppearance(draft);renderSettings()" class="text-size-btn py-2.5 font-bold ${s.text_size === id ? 'active' : 'opacity-65'}" style="font-size:${13 + i * 2.5}px">Aa</button>`).join('')}
     </div></div>
 
-    <p class="set-group-label flex justify-between"><span>${esc(t('ui_style'))}</span><span style="color:var(--accent);text-transform:none">${esc(cornerName(s.corner_style))}</span></p>
-    <div class="grid grid-cols-2 gap-2.5">
+    <p class="set-group-label flex justify-between"><span>${esc(t('ui_style'))}</span><span style="color:var(--accent);text-transform:none">${esc(cornerName(activeCorner))}</span></p>
+    <div class="grid grid-cols-3 gap-2.5">
       ${CORNER_STYLES.map(id => {
-        const r = id === 'sharp' ? '4px' : id === 'squircle' ? '10px' : id === 'rounded' ? '18px' : '9999px';
-        const on = s.corner_style === id;
-        return `<button onclick="setCornerVal('${id}')" class="set-card p-3.5 text-center" style="${on ? 'border-color:var(--accent)' : ''}">
-          <span class="mx-auto block h-11 w-24" style="background:var(--accent);border-radius:${r}"></span>
-          <span class="mt-2.5 block text-[13px] font-semibold" style="color:${on ? 'var(--accent)' : 'var(--text-muted)'}">${esc(cornerName(id))}</span>
+        const r = id === 'rounded' ? '9999px' : id === 'squircle' ? '10px' : '3px';
+        const on = activeCorner === id;
+        return `<button onclick="setCornerVal('${id}')" class="set-card px-2 py-3.5 text-center" style="${on ? 'border-color:var(--accent);box-shadow:0 0 0 1px var(--accent), var(--glass-shadow)' : ''}">
+          <span class="mx-auto block h-8 w-16" style="background:var(--accent);border-radius:${r}"></span>
+          <span class="mt-2.5 block text-[12.5px] font-semibold" style="color:${on ? 'var(--accent)' : 'var(--text-muted)'}">${esc(cornerName(id))}</span>
         </button>`;
       }).join('')}
     </div>
@@ -222,8 +243,8 @@ function appearancePage() {
       </div>
       <div>
         <div class="flex justify-between text-[13.5px]"><b>${esc(t('surface_opacity'))}</b><span id="opValLabel" class="font-mono font-semibold" style="color:var(--accent)">${opVal}%</span></div>
-        <input type="range" min="20" max="100" value="${opVal}" class="set-range mt-2" style="--fill:${((opVal - 20) / 80 * 100).toFixed(0)}%"
-          oninput="draft.surface_opacity=+this.value;applyAppearance(draft);this.style.setProperty('--fill',((this.value-20)/80*100)+'%');document.getElementById('opValLabel').textContent=this.value+'%';updateSaveBar()">
+        <input type="range" min="15" max="95" value="${opVal}" class="set-range mt-2" style="--fill:${((opVal - 15) / 80 * 100).toFixed(0)}%"
+          oninput="draft.surface_opacity=+this.value;applyAppearance(draft);this.style.setProperty('--fill',((this.value-15)/80*100)+'%');document.getElementById('opValLabel').textContent=this.value+'%';updateSaveBar()">
       </div>
     </div>
   </div>`;
