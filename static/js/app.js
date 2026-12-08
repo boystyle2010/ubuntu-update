@@ -65,6 +65,8 @@ function applyTheme(theme) {
   localStorage.setItem('uu_theme', tVal);
   const dark = tVal === 'dark' || (tVal === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#090e1a' : '#eef2f7');
 }
 
 function applySoft(on) {
@@ -243,20 +245,24 @@ function renderList() {
       ? `<span class="block h-11 w-11 shrink-0 overflow-hidden rounded-[13px] shadow-sm">${svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</span>`
       : `<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] text-[17px] font-bold text-white shadow-sm" style="background:${gradFor(p.name)}">${esc(p.name[0].toUpperCase())}</div>`;
 
-    return `<div class="flex items-center gap-3.5 px-4 py-3.5 ${i ? 'border-t' : ''}" style="${i ? 'border-color:var(--divider)' : ''}">
-      ${iconHtml}
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-1.5">
-          <span class="truncate text-[15px] font-bold">${esc(p.name)}</span>
-          ${p.security ? `<span class="shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-bold text-rose-500">${esc(t('security_badge'))}</span>` : ''}
+    return `<div class="px-4 py-3.5 ${i ? 'border-t' : ''}" style="${i ? 'border-color:var(--divider)' : ''}">
+      <div class="flex items-center gap-3">
+        ${iconHtml}
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="truncate text-[15px] font-bold">${esc(p.name)}</span>
+            ${p.security ? `<span class="shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-bold text-rose-500">${esc(t('security_badge'))}</span>` : ''}
+          </div>
         </div>
-        <div class="mt-1 font-mono text-[12px] leading-relaxed break-all opacity-75">
-          ${esc(p.current)} <span class="opacity-50">→</span> <span class="ver-new">${esc(p.new)}</span>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius px-3 py-1.5 text-xs font-semibold opacity-75 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
+          <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius px-3.5 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
         </div>
       </div>
-      <div class="flex shrink-0 items-center gap-1.5">
-        <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius px-3 py-1.5 text-xs font-semibold opacity-75 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
-        <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius px-3.5 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
+      <div class="mt-2.5 flex items-center gap-2 overflow-x-auto pl-[56px] font-mono text-[12px] whitespace-nowrap">
+        <span class="opacity-65">${esc(p.current)}</span>
+        <span class="opacity-45">→</span>
+        <span class="ver-new">${esc(p.new)}</span>
       </div>
     </div>`;
   }).join('');
