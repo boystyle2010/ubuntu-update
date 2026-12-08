@@ -251,7 +251,12 @@ body.soft .orb { display: none; }
   background: var(--bg-base);
   color: var(--text-main);
   padding-top: env(safe-area-inset-top, 0px);
-  border-left: 1px solid var(--glass-border);
+  border-left: 0;
+}
+@media (min-width: 640px) {
+  .settings-sheet {
+    border-left: 1px solid var(--glass-border);
+  }
 }
 .set-group-label {
   font-size: 11.5px;
