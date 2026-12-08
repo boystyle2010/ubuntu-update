@@ -126,7 +126,12 @@ function render() {
   const s = current;
   document.getElementById('count').textContent = (s.packages || []).length;
   document.getElementById('secCount').textContent = s.security_count ?? (s.packages || []).filter(p => p.security).length;
-  document.getElementById('hostInfo').textContent = s.host || '—';
+
+  const hostParts = (s.host || '—').split(' - ');
+  const hnEl = document.getElementById('hostName');
+  const hoEl = document.getElementById('hostOS');
+  if (hnEl) hnEl.textContent = hostParts[0] || '—';
+  if (hoEl) hoEl.textContent = hostParts[1] || 'Ubuntu Server';
 
   const modeText = s.mode_code === 'host' ? t('mode_host') : (s.mode_code === 'container' ? t('mode_container') : (s.mode || ''));
   document.getElementById('modeInfo').textContent = modeText;
@@ -239,30 +244,32 @@ function renderList() {
     return;
   }
 
-  list.innerHTML = pkgs.map((p, i) => {
+list.innerHTML = pkgs.map((p, i) => {
     const svg = appIconSvg(p.name);
     const iconHtml = svg
       ? `<span class="block h-11 w-11 shrink-0 overflow-hidden rounded-[13px] shadow-sm">${svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</span>`
       : `<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] text-[17px] font-bold text-white shadow-sm" style="background:${gradFor(p.name)}">${esc(p.name[0].toUpperCase())}</div>`;
 
     return `<div class="px-4 py-3.5 ${i ? 'border-t' : ''}" style="${i ? 'border-color:var(--divider)' : ''}">
-      <div class="flex items-center gap-3">
-        ${iconHtml}
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="truncate text-[15px] font-bold">${esc(p.name)}</span>
-            ${p.security ? `<span class="shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-bold text-rose-500">${esc(t('security_badge'))}</span>` : ''}
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          ${iconHtml}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="truncate text-[15px] font-bold">${esc(p.name)}</span>
+              ${p.security ? `<span class="shrink-0 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-bold text-rose-500">${esc(t('security_badge'))}</span>` : ''}
+            </div>
+            <div class="mt-1.5 flex items-center gap-1.5 overflow-x-auto font-mono text-[11.5px] whitespace-nowrap">
+              <span class="opacity-60">${esc(p.current)}</span>
+              <span class="opacity-40">→</span>
+              <span class="ver-new">${esc(p.new)}</span>
+            </div>
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-          <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius px-3 py-1.5 text-xs font-semibold opacity-75 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
-          <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius px-3.5 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
+        <div class="flex shrink-0 items-center justify-end gap-2 pl-[56px] sm:pl-0">
+          <button onclick="holdPkg('${esc(p.name)}')" class="btn-ios pill-radius flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-semibold opacity-80 hover:opacity-100" style="background:var(--surface-subtle)">${esc(t('hold'))}</button>
+          <button onclick="upgradeOne('${esc(p.name)}')" class="btn-ios btn-accent pill-radius flex-1 sm:flex-none px-4 py-1.5 text-xs font-semibold text-white">${esc(t('update'))}</button>
         </div>
-      </div>
-      <div class="mt-2.5 flex items-center gap-2 overflow-x-auto pl-[56px] font-mono text-[12px] whitespace-nowrap">
-        <span class="opacity-65">${esc(p.current)}</span>
-        <span class="opacity-45">→</span>
-        <span class="ver-new">${esc(p.new)}</span>
       </div>
     </div>`;
   }).join('');
@@ -337,6 +344,5 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSettings();
 });
 
-checkPWAInstalled();
 refresh();
 setInterval(refresh, 3000);
