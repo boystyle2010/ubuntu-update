@@ -431,3 +431,287 @@ async function saveSettings() {
     showToast(t('save_failed'));
   }
 }
+
+/* ===== 1. Disk & Junk Cleaner ===== */
+let cleanerState = { loading: false, cleaning: false, report: null, selected: new Set(['apt_cache', 'apt_autoremove', 'journal', 'old_logs', 'tmp_files']), lastFreed: '' };
+
+async function openCleanerPage() {
+  settingsPage = 'cleaner';
+  cleanerState.lastFreed = '';
+  renderSettings();
+  await scanCleanerUI();
+}
+
+async function scanCleanerUI() {
+  cleanerState.loading = true;
+  renderSettings();
+  try {
+    const r = await apiFetch('/api/cleaner/scan');
+    const d = await r.json();
+    if (d.ok && d.report) cleanerState.report = d.report;
+  } finally {
+    cleanerState.loading = false;
+    renderSettings();
+  }
+}
+
+function toggleJunkItem(id) {
+  if (cleanerState.selected.has(id)) cleanerState.selected.delete(id);
+  else cleanerState.selected.add(id);
+  renderSettings();
+}
+
+function fmtBytesJS(b) {
+  if (!b || b <= 0) return '0 B';
+  if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+  if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+  if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+  return b + ' B';
+}
+
+function cleanerPage() {
+  const rep = cleanerState.report;
+  if (cleanerState.loading && !rep) {
+    return subHeader(t('cleaner_title')) + `<div class="set-card mt-5 p-8 text-center text-sm opacity-70">${esc(t('cleaner_scanning'))}</div></div>`;
+  }
+  const disk = (rep && rep.disk) || { used_percent: 0, total: '—', used: '—', free: '—' };
+  const items = (rep && rep.items) || [];
+  let selBytes = 0;
+  items.forEach(it => { if (cleanerState.selected.has(it.id)) selBytes += it.bytes; });
+
+  const itemMeta = (it) => {
+    const map = {
+      apt_cache: [t('junk_apt_cache'), t('junk_apt_cache_sub')],
+      apt_autoremove: [t('junk_apt_autoremove'), tf('junk_apt_autoremove_sub', { n: it.count || 0 })],
+      journal: [t('junk_journal'), t('junk_journal_sub')],
+      old_logs: [t('junk_old_logs'), t('junk_old_logs_sub')],
+      tmp_files: [t('junk_tmp_files'), t('junk_tmp_files_sub')],
+    };
+    return map[it.id] || [it.id, ''];
+  };
+
+  return subHeader(t('cleaner_title')) + `
+    ${cleanerState.lastFreed ? `<div class="set-card mt-4 border-emerald-500/40 bg-emerald-500/12 px-4 py-3 text-center text-[13px] font-bold text-emerald-500">✓ ${esc(tf('cleaner_freed_toast', { size: cleanerState.lastFreed }))}</div>` : ''}
+
+    <div class="set-card mt-5 p-4">
+      <div class="flex items-center justify-between">
+        <b class="text-[14px]">${esc(t('cleaner_disk'))}</b>
+        <span class="font-mono text-xs font-bold" style="color:var(--accent)">${disk.used_percent.toFixed(1)}%</span>
+      </div>
+      <div class="mt-2.5 h-2.5 w-full overflow-hidden rounded-full" style="background:var(--surface-subtle)">
+        <div class="h-full rounded-full transition-all duration-500" style="width:${Math.min(100, disk.used_percent).toFixed(1)}%;background:linear-gradient(90deg,var(--accent-2),var(--accent))"></div>
+      </div>
+      <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+        <div class="rounded-xl py-2" style="background:var(--surface-subtle)"><span class="block opacity-60">${esc(t('cleaner_used'))}</span><b class="mt-0.5 block font-mono">${esc(disk.used)}</b></div>
+        <div class="rounded-xl py-2" style="background:var(--surface-subtle)"><span class="block opacity-60">${esc(t('cleaner_free'))}</span><b class="mt-0.5 block font-mono text-emerald-500">${esc(disk.free)}</b></div>
+        <div class="rounded-xl py-2" style="background:var(--surface-subtle)"><span class="block opacity-60">${esc(t('cleaner_total_junk'))}</span><b class="mt-0.5 block font-mono text-amber-500">${esc(rep ? rep.total_junk : '0 B')}</b></div>
+      </div>
+    </div>
+
+    <div class="set-card mt-4">
+      ${items.map(it => {
+        const [title, sub] = itemMeta(it);
+        const on = cleanerState.selected.has(it.id);
+        return `<div class="set-row" style="cursor:default">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <b class="truncate text-[14px]">${esc(title)}</b>
+              <span class="shrink-0 font-mono text-xs font-bold" style="color:${it.bytes > 0 ? 'var(--accent)' : 'var(--text-muted)'}">${esc(it.size)}</span>
+            </div>
+            <small class="truncate">${esc(sub)}</small>
+          </div>
+          <button class="set-toggle accent ${on ? 'on' : ''}" onclick="toggleJunkItem('${it.id}')"></button>
+        </div>`;
+      }).join('')}
+    </div>
+
+    <div class="mt-5 flex gap-2.5">
+      <button onclick="scanCleanerUI()" ${cleanerState.loading || cleanerState.cleaning ? 'disabled' : ''} class="btn-ios ctrl-radius px-4 py-3 text-sm font-semibold" style="background:var(--surface-subtle)">${esc(t('cleaner_rescan'))}</button>
+      <button onclick="runCleanerUI()" ${cleanerState.cleaning || cleanerState.selected.size === 0 ? 'disabled' : ''} class="btn-ios btn-accent ctrl-radius flex-1 py-3 text-sm font-semibold text-white">
+        ${cleanerState.cleaning ? esc(t('cleaner_cleaning')) : esc(tf('cleaner_run', { size: fmtBytesJS(selBytes) }))}
+      </button>
+    </div>
+  </div>`;
+}
+
+async function runCleanerUI() {
+  const ids = Array.from(cleanerState.selected);
+  if (!ids.length) return;
+  cleanerState.cleaning = true;
+  renderSettings();
+  try {
+    const r = await apiFetch('/api/cleaner/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    });
+    const d = await r.json();
+    if (r.ok && d.ok) {
+      cleanerState.report = d.report;
+      cleanerState.lastFreed = d.freed;
+      showToast(tf('cleaner_freed_toast', { size: d.freed }));
+      refresh();
+    }
+  } finally {
+    cleanerState.cleaning = false;
+    renderSettings();
+  }
+}
+
+/* ===== 2. Account Security & 2FA OTP ===== */
+let secState = { username: 'admin', totp_enabled: false, setupSecret: '', setupUrl: '' };
+
+async function openSecurityPage() {
+  settingsPage = 'security';
+  secState.setupSecret = '';
+  secState.setupUrl = '';
+  renderSettings();
+  try {
+    const r = await apiFetch('/api/auth/info');
+    const d = await r.json();
+    if (d.ok) {
+      secState.username = d.username || 'admin';
+      secState.totp_enabled = !!d.totp_enabled;
+      renderSettings();
+    }
+  } catch {}
+}
+
+function buildQRSvg(text) {
+  if (typeof qrcode === 'undefined' || !text) return '';
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ scalable: true, margin: 2 });
+  } catch { return ''; }
+}
+
+function securityPage() {
+  const qrSvg = secState.setupUrl ? buildQRSvg(secState.setupUrl) : '';
+  return subHeader(t('security_title')) + `
+    <p class="set-group-label">${esc(t('cred_section'))}</p>
+    <div class="set-card space-y-3 p-4">
+      <div>
+        <label class="mb-1 block text-xs font-semibold opacity-65">${esc(t('new_user'))}</label>
+        <input id="secNewUser" type="text" value="${esc(secState.username)}" class="ios-input w-full px-3.5 py-2.5 text-sm">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold opacity-65">${esc(t('cur_pass'))}</label>
+        <input id="secCurPass" type="password" autocomplete="current-password" class="ios-input w-full px-3.5 py-2.5 text-sm" placeholder="••••••••">
+      </div>
+      <div>
+        <label class="mb-1 block text-xs font-semibold opacity-65">${esc(t('new_pass'))}</label>
+        <input id="secNewPass" type="password" autocomplete="new-password" class="ios-input w-full px-3.5 py-2.5 text-sm" placeholder="••••••••">
+      </div>
+      <button onclick="saveCredentialsUI()" class="btn-ios btn-accent ctrl-radius w-full py-2.5 text-sm font-semibold text-white">${esc(t('update_cred'))}</button>
+    </div>
+
+    <p class="set-group-label flex items-center justify-between">
+      <span>${esc(t('otp_section'))}</span>
+      <span class="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${secState.totp_enabled ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 opacity-70'}" style="text-transform:none">${esc(secState.totp_enabled ? t('otp_on') : t('otp_off'))}</span>
+    </p>
+    <div class="set-card space-y-3.5 p-4">
+      <p class="text-[13px] leading-relaxed opacity-75">${esc(t('otp_desc'))}</p>
+
+      ${!secState.totp_enabled && !secState.setupSecret ? `
+        <button onclick="startOTPSetupUI()" class="btn-ios btn-accent ctrl-radius w-full py-2.5 text-sm font-semibold text-white">${esc(t('otp_setup_btn'))}</button>
+      ` : ''}
+
+      ${!secState.totp_enabled && secState.setupSecret ? `
+        <p class="text-xs leading-relaxed opacity-80">${esc(t('otp_scan_hint'))}</p>
+        ${qrSvg ? `<div class="mx-auto h-44 w-44 overflow-hidden rounded-2xl bg-white p-2 shadow-md">${qrSvg}</div>` : ''}
+        <div class="flex items-center gap-2 rounded-xl px-3 py-2" style="background:var(--surface-subtle)">
+          <code class="flex-1 truncate font-mono text-xs font-bold">${esc(secState.setupSecret)}</code>
+          <button onclick="copyOTPSecret()" class="text-xs font-bold" style="color:var(--accent)">${esc(t('otp_copy'))}</button>
+        </div>
+        <div class="flex gap-2">
+          <input id="otpEnableCode" type="text" inputmode="numeric" maxlength="6" placeholder="${esc(t('otp_code_ph'))}" class="ios-input flex-1 px-3.5 py-2.5 text-center font-mono text-base font-bold tracking-widest">
+          <button onclick="confirmOTPEnableUI()" class="btn-ios btn-accent ctrl-radius px-4 py-2.5 text-sm font-semibold text-white">${esc(t('otp_activate'))}</button>
+        </div>
+      ` : ''}
+
+      ${secState.totp_enabled ? `
+        <div class="space-y-2.5 pt-1">
+          <input id="otpDisPass" type="password" placeholder="${esc(t('cur_pass'))}" class="ios-input w-full px-3.5 py-2.5 text-sm">
+          <input id="otpDisCode" type="text" inputmode="numeric" maxlength="6" placeholder="${esc(t('otp_code_ph'))}" class="ios-input w-full px-3.5 py-2.5 text-center font-mono text-base font-bold tracking-widest">
+          <button onclick="disableOTPUI()" class="btn-ios ctrl-radius w-full bg-rose-500 py-2.5 text-sm font-semibold text-white">${esc(t('otp_disable_btn'))}</button>
+        </div>
+      ` : ''}
+    </div>
+  </div>`;
+}
+
+async function saveCredentialsUI() {
+  const curPass = (document.getElementById('secCurPass') || {}).value || '';
+  const newUser = (document.getElementById('secNewUser') || {}).value || '';
+  const newPass = (document.getElementById('secNewPass') || {}).value || '';
+  const r = await apiFetch('/api/auth/credentials', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: curPass, new_username: newUser, new_password: newPass })
+  });
+  const d = await r.json();
+  if (r.ok && d.ok) {
+    secState.username = d.username;
+    showToast(t('cred_saved'));
+    renderSettings();
+    refresh();
+  } else {
+    const map = { wrong_password: t('err_wrong_pass'), invalid_username: t('err_invalid_user'), weak_password: t('err_weak_pass') };
+    showToast(map[d.error] || t('save_failed'));
+  }
+}
+
+async function startOTPSetupUI() {
+  const r = await apiFetch('/api/auth/otp/setup', { method: 'POST' });
+  const d = await r.json();
+  if (r.ok && d.ok) {
+    secState.setupSecret = d.secret;
+    secState.setupUrl = d.otpauth_url;
+    renderSettings();
+  }
+}
+
+function copyOTPSecret() {
+  if (navigator.clipboard && secState.setupSecret) {
+    navigator.clipboard.writeText(secState.setupSecret).then(() => showToast(t('otp_copied')));
+  }
+}
+
+async function confirmOTPEnableUI() {
+  const code = (document.getElementById('otpEnableCode') || {}).value || '';
+  const r = await apiFetch('/api/auth/otp/enable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  });
+  const d = await r.json();
+  if (r.ok && d.ok) {
+    secState.totp_enabled = true;
+    secState.setupSecret = '';
+    secState.setupUrl = '';
+    showToast(t('otp_enabled_toast'));
+    renderSettings();
+  } else {
+    showToast(t('otp_invalid'));
+  }
+}
+
+async function disableOTPUI() {
+  const curPass = (document.getElementById('otpDisPass') || {}).value || '';
+  const code = (document.getElementById('otpDisCode') || {}).value || '';
+  const r = await apiFetch('/api/auth/otp/disable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: curPass, code })
+  });
+  const d = await r.json();
+  if (r.ok && d.ok) {
+    secState.totp_enabled = false;
+    showToast(t('otp_disabled_toast'));
+    renderSettings();
+  } else {
+    showToast(d.error === 'wrong_password' ? t('err_wrong_pass') : t('otp_invalid'));
+  }
+}
