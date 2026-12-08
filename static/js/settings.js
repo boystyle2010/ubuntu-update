@@ -140,9 +140,8 @@ function renderSettings() {
         <h2 class="text-[28px] font-bold tracking-tight">${esc(t('settings'))}</h2>
         <p class="mt-0.5 text-[13.5px] opacity-65">${esc(t('settings_sub'))}</p>
       </div>
-      <button onclick="closeSettings()" class="btn-glass-icon text-lg" aria-label="Close">×</button>
+      <button onclick="closeSettings()" class="btn-glass-icon" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button> // <-- SỬA
     </div>
-
     <div class="set-card mt-5">
       <div class="set-row" style="cursor:default">
         <span class="set-tile indigo">${uiIcon('moon', 'h-5 w-5')}</span>
