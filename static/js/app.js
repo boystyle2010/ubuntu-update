@@ -91,10 +91,18 @@ function render() {
   document.getElementById('modeBadgeText').textContent = host ? 'HOST' : 'CONTAINER';
   document.getElementById('modeBadge').className = 'badge ' + (host ? 'b-ok' : 'b-warn');
 
-  document.getElementById('kernel').textContent = s.kernel || '—';
-  document.getElementById('uptime').textContent = shortUptime(s.uptime);
-  document.getElementById('kernel').title = s.kernel || '';
-  document.getElementById('disk').textContent = s.disk_free ? `${s.disk_free} ${t('disk_free_suffix')}` : '—';
+  // Host tiles: a short value on one line + a small second line, never wrapped
+  const setTile = (id, main, sub, title) => {
+    const el = document.getElementById(id);
+    el.textContent = main || '—';
+    el.title = title || '';
+    document.getElementById(id + 'Sub').textContent = sub || '\u00a0';
+  };
+  const km = (s.kernel || '').match(/^(\d+\.\d+(?:\.\d+)?(?:-\d+)?)[-.+_]?(.*)$/);
+  setTile('kernel', km ? km[1] : s.kernel, km ? km[2] : '', s.kernel);
+  const up = shortUptime(s.uptime).split(' · ');
+  setTile('uptime', up[0], up.slice(1).join(' '), s.uptime);
+  setTile('disk', s.disk_free, s.disk_free ? t('disk_free_suffix') : '', '');
   document.getElementById('lastCheck').textContent = s.last_check || t('never');
 
   let stateText = t('ready');
@@ -168,10 +176,10 @@ function render() {
 function shortUptime(u) {
   if (!u) return '—';
   const vi = currentLang() === 'vi';
-  const units = vi ? { year: 'năm', month: 'tháng', week: 'tuần', day: 'ngày', hour: 'giờ', minute: 'phút' } : { year: 'y', month: 'mo', week: 'w', day: 'd', hour: 'h', minute: 'm' };
+  const units = { year: 'năm', month: 'tháng', week: 'tuần', day: 'ngày', hour: 'giờ', minute: 'phút' };
   const parts = [];
-  for (const m of u.matchAll(/(\d+)\s+(year|month|week|day|hour|minute)s?/g)) parts.push(m[1] + (vi ? ' ' : '') + units[m[2]]);
-  return parts.slice(0, 2).join(' ') || u.replace(/^up\s+/, '');
+  for (const m of u.matchAll(/(\d+)\s+(year|month|week|day|hour|minute)s?/g)) parts.push(m[1] + ' ' + (vi ? units[m[2]] : m[2] + (m[1] === '1' ? '' : 's')));
+  return parts.slice(0, 2).join(' · ') || u.replace(/^up\s+/, '');
 }
 
 function spinner() {

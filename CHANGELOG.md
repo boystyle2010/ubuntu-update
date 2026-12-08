@@ -10,6 +10,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pushes to `main` now publish the `edge` image; `latest` is only published by releases.
 
 ### Fixed
+- Host tiles (kernel / disk / uptime) no longer wrap: short value on one line with a small second line (e.g. `7.0.0-38` / `generic`).
+- Redesigned the default-password and reboot-required notices: tinted card, readable text and a full-width action button.
 - Home page wallpaper was hidden behind the page background (only black was visible).
 - Settings wallpaper did not reach the bottom of the screen behind Safari's toolbar on iPhone.
 - Image now carries OCI labels (version, source), so AppManager Pro and other update checkers show the real version instead of `latest`.

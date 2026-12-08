@@ -173,6 +173,11 @@ html.light .glass-ctl {
   box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.7), 0 0 0 .5px rgba(15,23,42,.1), 0 8px 18px -12px rgba(15,23,42,.35);
 }
 .tile { border-radius: var(--r-tile); background: var(--subtle); }
+/* Notice cards (default password, reboot required): tinted glass + coloured rim */
+.glass.notice { --n: 244,63,94; background-image: linear-gradient(180deg, rgba(var(--n),.18), rgba(var(--n),.05) 70%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(var(--n),.34), 0 18px 40px -24px rgba(0,0,0,.7); }
+.glass.notice.n-amber { --n: 245,158,11; }
+html.light .glass.notice { background-image: linear-gradient(180deg, rgba(var(--n),.14), rgba(var(--n),.04) 70%); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(var(--n),.38), 0 18px 36px -20px rgba(15,23,42,.25); }
 .r-card { border-radius: var(--r-card) !important; }
 .r-tile { border-radius: var(--r-tile) !important; }
 .r-ctl  { border-radius: var(--r-ctl) !important; }
