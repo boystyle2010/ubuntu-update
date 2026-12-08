@@ -168,11 +168,12 @@ function renderSettings() {
     <p class="set-group-label">${esc(t('general'))}</p>
     <div class="set-card">
       ${setRow('gear', 'amber', t('general_row'), intervalSub, "goSettingsPage('general')")}
-      ${setRow('database', 'green', t('cleanup_row'), t('cleanup_sub'), "cleanUp()")}
+      ${setRow('database', 'green', t('cleaner_title'), t('cleaner_sub'), "openCleanerPage()")}
     </div>
 
     <p class="set-group-label">${esc(t('account'))}</p>
     <div class="set-card">
+      ${setRow('shield', 'blue', t('security_title'), t('security_sub'), "openSecurityPage()")}
       ${setRow('info', 'indigo', t('about'), `Ubuntu Update • ${current.app_version || 'dev'}${current.app_update_avail ? ' • ' + current.latest_version : ''}`, "goSettingsPage('about')", current.app_update_avail ? `<span class="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">NEW</span>` : '')}
       ${current.auth_enabled ? setRow('lock', 'red', t('logout'), t('logout_sub'), "logout()") : ''}
     </div>
