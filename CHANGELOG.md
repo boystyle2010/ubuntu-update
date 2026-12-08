@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.5.2] - 2026-12-08
+
 ### Changed
 - Wallpapers use a tinted base colour like Home OS / AppManager Pro (e.g. navy `#090f1d` instead of pure black) with glows spread down to the bottom edge, so the page fills the whole screen on iPhone, including the strip behind Safari's floating toolbar.
 
