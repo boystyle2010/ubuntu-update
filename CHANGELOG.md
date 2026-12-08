@@ -5,77 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v0.3.2] - 2026-12-08
+## [v0.4.0] - 2026-12-07
 
-### Changed
+Disk & Junk Cleaner, PBKDF2-SHA256 credential management, and 2FA OTP authentication.
 
-- Release v0.3.2
+### Added
+- **Disk & Junk Cleaner:** Inspect host disk usage (used, free, percentage) and selectively clean 5 safe categories (APT cache, unused `autoremove` packages, systemd journal logs, old rotated logs, and stale `/tmp` files) with freed-space reporting.
+- **Account Management:** Change username and password directly in **Settings → Security & Login**, persisted to `data/auth.json` (with `RESET_AUTH=1` recovery support).
+- **Two-Factor Authentication (2FA OTP):** Standard RFC 6238 TOTP support with client-side QR code setup, secret key copy, replay protection, and a 2-step OTP flow on `/login`.
 
-## [v0.3.1] - 2026-12-08
+### Security
+- **Encrypted Passwords:** Switched password storage to **PBKDF2-HMAC-SHA256** (210,000 iterations + 16-byte random salt) and automatically revoke other active sessions when the password is changed.
 
-### Changed
-
-- Release v0.3.1
-
-## [v0.3.0] - 2026-12-08
-
-### Changed
-
-- Release v0.3.0
-
-## [v0.2.9] - 2026-12-08
-
-### Changed
-
-- Release v0.2.9
-
-## [v0.2.8] - 2026-12-08
-
-### Changed
-
-- Release v0.2.8
-
-## [v0.2.7] - 2026-12-08
-
-### Changed
-
-- Release v0.2.7
-
-## [v0.2.6] - 2026-12-07
-
-### Changed
-
-- Release v0.2.6
-
-## [v0.2.5] - 2026-12-07
-
-### Changed
-
-- Release v0.2.5
-
-## [v0.2.4] - 2026-12-07
-
-### Changed
-
-- Release v0.2.4
-
-## [v0.2.3] - 2026-12-07
-
-### Changed
-
-- Release v0.2.3
-
-## [v0.2.2] - 2026-12-07
-
-### Changed
-
-- Release v0.2.2
-
-## [v0.2.1] - 2026-12-07
-
-### Changed
-
-- Release v0.2.1
+### Fixed
+- Removed the left border line on mobile in the Settings drawer and updated the English language flag to the US flag.
+- Blended top/bottom background edges on `/login` with the iOS status bar and reset scroll position to top when navigating to Settings sub-pages.
 
 ## [v0.2.0] - 2026-12-07
 
