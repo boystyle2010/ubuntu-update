@@ -1,14 +1,23 @@
 package main
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base32"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,12 +29,29 @@ const (
 	sessionTTL        = 24 * time.Hour
 	maxLoginAttempts  = 5
 	lockoutDuration   = 5 * time.Minute
+	pbkdf2Iterations  = 210000
+	otpTokenTTL       = 3 * time.Minute
 )
+
+type authConfig struct {
+	Username     string `json:"username"`
+	PasswordHash string `json:"password_hash"`
+	TOTPEnabled  bool   `json:"totp_enabled"`
+	TOTPSecret   string `json:"totp_secret,omitempty"`
+	LastTOTPStep int64  `json:"last_totp_step,omitempty"`
+}
 
 type sessionData struct {
 	Username  string    `json:"username"`
 	CSRFToken string    `json:"csrf_token"`
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type pendingOTPLogin struct {
+	Username  string
+	Remember  bool
+	IP        string
+	ExpiresAt time.Time
 }
 
 type loginAttempt struct {
@@ -34,20 +60,178 @@ type loginAttempt struct {
 }
 
 var (
-	authUsername = func() string {
-		if u := strings.TrimSpace(os.Getenv("UPDATE_GUI_USERNAME")); u != "" {
-			return u
-		}
-		return "admin"
-	}()
-	sessMu   sync.Mutex
-	sessions = map[string]sessionData{}
+	userRe = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,32}$`)
+
+	credMu       sync.Mutex
+	creds        authConfig
+	pendingSetup string // temporary TOTP secret awaiting verification
+
+	sessMu      sync.Mutex
+	sessions    = map[string]sessionData{}
+	otpSessions = map[string]pendingOTPLogin{}
 
 	rateMu   sync.Mutex
 	attempts = map[string]*loginAttempt{}
 )
 
+// ---------- PBKDF2-HMAC-SHA256 (Pure Go stdlib, OWASP-compliant) ----------
+
+func pbkdf2SHA256(pass, salt []byte, iter, keyLen int) []byte {
+	prf := func(data []byte) []byte {
+		h := hmac.New(sha256.New, pass)
+		h.Write(data)
+		return h.Sum(nil)
+	}
+	hashLen := sha256.Size
+	numBlocks := (keyLen + hashLen - 1) / hashLen
+	dk := make([]byte, 0, numBlocks*hashLen)
+	for block := 1; block <= numBlocks; block++ {
+		buf := make([]byte, len(salt)+4)
+		copy(buf, salt)
+		binary.BigEndian.PutUint32(buf[len(salt):], uint32(block))
+		u := prf(buf)
+		out := make([]byte, len(u))
+		copy(out, u)
+		for i := 1; i < iter; i++ {
+			u = prf(u)
+			for j := range out {
+				out[j] ^= u[j]
+			}
+		}
+		dk = append(dk, out...)
+	}
+	return dk[:keyLen]
+}
+
+func hashPassword(plain string) string {
+	salt := make([]byte, 16)
+	_, _ = rand.Read(salt)
+	dk := pbkdf2SHA256([]byte(plain), salt, pbkdf2Iterations, 32)
+	return fmt.Sprintf("pbkdf2_sha256$%d$%s$%s", pbkdf2Iterations, hex.EncodeToString(salt), hex.EncodeToString(dk))
+}
+
+func verifyPassword(plain, encoded string) bool {
+	parts := strings.Split(encoded, "$")
+	if len(parts) != 4 || parts[0] != "pbkdf2_sha256" {
+		return false
+	}
+	iter, err := strconv.Atoi(parts[1])
+	if err != nil || iter < 10000 {
+		return false
+	}
+	salt, err := hex.DecodeString(parts[2])
+	if err != nil {
+		return false
+	}
+	expected, err := hex.DecodeString(parts[3])
+	if err != nil {
+		return false
+	}
+	actual := pbkdf2SHA256([]byte(plain), salt, iter, len(expected))
+	return subtle.ConstantTimeCompare(actual, expected) == 1
+}
+
+// ---------- TOTP (RFC 6238, 6 digits, 30s period) ----------
+
+func generateTOTPSecret() string {
+	b := make([]byte, 20)
+	_, _ = rand.Read(b)
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
+}
+
+func totpAt(secret string, counter int64) (string, error) {
+	clean := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(secret), " ", ""))
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(clean)
+	if err != nil {
+		return "", err
+	}
+	var msg [8]byte
+	binary.BigEndian.PutUint64(msg[:], uint64(counter))
+	mac := hmac.New(sha1.New, key)
+	mac.Write(msg[:])
+	sum := mac.Sum(nil)
+	offset := sum[len(sum)-1] & 0x0f
+	code := (binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff) % 1000000
+	return fmt.Sprintf("%06d", code), nil
+}
+
+func verifyTOTPCode(secret, input string, lastStep int64) (int64, bool) {
+	code := strings.ReplaceAll(strings.TrimSpace(input), " ", "")
+	if len(code) != 6 {
+		return 0, false
+	}
+	nowStep := time.Now().Unix() / 30
+	for _, delta := range []int64{-1, 0, 1} {
+		step := nowStep + delta
+		if step <= lastStep {
+			continue
+		}
+		expected, err := totpAt(secret, step)
+		if err != nil {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(code), []byte(expected)) == 1 {
+			return step, true
+		}
+	}
+	return 0, false
+}
+
+// ---------- Auth & Session Persistence ----------
+
+func authFile() string     { return filepath.Join("data", "auth.json") }
 func sessionsFile() string { return filepath.Join("data", "sessions.json") }
+
+func isAuthEnabled() bool {
+	credMu.Lock()
+	defer credMu.Unlock()
+	return creds.PasswordHash != ""
+}
+
+func saveAuthConfig() {
+	credMu.Lock()
+	snap := creds
+	credMu.Unlock()
+	_ = os.MkdirAll("data", 0700)
+	b, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(authFile(), b, 0600)
+}
+
+func initAuthConfig() {
+	envUser := strings.TrimSpace(os.Getenv("UPDATE_GUI_USERNAME"))
+	if envUser == "" {
+		envUser = "admin"
+	}
+	envPass := os.Getenv("UPDATE_GUI_PASSWORD")
+	forceReset := os.Getenv("RESET_AUTH") == "1"
+
+	if !forceReset {
+		if b, err := os.ReadFile(authFile()); err == nil {
+			var loaded authConfig
+			if err := json.Unmarshal(b, &loaded); err == nil && loaded.Username != "" {
+				credMu.Lock()
+				creds = loaded
+				credMu.Unlock()
+				return
+			}
+		}
+	}
+
+	credMu.Lock()
+	creds = authConfig{
+		Username: envUser,
+	}
+	if envPass != "" {
+		creds.PasswordHash = hashPassword(envPass)
+	}
+	credMu.Unlock()
+	if envPass != "" {
+		saveAuthConfig()
+	}
+}
 
 func loadSessions() {
 	b, err := os.ReadFile(sessionsFile())
@@ -88,6 +272,7 @@ func saveSessions() {
 }
 
 func init() {
+	initAuthConfig()
 	loadSessions()
 	go func() {
 		for range time.Tick(30 * time.Minute) {
@@ -100,6 +285,11 @@ func init() {
 					changed = true
 				}
 			}
+			for k, v := range otpSessions {
+				if now.After(v.ExpiresAt) {
+					delete(otpSessions, k)
+				}
+			}
 			sessMu.Unlock()
 			if changed {
 				saveSessions()
@@ -107,6 +297,8 @@ func init() {
 		}
 	}()
 }
+
+// ---------- Helpers & Middlewares ----------
 
 func randomToken(nBytes int) string {
 	b := make([]byte, nBytes)
@@ -192,7 +384,7 @@ func securityHeaders(next http.Handler) http.Handler {
 
 func requirePageAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if password == "" {
+		if !isAuthEnabled() {
 			if _, err := r.Cookie(csrfCookieName); err != nil {
 				setAuthCookies(w, r, "", randomToken(24), int(sessionTTL.Seconds()))
 			}
@@ -209,7 +401,7 @@ func requirePageAuth(next http.HandlerFunc) http.HandlerFunc {
 
 func requireAPIAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if password != "" {
+		if isAuthEnabled() {
 			sess, ok := getValidSession(r)
 			if !ok {
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -240,8 +432,27 @@ func requireAPIAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func recordAuthFail(ip string) (bool, int) {
+	rateMu.Lock()
+	defer rateMu.Unlock()
+	att, exists := attempts[ip]
+	if !exists || time.Now().After(att.LockedEnd) {
+		att = &loginAttempt{}
+		attempts[ip] = att
+	}
+	att.Count++
+	if att.Count >= maxLoginAttempts {
+		att.LockedEnd = time.Now().Add(lockoutDuration)
+		att.Count = 0
+		return true, int(lockoutDuration.Seconds())
+	}
+	return false, 0
+}
+
+// ---------- Login / Logout Handlers ----------
+
 func handleLoginPage(w http.ResponseWriter, r *http.Request) {
-	if password == "" {
+	if !isAuthEnabled() {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
@@ -287,6 +498,28 @@ func handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func issueSession(w http.ResponseWriter, r *http.Request, username string, remember bool, ip string) {
+	ttl := sessionTTL
+	if remember {
+		ttl = 7 * 24 * time.Hour
+	}
+	sid := randomToken(32)
+	csrf := randomToken(24)
+
+	sessMu.Lock()
+	sessions[sid] = sessionData{
+		Username:  username,
+		CSRFToken: csrf,
+		ExpiresAt: time.Now().Add(ttl),
+	}
+	sessMu.Unlock()
+	saveSessions()
+
+	setAuthCookies(w, r, sid, csrf, int(ttl.Seconds()))
+	addLog("Login succeeded from " + ip)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -296,8 +529,7 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 
 	rateMu.Lock()
-	att, exists := attempts[ip]
-	if exists && time.Now().Before(att.LockedEnd) {
+	if att, ok := attempts[ip]; ok && time.Now().Before(att.LockedEnd) {
 		remain := int(time.Until(att.LockedEnd).Seconds()) + 1
 		rateMu.Unlock()
 		w.WriteHeader(http.StatusTooManyRequests)
@@ -310,6 +542,8 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 		Remember bool   `json:"remember"`
+		OTPToken string `json:"otp_token"`
+		OTPCode  string `json:"otp_code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -317,28 +551,70 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.Username)), []byte(authUsername)) == 1
-	passOK := subtle.ConstantTimeCompare([]byte(req.Password), []byte(password)) == 1
+	// Step 2: Verify TOTP code
+	if req.OTPToken != "" {
+		sessMu.Lock()
+		pend, ok := otpSessions[req.OTPToken]
+		if !ok || time.Now().After(pend.ExpiresAt) || pend.IP != ip {
+			delete(otpSessions, req.OTPToken)
+			sessMu.Unlock()
+			w.WriteHeader(http.StatusUnauthorized)
+			writeJSON(w, map[string]any{"ok": false, "error": "otp_expired"})
+			return
+		}
+		sessMu.Unlock()
 
-	if !userOK || !passOK {
+		credMu.Lock()
+		secret := creds.TOTPSecret
+		lastStep := creds.LastTOTPStep
+		credMu.Unlock()
+
+		step, valid := verifyTOTPCode(secret, req.OTPCode, lastStep)
+		if !valid {
+			locked, retry := recordAuthFail(ip)
+			time.Sleep(350 * time.Millisecond)
+			w.WriteHeader(http.StatusUnauthorized)
+			if locked {
+				writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
+			} else {
+				writeJSON(w, map[string]any{"ok": false, "error": "invalid_otp"})
+			}
+			return
+		}
+
+		credMu.Lock()
+		creds.LastTOTPStep = step
+		credMu.Unlock()
+		saveAuthConfig()
+
+		sessMu.Lock()
+		delete(otpSessions, req.OTPToken)
+		sessMu.Unlock()
+
 		rateMu.Lock()
-		if !exists || time.Now().After(att.LockedEnd) {
-			att = &loginAttempt{}
-			attempts[ip] = att
-		}
-		att.Count++
-		locked := false
-		if att.Count >= maxLoginAttempts {
-			att.LockedEnd = time.Now().Add(lockoutDuration)
-			att.Count = 0
-			locked = true
-		}
+		delete(attempts, ip)
 		rateMu.Unlock()
 
+		issueSession(w, r, pend.Username, pend.Remember, ip)
+		return
+	}
+
+	// Step 1: Verify Username + PBKDF2 Password
+	credMu.Lock()
+	cUser := creds.Username
+	cHash := creds.PasswordHash
+	totpOn := creds.TOTPEnabled && creds.TOTPSecret != ""
+	credMu.Unlock()
+
+	userOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.Username)), []byte(cUser)) == 1
+	passOK := verifyPassword(req.Password, cHash)
+
+	if !userOK || !passOK {
+		locked, retry := recordAuthFail(ip)
 		time.Sleep(350 * time.Millisecond)
 		w.WriteHeader(http.StatusUnauthorized)
 		if locked {
-			writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": int(lockoutDuration.Seconds())})
+			writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
 		} else {
 			writeJSON(w, map[string]any{"ok": false, "error": "invalid_credentials"})
 		}
@@ -349,25 +625,21 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 	delete(attempts, ip)
 	rateMu.Unlock()
 
-	ttl := sessionTTL
-	if req.Remember {
-		ttl = 7 * 24 * time.Hour
+	if totpOn {
+		tok := randomToken(24)
+		sessMu.Lock()
+		otpSessions[tok] = pendingOTPLogin{
+			Username:  cUser,
+			Remember:  req.Remember,
+			IP:        ip,
+			ExpiresAt: time.Now().Add(otpTokenTTL),
+		}
+		sessMu.Unlock()
+		writeJSON(w, map[string]any{"ok": false, "require_otp": true, "otp_token": tok})
+		return
 	}
-	sid := randomToken(32)
-	csrf := randomToken(24)
 
-	sessMu.Lock()
-	sessions[sid] = sessionData{
-		Username:  authUsername,
-		CSRFToken: csrf,
-		ExpiresAt: time.Now().Add(ttl),
-	}
-	sessMu.Unlock()
-	saveSessions()
-
-	setAuthCookies(w, r, sid, csrf, int(ttl.Seconds()))
-	addLog("Login succeeded from " + ip)
-	writeJSON(w, map[string]any{"ok": true})
+	issueSession(w, r, cUser, req.Remember, ip)
 }
 
 func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
@@ -382,5 +654,208 @@ func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
 		saveSessions()
 	}
 	setAuthCookies(w, r, "", "", -1)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ---------- Account Security APIs (Change Credentials & 2FA OTP) ----------
+
+func handleAuthInfo(w http.ResponseWriter, r *http.Request) {
+	credMu.Lock()
+	u := creds.Username
+	totp := creds.TOTPEnabled
+	enabled := creds.PasswordHash != ""
+	credMu.Unlock()
+	writeJSON(w, map[string]any{
+		"ok":           true,
+		"username":     u,
+		"totp_enabled": totp,
+		"auth_enabled": enabled,
+	})
+}
+
+func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	var req struct {
+		CurrentPassword string `json:"current_password"`
+		NewUsername     string `json:"new_username"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+
+	credMu.Lock()
+	if creds.PasswordHash != "" && !verifyPassword(req.CurrentPassword, creds.PasswordHash) {
+		credMu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"ok": false, "error": "wrong_password"})
+		return
+	}
+
+	newUser := strings.TrimSpace(req.NewUsername)
+	if newUser != "" {
+		if !userRe.MatchString(newUser) {
+			credMu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"ok": false, "error": "invalid_username"})
+			return
+		}
+		creds.Username = newUser
+	}
+
+	passChanged := false
+	if req.NewPassword != "" {
+		if len(req.NewPassword) < 6 {
+			credMu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"ok": false, "error": "weak_password"})
+			return
+		}
+		creds.PasswordHash = hashPassword(req.NewPassword)
+		passChanged = true
+	}
+	finalUser := creds.Username
+	credMu.Unlock()
+
+	saveAuthConfig()
+	mu.Lock()
+	state.AuthEnabled = isAuthEnabled()
+	mu.Unlock()
+
+	// Revoke other sessions when password changes, keep current session alive
+	if passChanged {
+		curSID := ""
+		if c, err := r.Cookie(sessionCookieName); err == nil {
+			curSID = c.Value
+		}
+		sessMu.Lock()
+		for sid, s := range sessions {
+			if sid != curSID {
+				delete(sessions, sid)
+			} else {
+				s.Username = finalUser
+				sessions[sid] = s
+			}
+		}
+		sessMu.Unlock()
+		saveSessions()
+	}
+
+	addLog("Account credentials updated (PBKDF2-SHA256).")
+	writeJSON(w, map[string]any{"ok": true, "username": finalUser})
+}
+
+func handleOTPSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sec := generateTOTPSecret()
+	credMu.Lock()
+	pendingSetup = sec
+	u := creds.Username
+	credMu.Unlock()
+
+	issuer := "UbuntuUpdate"
+	uri := fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
+		url.PathEscape(issuer), url.PathEscape(u), sec, url.QueryEscape(issuer))
+
+	writeJSON(w, map[string]any{
+		"ok":          true,
+		"secret":      sec,
+		"otpauth_url": uri,
+	})
+}
+
+func handleOTPEnable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	var req struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+
+	credMu.Lock()
+	sec := pendingSetup
+	credMu.Unlock()
+	if sec == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "no_setup"})
+		return
+	}
+
+	step, ok := verifyTOTPCode(sec, req.Code, 0)
+	if !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"ok": false, "error": "invalid_otp"})
+		return
+	}
+
+	credMu.Lock()
+	creds.TOTPSecret = sec
+	creds.TOTPEnabled = true
+	creds.LastTOTPStep = step
+	pendingSetup = ""
+	credMu.Unlock()
+	saveAuthConfig()
+
+	addLog("2FA OTP enabled.")
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func handleOTPDisable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	var req struct {
+		CurrentPassword string `json:"current_password"`
+		Code            string `json:"code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+
+	credMu.Lock()
+	if creds.PasswordHash != "" && !verifyPassword(req.CurrentPassword, creds.PasswordHash) {
+		credMu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"ok": false, "error": "wrong_password"})
+		return
+	}
+	sec := creds.TOTPSecret
+	lastStep := creds.LastTOTPStep
+	credMu.Unlock()
+
+	if _, ok := verifyTOTPCode(sec, req.Code, lastStep); !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]any{"ok": false, "error": "invalid_otp"})
+		return
+	}
+
+	credMu.Lock()
+	creds.TOTPEnabled = false
+	creds.TOTPSecret = ""
+	creds.LastTOTPStep = 0
+	credMu.Unlock()
+	saveAuthConfig()
+
+	addLog("2FA OTP disabled.")
 	writeJSON(w, map[string]any{"ok": true})
 }
