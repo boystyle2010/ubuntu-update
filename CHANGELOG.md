@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.2.9] - 2026-12-08
+
+### Changed
+
+- Release v0.2.9
+
 ## [v0.2.8] - 2026-12-08
 
 ### Changed
