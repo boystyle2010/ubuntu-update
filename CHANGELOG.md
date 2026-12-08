@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-08
+
 ### Added
 - **Junk Cleaner 2.0:** Background cleanup job with live progress, two new categories (crash reports, disabled Snap revisions), per-item details (e.g. packages `autoremove` will remove) and a confirmation listing exactly what will be cleaned. The **Clean Up** button on the home page now opens the cleaner and shows how much space can be freed.
 - **Confirmation dialogs:** Glass confirm dialogs with a "This will…" list for upgrade all / upgrade one, hold / unhold, reboot, cleanup, password change, disabling 2FA, logout and closing Settings with unsaved changes.
