@@ -127,11 +127,11 @@ function render() {
   document.getElementById('count').textContent = (s.packages || []).length;
   document.getElementById('secCount').textContent = s.security_count ?? (s.packages || []).filter(p => p.security).length;
 
-  const hostParts = (s.host || '—').split(' - ');
+  const hostParts = (s.host || '—').split(/\s+[—–-]\s+/); // <-- SỬA (bắt mọi loại dấu gạch ngang)
   const hnEl = document.getElementById('hostName');
   const hoEl = document.getElementById('hostOS');
   if (hnEl) hnEl.textContent = hostParts[0] || '—';
-  if (hoEl) hoEl.textContent = hostParts[1] || 'Ubuntu Server';
+  if (hoEl) hoEl.textContent = hostParts.slice(1).join(' — ') || 'Ubuntu Server';
 
   const modeText = s.mode_code === 'host' ? t('mode_host') : (s.mode_code === 'container' ? t('mode_container') : (s.mode || ''));
   document.getElementById('modeInfo').textContent = modeText;
