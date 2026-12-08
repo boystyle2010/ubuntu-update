@@ -118,14 +118,23 @@ func main() {
 	mux.HandleFunc("/api/logout", requireAPIAuth(handleLogoutAPI))
 
 	// Main page
-	mux.HandleFunc("/", requirePageAuth(func(w http.ResponseWriter, r *http.Request) {
+    mux.HandleFunc("/", requirePageAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
+		mu.Lock()
+		curTheme := state.Settings.Theme
+		mu.Unlock()
+		if curTheme == "" {
+			curTheme = "system"
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		if err := tmplIndex.Execute(w, map[string]string{"Version": assetVersion}); err != nil {
+		if err := tmplIndex.Execute(w, map[string]string{
+			"Version": assetVersion,
+			"Theme":   curTheme,
+		}); err != nil {
 			log.Println("template:", err)
 		}
 	}))
