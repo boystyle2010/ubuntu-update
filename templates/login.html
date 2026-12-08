@@ -98,9 +98,7 @@ html[data-soft="1"] .ambient-bg { background: #090f1d; }
 .logo-wrap img { width: 100%; height: 100%; display: block; object-fit: cover; }
 
 h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
-.subtitle {
-  margin: 7px 0 22px; font-size: 13.5px; color: var(--muted); line-height: 1.45;
-}
+.subtitle { margin: 7px 0 22px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
 
 .field-group { text-align: left; margin-bottom: 14px; }
 .field-label {
@@ -117,6 +115,10 @@ h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
   background: var(--input); color: var(--text); font-size: 16px; outline: none;
   transition: border-color .15s, background .15s, box-shadow .15s;
 }
+.inp.otp-inp {
+  padding: 0 16px; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 24px; font-weight: 700; letter-spacing: 0.42em;
+}
 .inp:focus {
   border-color: rgba(var(--acc-rgb), .7);
   box-shadow: 0 0 0 3px rgba(var(--acc-rgb), .16);
@@ -127,7 +129,6 @@ h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
 }
 .eye-btn svg { width: 18px; height: 18px; }
 
-/* Công tắc bật/tắt iOS cho Ghi nhớ 7 ngày */
 .rem-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 8px 2px 18px; font-size: 13.5px; color: #e5e5ea; text-align: left;
@@ -163,6 +164,11 @@ h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
 }
 .btn-submit:active { transform: scale(.98); }
 .btn-submit:disabled { opacity: .55; cursor: not-allowed; }
+.btn-back {
+  margin-top: 12px; background: transparent; border: 0; color: var(--muted);
+  font-size: 13px; font-weight: 600; cursor: pointer; padding: 6px 12px;
+}
+.hidden { display: none !important; }
 
 .proto-foot {
   margin-top: 20px; padding-top: 15px; border-top: .5px solid var(--sep);
@@ -199,7 +205,7 @@ html[data-theme="light"] .proto-badge { background: rgba(15, 23, 42, .06); }
 html[data-theme="light"] .copy-foot a { color: #334155; }
 html[data-theme="light"] .err-box { color: #be123c; }
 
-/* Corner styles synced with Settings */
+/* Corner styles */
 html[data-radius="round"] { --r-card: 32px; --r-ctl: 9999px; }
 html[data-radius="round"] .eye-btn { border-radius: 9999px; }
 html[data-radius="round"] .err-box { border-radius: 18px; }
@@ -207,7 +213,7 @@ html[data-radius="soft"] { --r-card: 24px; --r-ctl: 14px; }
 html[data-radius="crisp"] { --r-card: 12px; --r-ctl: 8px; }
 html[data-radius="crisp"] .logo-wrap { border-radius: 12px; }
 
-/* Accent colors synced with Settings */
+/* Accent colors */
 html[data-accent="purple"] { --acc-a: 139, 92, 246; --acc-b: 109, 40, 217; --acc-rgb: 167, 139, 250; }
 html[data-accent="pink"]   { --acc-a: 236, 72, 153; --acc-b: 190, 24, 93;  --acc-rgb: 244, 114, 182; }
 html[data-accent="green"]  { --acc-a: 16, 185, 129; --acc-b: 5, 150, 105;  --acc-rgb: 52, 211, 153; }
@@ -225,6 +231,7 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
 
     <div id="errBox" class="err-box"></div>
 
+    <!-- Step 1: Username & Password -->
     <form id="loginForm">
       <div class="field-group">
         <span id="lgUserLabel" class="field-label"></span>
@@ -256,10 +263,22 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
       </button>
     </form>
 
+    <!-- Step 2: 2FA OTP Code -->
+    <form id="otpForm" class="hidden">
+      <div class="field-group">
+        <span id="lgOtpLabel" class="field-label"></span>
+        <input id="inpOtp" class="inp otp-inp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+      </div>
+      <button id="btnOtpSubmit" class="btn-submit" type="submit">
+        <span id="lgOtpBtn"></span>
+      </button>
+      <button id="btnOtpBack" type="button" class="btn-back"></button>
+    </form>
+
     <div class="proto-foot">
       <span class="proto-badge">APT</span>
       <span class="proto-badge">Host Mode</span>
-      <span class="proto-badge">Security</span>
+      <span class="proto-badge">2FA OTP</span>
       <span class="proto-badge">PWA</span>
     </div>
     <div class="copy-foot">© 2026 <a href="https://github.com/boystyle2010" target="_blank" rel="noopener">boystyle2010</a> · Ubuntu Update</div>
@@ -271,6 +290,7 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
     vi: {
       pageTitle: 'Đăng nhập • Ubuntu Update',
       sub: 'Đăng nhập để quản lý cập nhật máy chủ Ubuntu',
+      subOtp: 'Nhập mã xác thực 6 số từ ứng dụng Authenticator',
       user: 'Tài khoản',
       userPh: 'Nhập tài khoản',
       pass: 'Mật khẩu',
@@ -278,13 +298,19 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
       remember: 'Ghi nhớ đăng nhập (7 ngày)',
       btn: 'Đăng nhập',
       signing: 'Đang xác thực…',
+      otpLabel: 'Mã xác thực OTP (6 số)',
+      otpBtn: 'Xác nhận OTP',
+      otpBack: '← Quay lại đăng nhập',
       invalid: 'Sai tài khoản hoặc mật khẩu.',
+      invalidOtp: 'Mã OTP không đúng hoặc đã hết hạn.',
+      otpExpired: 'Phiên OTP đã hết hạn, vui lòng đăng nhập lại.',
       locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.',
       net: 'Không thể kết nối tới máy chủ.'
     },
     en: {
       pageTitle: 'Sign In • Ubuntu Update',
       sub: 'Sign in to manage your Ubuntu Server host',
+      subOtp: 'Enter the 6-digit code from your Authenticator app',
       user: 'Username',
       userPh: 'Enter username',
       pass: 'Password',
@@ -292,7 +318,12 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
       remember: 'Keep me signed in (7 days)',
       btn: 'Sign In',
       signing: 'Signing in…',
+      otpLabel: '6-Digit OTP Code',
+      otpBtn: 'Verify Code',
+      otpBack: '← Back to sign in',
       invalid: 'Invalid username or password.',
+      invalidOtp: 'Invalid or expired OTP code.',
+      otpExpired: 'OTP session expired, please sign in again.',
       locked: 'Too many failed attempts. Please wait {s}s.',
       net: 'Connection error. Please try again.'
     }
@@ -308,8 +339,12 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
   document.getElementById('inpPass').placeholder = d.passPh;
   document.getElementById('lgRemember').textContent = d.remember;
   document.getElementById('lgBtn').textContent = d.btn;
+  document.getElementById('lgOtpLabel').textContent = d.otpLabel;
+  document.getElementById('lgOtpBtn').textContent = d.otpBtn;
+  document.getElementById('btnOtpBack').textContent = d.otpBack;
 
   var rememberOn = true;
+  var otpToken = '';
   var remBtn = document.getElementById('remSwitch');
   remBtn.addEventListener('click', function () {
     rememberOn = !rememberOn;
@@ -323,8 +358,26 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
   });
 
   var form = document.getElementById('loginForm');
+  var otpForm = document.getElementById('otpForm');
+  var inpOtp = document.getElementById('inpOtp');
   var errBox = document.getElementById('errBox');
   var btn = document.getElementById('btnSubmit');
+  var btnOtp = document.getElementById('btnOtpSubmit');
+
+  function showErr(msg) {
+    errBox.textContent = msg;
+    errBox.classList.add('show');
+  }
+
+  document.getElementById('btnOtpBack').addEventListener('click', function () {
+    otpToken = '';
+    inpOtp.value = '';
+    errBox.classList.remove('show');
+    otpForm.classList.add('hidden');
+    form.classList.remove('hidden');
+    document.getElementById('lgSub').textContent = d.sub;
+    inpPass.focus();
+  });
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -345,19 +398,61 @@ html[data-accent="orange"] { --acc-a: 245, 158, 11; --acc-b: 217, 119, 6;  --acc
     }).then(function (data) {
       if (data.ok && data.res && data.res.ok) {
         location.replace('/');
-      } else {
-        errBox.textContent = (data.res && data.res.error === 'locked')
-          ? d.locked.replace('{s}', data.res.retry_after || 300)
-          : d.invalid;
-        errBox.classList.add('show');
+        return;
+      }
+      if (data.res && data.res.require_otp && data.res.otp_token) {
+        otpToken = data.res.otp_token;
+        form.classList.add('hidden');
+        otpForm.classList.remove('hidden');
+        document.getElementById('lgSub').textContent = d.subOtp;
+        inpOtp.value = '';
+        inpOtp.focus();
         btn.disabled = false;
         document.getElementById('lgBtn').textContent = d.btn;
+        return;
       }
-    }).catch(function () {
-      errBox.textContent = d.net;
-      errBox.classList.add('show');
+      showErr((data.res && data.res.error === 'locked')
+        ? d.locked.replace('{s}', data.res.retry_after || 300)
+        : d.invalid);
       btn.disabled = false;
       document.getElementById('lgBtn').textContent = d.btn;
+    }).catch(function () {
+      showErr(d.net);
+      btn.disabled = false;
+      document.getElementById('lgBtn').textContent = d.btn;
+    });
+  });
+
+  otpForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    errBox.classList.remove('show');
+    btnOtp.disabled = true;
+    document.getElementById('lgOtpBtn').textContent = d.signing;
+
+    fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        otp_token: otpToken,
+        otp_code: inpOtp.value.trim()
+      })
+    }).then(function (r) {
+      return r.json().then(function (res) { return { ok: r.ok, res: res }; });
+    }).then(function (data) {
+      if (data.ok && data.res && data.res.ok) {
+        location.replace('/');
+        return;
+      }
+      var err = data.res && data.res.error;
+      if (err === 'locked') showErr(d.locked.replace('{s}', data.res.retry_after || 300));
+      else if (err === 'otp_expired') showErr(d.otpExpired);
+      else showErr(d.invalidOtp);
+      btnOtp.disabled = false;
+      document.getElementById('lgOtpBtn').textContent = d.otpBtn;
+    }).catch(function () {
+      showErr(d.net);
+      btnOtp.disabled = false;
+      document.getElementById('lgOtpBtn').textContent = d.otpBtn;
     });
   });
 })();
