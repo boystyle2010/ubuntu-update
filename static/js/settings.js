@@ -140,7 +140,7 @@ function renderSettings() {
         <h2 class="text-[28px] font-bold tracking-tight">${esc(t('settings'))}</h2>
         <p class="mt-0.5 text-[13.5px] opacity-65">${esc(t('settings_sub'))}</p>
       </div>
-      <button onclick="closeSettings()" class="btn-glass-icon" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button> // <-- SỬA
+      <button onclick="closeSettings()" class="btn-glass-icon" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button>
     </div>
     <div class="set-card mt-5">
       <div class="set-row" style="cursor:default">
@@ -179,9 +179,9 @@ function renderSettings() {
 function subHeader(title) {
   return `<div class="px-5 py-6">
     <div class="flex items-center justify-between pb-4" style="border-bottom:1px solid var(--divider)">
-      <button onclick="goSettingsPage('main')" class="btn-glass-icon" aria-label="Back">${uiIcon('back', 'h-[18px] w-[18px]')}</button> // <-- SỬA
+      <button onclick="goSettingsPage('main')" class="btn-glass-icon" aria-label="Back">${uiIcon('back', 'h-[18px] w-[18px]')}</button>
       <h2 class="text-[18px] font-bold">${esc(title)}</h2>
-      <button onclick="closeSettings()" class="btn-glass-icon" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button> // <-- SỬA
+      <button onclick="closeSettings()" class="btn-glass-icon" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button>
     </div>`;
 }
 
