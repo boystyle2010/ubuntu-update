@@ -256,7 +256,7 @@ function appearancePage() {
 function languagePage() {
   const langs = [
     { id: 'vi', flag: 'vi', name: 'Tiếng Việt', sub: 'Vietnamese' },
-    { id: 'en', flag: 'gb', name: 'English', sub: 'English' },
+    { id: 'en', flag: 'us', name: 'English', sub: 'English (US)' },
   ];
   return subHeader(t('language')) + `
     <div class="set-card mt-5">
