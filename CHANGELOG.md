@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- The page behind an open sheet or dialog (package details, changelog, update progress, Settings) no longer scrolls, including on iPhone; the scroll position is kept.
+- The update progress panel no longer flickers while an update runs: it is built once and only its content changes.
+
 ## [v0.6.1] - 2026-12-13
 
 ### Added
