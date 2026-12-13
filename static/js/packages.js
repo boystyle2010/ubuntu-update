@@ -78,7 +78,7 @@ function openPkgInfo(name) {
   const h = (current.held || []).includes(name);
   const busy = current.updating;
   const rows = [
-    [t('pkg_version'), p.version], u ? [t('pkg_new_version'), u.new] : null,
+    [t('pkg_version'), p.version || (u && u.current)], u ? [t('pkg_new_version'), u.new] : null,
     [t('pkg_size'), fmtKiB(p.size)], [t('pkg_section'), p.section], [t('pkg_arch'), p.arch],
     [t('pkg_reason'), p.auto ? t('pkg_auto') : t('pkg_manual'), 1],
   ].filter(r => r && r[1]);
@@ -94,7 +94,10 @@ function openPkgInfo(name) {
       ${u ? `<button data-act="update" ${busy || h ? 'disabled' : ''} class="btn btn-accent py-2.5 text-[.84rem]">${esc(t('update'))}</button>`
           : `<button data-close class="btn glass-ctl py-2.5 text-[.84rem]">${esc(t('close'))}</button>`}
     </div>
-    ${h && u ? `<p class="faint mt-2 text-center text-[.72rem]">${esc(t('held_no_update'))}</p>` : ''}`);
+    ${h && u ? `<p class="faint mt-2 text-center text-[.72rem]">${esc(t('held_no_update'))}</p>` : ''}
+    <p class="muted mt-4 text-left text-[.68rem] font-bold uppercase tracking-wider">${esc(t(u ? 'cl_title' : 'cl_title_recent'))}</p>
+    <div class="cl-box !mt-1" data-cl-info="${esc(name)}"></div>`);
+  fillChangelog(sh.el.querySelector('[data-cl-info]'), name);
   sh.el.addEventListener('click', e => {
     const a = e.target.closest('[data-act]');
     if (!a) return;

@@ -262,16 +262,17 @@ function renderList() {
     const busy = current.updating;
     return `<div class="px-4 py-3.5">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 flex-1 items-center gap-3">
+        <button type="button" onclick="openPkgInfo('${esc(p.name)}')" data-upd-pkg="${esc(p.name)}" class="flex min-w-0 flex-1 items-center gap-3 text-left">
           ${iconHtml}
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
-              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}</div>
-            <div class="mt-1.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap font-mono text-[.7rem]">
-              <span class="muted">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new">${esc(p.new)}</span>
-            </div>
-          </div>
-        </div>
+          <span class="block min-w-0 flex-1">
+            <span class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
+              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}</span>
+            <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-mono text-[.7rem]">
+              <span class="muted truncate">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new truncate">${esc(p.new)}</span>
+            </span>
+          </span>
+          <span class="chev">${uiIcon('chevron', 'h-5 w-5')}</span>
+        </button>
         <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
           <button ${busy ? 'disabled' : ''} onclick="holdPkg('${esc(p.name)}')" class="btn btn-soft h-9 px-4 text-[.76rem] sm:min-w-[84px]">${esc(t('hold'))}</button>
           <button ${busy ? 'disabled' : ''} onclick="upgradeOne('${esc(p.name)}')" class="btn btn-accent h-9 px-4 text-[.76rem] sm:min-w-[92px]">${esc(t('update'))}</button>

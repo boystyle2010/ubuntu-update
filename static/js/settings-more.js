@@ -6,23 +6,46 @@ const EXTRA_PAGES = {};
 const EXTRA_ENTER = {};
 const EXTRA_TITLES = { autoupdate: 'sched_title', notify: 'notify_title', homeos: 'homeos_title', tokens: 'tokens_title', audit: 'audit_title', system: 'system_title' };
 
-function copyText(text) {
-  const done = () => showToast(t('copied'));
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-  else fallbackCopy(text, done);
+// Copy that also works over plain HTTP (LAN): navigator.clipboard only exists
+// in a secure context, so fall back to execCommand (iOS needs a real selection
+// range on a contentEditable, non-zooming field). If both fail, select `el`
+// so the user can copy it by hand.
+function copyText(text, msg, el) {
+  const done = () => showToast(msg || t('copied'));
+  const fail = () => fallbackCopy(text, done, el);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fail);
+  else fail();
 }
-function fallbackCopy(text, done) {
+function fallbackCopy(text, done, el) {
   const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); done(); } catch { showToast(t('copy_manual')); }
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.contentEditable = 'true';
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;';
+  document.body.appendChild(ta);
+  let ok = false;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(ta);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    ok = document.execCommand('copy');
+  } catch { ok = false; }
   ta.remove();
+  if (ok) { done(); return; }
+  if (el) {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+  showToast(t('copy_manual'));
 }
 function secretBox(value, note) {
   return `<div class="tile mt-3 p-3" data-secret>
     <p class="text-[.76rem] font-semibold text-amber-500">${esc(note)}</p>
-    <div class="mt-2 flex items-center gap-2"><code class="min-w-0 flex-1 break-all font-mono text-[.76rem] font-bold">${esc(value)}</code>
-      <button onclick="copyText('${esc(value)}')" class="btn btn-soft accent-text shrink-0 px-3 py-1.5 text-[.74rem]">${esc(t('otp_copy'))}</button></div></div>`;
+    <div class="mt-2 flex items-center gap-2"><code class="min-w-0 flex-1 break-all font-mono text-[.76rem] font-bold select-all">${esc(value)}</code>
+      <button onclick="copyText('${esc(value)}', '', this.previousElementSibling)" class="btn btn-soft accent-text shrink-0 px-3 py-1.5 text-[.74rem]">${esc(t('otp_copy'))}</button></div></div>`;
 }
 
 /* ---------- automatic updates (schedule, draft model) ---------- */

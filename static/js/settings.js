@@ -782,8 +782,8 @@ function securityPage() {
         <p class="text-[.8rem] leading-relaxed">${esc(t('otp_scan_hint'))}</p>
         ${qrSvg ? `<div class="r-tile mx-auto h-48 w-48 overflow-hidden bg-white p-2 shadow-lg">${qrSvg}</div>` : ''}
         <div class="tile flex items-center gap-2 px-3 py-2.5">
-          <code class="min-w-0 flex-1 break-all font-mono text-[.74rem] font-bold">${esc(secState.setupSecret.replace(/(.{4})/g, '$1 ').trim())}</code>
-          <button onclick="copyOTPSecret()" class="btn btn-soft accent-text shrink-0 px-3 py-1.5 text-[.74rem]">${esc(t('otp_copy'))}</button>
+          <code class="min-w-0 flex-1 break-all font-mono text-[.74rem] font-bold select-all">${esc(secState.setupSecret.replace(/(.{4})/g, '$1 ').trim())}</code>
+          <button onclick="copyOTPSecret(this.previousElementSibling)" class="btn btn-soft accent-text shrink-0 px-3 py-1.5 text-[.74rem]">${esc(t('otp_copy'))}</button>
         </div>
         <p class="muted ml-1 text-[.72rem] font-semibold">${esc(t('otp_enter_code'))}</p>
         <div id="otpEnableBox"></div>
@@ -872,8 +872,8 @@ async function startOTPSetupUI() {
   } else showToast(t('action_failed'));
 }
 
-function copyOTPSecret() {
-  if (navigator.clipboard && secState.setupSecret) navigator.clipboard.writeText(secState.setupSecret).then(() => showToast(t('otp_copied')));
+function copyOTPSecret(el) {
+  if (secState.setupSecret) copyText(secState.setupSecret, t('otp_copied'), el);
 }
 
 let _otpBusy = false;

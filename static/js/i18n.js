@@ -504,7 +504,7 @@ Object.assign(I18N.vi, {
   held_no_update: 'Gói đang giữ, sẽ không được cập nhật.',
   // changelog
   cl_loading: 'Đang tải changelog…', cl_unavailable: 'Không lấy được changelog (gói không có hoặc không kết nối được máy chủ Ubuntu).',
-  cl_empty: 'Không có ghi chú thay đổi.', cl_title: 'Thay đổi trong bản mới', cl_title_many: 'Thay đổi trong các gói', cl_more: 'và {n} gói khác',
+  cl_empty: 'Không có ghi chú thay đổi.', cl_title: 'Thay đổi trong bản mới', cl_title_recent: 'Thay đổi gần đây', cl_title_many: 'Thay đổi trong các gói', cl_more: 'và {n} gói khác',
   // progress
   prog_title_one: 'Đang cập nhật {pkg}', prog_title_sec: 'Đang cài bản vá bảo mật', prog_title_auto: 'Tự cập nhật theo lịch',
   prog_title_all: 'Đang cập nhật {n} gói', prog_title_failed: 'Cập nhật không thành công', prog_title_done: 'Cập nhật xong',
@@ -616,7 +616,7 @@ Object.assign(I18N.en, {
   pkg_section: 'Section', pkg_arch: 'Architecture', pkg_reason: 'Installed', pkg_auto: 'Automatically (dependency)', pkg_manual: 'Manually',
   held_no_update: 'This package is held and will not be updated.',
   cl_loading: 'Loading changelog…', cl_unavailable: 'Could not get the changelog (none available or Ubuntu servers unreachable).',
-  cl_empty: 'No change notes.', cl_title: 'What changed', cl_title_many: 'Package changes', cl_more: 'and {n} more packages',
+  cl_empty: 'No change notes.', cl_title: 'What changed', cl_title_recent: 'Recent changes', cl_title_many: 'Package changes', cl_more: 'and {n} more packages',
   prog_title_one: 'Updating {pkg}', prog_title_sec: 'Installing security updates', prog_title_auto: 'Scheduled update',
   prog_title_all: 'Updating {n} packages', prog_title_failed: 'Update failed', prog_title_done: 'Update complete',
   prog_elapsed: 'Running for {t}', prog_download_size: '{size} to download',
