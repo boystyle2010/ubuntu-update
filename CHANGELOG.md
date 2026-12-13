@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.7.2] - 2026-12-13
+
 ### Fixed
 - Terminal on iPhone: the suggestions and the key bar now sit right above the on-screen keyboard instead of being hidden under it; the quick-command row hides while the keyboard is open to leave room for the shell.
 - New fix assistant / "Analyze error" icon (a magnifier with a pulse line), centred properly in its button.
