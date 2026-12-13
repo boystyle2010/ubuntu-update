@@ -154,3 +154,36 @@ function uiSheet(html, cls) {
   document.body.appendChild(wrap);
   return { el: wrap, close };
 }
+
+/* Background scroll lock while any dialog / sheet / Settings is open.
+   iOS Safari ignores overflow:hidden on body for touch scrolling, so the page
+   is pinned with position:fixed and the scroll position restored on unlock.
+   Driven by a MutationObserver, so every overlay (uiSheet, uiConfirm, the
+   progress panel, Settings) is covered without each one opting in. */
+let _scrollLockY = null;
+function syncScrollLock() {
+  const s = document.getElementById('settingsOverlay');
+  const want = !!document.querySelector('.dlg-overlay') || !!(s && s.classList.contains('open'));
+  const b = document.body;
+  if (want && _scrollLockY === null) {
+    _scrollLockY = window.scrollY || 0;
+    document.documentElement.classList.add('scroll-locked');
+    b.style.top = -_scrollLockY + 'px';
+  } else if (!want && _scrollLockY !== null) {
+    const y = _scrollLockY;
+    _scrollLockY = null;
+    document.documentElement.classList.remove('scroll-locked');
+    b.style.top = '';
+    window.scrollTo(0, y);
+  }
+}
+(function watchOverlays() {
+  const start = () => {
+    const mo = new MutationObserver(syncScrollLock);
+    mo.observe(document.body, { childList: true });
+    const s = document.getElementById('settingsOverlay');
+    if (s) mo.observe(s, { attributes: true, attributeFilter: ['class'] });
+    syncScrollLock();
+  };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();

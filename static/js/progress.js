@@ -122,11 +122,19 @@ function renderProgress() {
     return `<li class="prog-step ${st}">${icon}<span class="min-w-0 flex-1 truncate">${esc(t('prog_step_' + step))}</span>${det ? `<span class="muted max-w-[45%] truncate font-mono text-[.72rem]">${esc(det)}</span>` : ''}</li>`;
   }).join('');
   const log = (current.log || []).slice(-60).join('\n');
-  wrap.innerHTML = `<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="progT" data-progress>
+  // Build the dialog once and only swap its content when something changed:
+  // replacing the whole dialog on every poll restarted its open animation and
+  // the backdrop blur (the panel flickered while an update ran).
+  let dlg = wrap.querySelector('[data-progress]');
+  if (!dlg) {
+    wrap.innerHTML = '<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="progT" data-progress></div>';
+    dlg = wrap.firstElementChild;
+  }
+  const html = `
     <div class="flex items-center gap-3">
       <span class="app-tile ${failed ? 't-red' : active ? 't-accent' : 't-green'}">${failed ? DLG_ICONS.warn : DLG_ICONS.update}</span>
       <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
-        <p class="muted text-[.74rem]"><span id="progElapsed">${esc(tf('prog_elapsed', { t: fmtElapsed(elapsed) }))}</span>${p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
+        <p class="muted text-[.74rem]"><span id="progElapsed"></span>${p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
       <button onclick="closeProgress()" class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button>
     </div>
     <div class="mt-4 flex items-center gap-3">
@@ -140,10 +148,24 @@ function renderProgress() {
       <button onclick="progShowLog=!progShowLog;renderProgress()" class="btn btn-soft gap-1.5 py-2.5 text-[.84rem]">${uiIcon('terminal', 'h-4 w-4')}${esc(progShowLog ? t('prog_hide_log') : t('prog_show_log'))}</button>
       <button onclick="closeProgress()" class="btn ${active ? 'glass-ctl' : 'btn-accent'} py-2.5 text-[.84rem]">${esc(active ? t('prog_background') : t('close'))}</button>
     </div>
-    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('prog_bg_note'))}</p>` : ''}
-  </div>`;
-  const lg = document.getElementById('progLog');
-  if (lg) lg.scrollTop = lg.scrollHeight;
+    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('prog_bg_note'))}</p>` : ''}`;
+  if (dlg._html !== html) {
+    const oldLog = document.getElementById('progLog');
+    const stick = !oldLog || oldLog.scrollTop + oldLog.clientHeight >= oldLog.scrollHeight - 24;
+    const keep = oldLog ? oldLog.scrollTop : 0;
+    const bar = dlg.querySelector('.bar i');
+    const prevW = bar ? bar.style.width : '';
+    dlg.innerHTML = html;
+    dlg._html = html;
+    const nb = dlg.querySelector('.bar i');
+    if (nb && prevW && prevW !== nb.style.width) {   // let the bar slide from its old width
+      const w = nb.style.width; nb.style.width = prevW; void nb.offsetWidth; nb.style.width = w;
+    }
+    const lg = document.getElementById('progLog');
+    if (lg) lg.scrollTop = stick ? lg.scrollHeight : keep;
+  }
+  const pe = document.getElementById('progElapsed');
+  if (pe) pe.textContent = tf('prog_elapsed', { t: fmtElapsed(elapsed) });
   clearInterval(progTimer);
   progTimer = active ? setInterval(() => {
     const el = document.getElementById('progElapsed');

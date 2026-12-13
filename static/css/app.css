@@ -407,7 +407,12 @@ html.light .save-bar .glass { background-color: rgba(255, 255, 255, .88); }
 
 /* ===== Dialog (replaces window.confirm) ===== */
 .dlg-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 1.25rem; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: fade .18s ease both; }
-.dlg { width: 100%; max-width: 400px; border-radius: var(--r-sheet); padding: 1.35rem 1.25rem 1.1rem; animation: pop .22s cubic-bezier(.2,.9,.3,1.1) both; max-height: calc(100vh - 2.5rem); overflow: auto; }
+.dlg { width: 100%; max-width: 400px; border-radius: var(--r-sheet); padding: 1.35rem 1.25rem 1.1rem; animation: pop .22s cubic-bezier(.2,.9,.3,1.1) both; max-height: calc(100vh - 2.5rem); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* Page behind an open dialog / Settings does not scroll (ui.js syncScrollLock). */
+html.scroll-locked { overflow: hidden; }
+html.scroll-locked body { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
+.dlg-overlay { overscroll-behavior: contain; touch-action: none; }
+.dlg-overlay .dlg { touch-action: pan-y; }
 .dlg.glass { background-color: rgba(28, 33, 48, .78); }
 html.light .dlg.glass { background-color: rgba(255,255,255,.88); }
 .dlg-icon { width: 52px; height: 52px; margin: 0 auto .8rem; border-radius: 50%; display: grid; place-items: center; }
@@ -453,7 +458,7 @@ html[data-corner="squircle"] .dlg-icon { border-radius: 16px; } html[data-corner
 .prog-dot.bad { background: rgba(251,113,133,.18); color: #f43f5e; box-shadow: none; }
 
 /* Changelog inside the confirm dialog */
-.cl-box { margin-top: .8rem; text-align: left; border-radius: var(--r-tile); background: var(--subtle); padding: .65rem .8rem; max-height: 38vh; overflow: auto; }
+.cl-box { overscroll-behavior: contain; margin-top: .8rem; text-align: left; border-radius: var(--r-tile); background: var(--subtle); padding: .65rem .8rem; max-height: 38vh; overflow: auto; }
 .cl-entry + .cl-entry { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--divider); }
 .cl-entry ul { margin: .3rem 0 0; padding: 0; list-style: none; }
 .cl-entry li { font: .72rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
