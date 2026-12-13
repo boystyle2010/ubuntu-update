@@ -75,7 +75,7 @@ async function openTerminal(insert) {
 
 function termHead() {
   const host = termState.info ? termState.info.host : current.mode_code === 'host';
-  return `<button onclick="closeTerminal()" class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('back', 'h-4 w-4')}</button>
+  return `<button onclick="closeTerminal()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('back', 'rb-ic')}</button>
     <div class="min-w-0 flex-1"><h3 class="truncate text-[1rem] font-bold">${esc(t('term_title'))}</h3>
       <p class="muted truncate text-[.7rem]"><span class="badge ${host ? 'b-bad' : 'b-warn'} !px-1.5 !py-0 !text-[.6rem]">ROOT</span> ${esc(host ? (current.host || '').split(/\s+[—–-]\s+/)[0] : t('term_container'))}</p></div>
     ${termState.info && termState.info.enabled ? `<button onclick="termAnalyze()" class="btn btn-soft gap-1.5 px-3 py-2 text-[.78rem]" data-term-fix>${uiIcon('diagnose', 'h-4 w-4')}<span>${esc(t('fix_btn'))}</span></button>` : ''}`;

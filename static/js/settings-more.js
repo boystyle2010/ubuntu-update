@@ -148,7 +148,7 @@ function channelForm(c) {
   return `
     <div class="flex items-center gap-3"><span class="app-tile ${NOTIFY_TILE[c.type]}">${uiIcon('bell', '')}</span>
       <h3 class="min-w-0 flex-1 truncate text-[1.02rem] font-bold">${esc(t('nt_' + c.type))}</h3>
-      <button data-close class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button></div>
+      <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
     <div class="mt-4 space-y-3" data-ch-form>
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('nf_name'))}</span>
         <input data-f="name" class="field" value="${esc(c.name || '')}" placeholder="${esc(t('nt_' + c.type))}" maxlength="60"></label>
@@ -206,7 +206,7 @@ function editChannel(id) {
 }
 function addChannel() {
   const sh = uiSheet(`<div class="flex items-center justify-between gap-3"><h3 class="text-[1.02rem] font-bold">${esc(t('notify_pick_type'))}</h3>
-      <button data-close class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button></div>
+      <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
     <div class="tile mt-3">${NOTIFY_TYPES.map(ty => `<button class="row" data-type="${ty}"><span class="app-tile ${NOTIFY_TILE[ty]}">${uiIcon('bell', '')}</span>
       <span class="min-w-0 flex-1"><b>${esc(t('nt_' + ty))}</b><small>${esc(t('nt_' + ty + '_sub'))}</small></span><span class="chev">${uiIcon('chevron', 'h-5 w-5')}</span></button>`).join('')}</div>`);
   sh.el.addEventListener('click', e => {

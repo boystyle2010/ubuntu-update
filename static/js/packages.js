@@ -86,7 +86,7 @@ function openPkgInfo(name) {
     <div class="flex items-center gap-3">${pkgIconHtml(name, 'h-12 w-12')}
       <div class="min-w-0 flex-1"><h3 class="truncate text-[1.05rem] font-bold">${esc(name)}</h3>
         <p class="muted text-[.78rem] leading-snug">${esc(p.summary || '')}</p></div>
-      <button data-close class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button></div>
+      <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
     <div class="tile mt-4">${rows.map(r => `<div class="row !py-2"><span class="muted w-28 shrink-0 text-[.78rem]">${esc(r[0])}</span><span class="min-w-0 flex-1 truncate text-right ${r[2] ? '' : 'font-mono'} text-[.78rem] font-semibold">${esc(r[1])}</span></div>`).join('')}</div>
     <div class="mt-4 grid grid-cols-2 gap-2.5">
       ${h ? `<button data-act="unhold" ${busy ? 'disabled' : ''} class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('unhold'))}</button>`

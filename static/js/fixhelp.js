@@ -237,7 +237,7 @@ function openFixHelp(text, source) {
       <span class="app-tile t-green">${uiIcon('diagnose', '')}</span>
       <div class="min-w-0 flex-1"><h3 class="truncate text-[1.02rem] font-bold">${esc(t('fix_title'))}</h3>
         <p class="muted text-[.74rem]">${esc(found.length ? tf('fix_found_n', { n: found.length }) : t('fix_scanned'))}</p></div>
-      <button data-close class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button>
+      <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>
     </div>
     <div class="fix-body mt-1 max-h-[64vh] overflow-y-auto overscroll-contain">${found.length ? cards : none}</div>
     <p class="faint mt-3 text-[.7rem] leading-snug">${esc(t('fix_note'))}</p>`, '!max-w-[480px] fix-sheet');

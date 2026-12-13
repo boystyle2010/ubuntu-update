@@ -165,13 +165,14 @@ const PAGE_TITLES = { appearance: 'appearance', language: 'language', general: '
 function renderHead() {
   const head = document.getElementById('settingsHead');
   if (!head) return;
-  const x = `<button onclick="closeSettings()" class="btn glass-ctl icon-btn" aria-label="Close">${uiIcon('close', 'h-[18px] w-[18px]')}</button>`;
+  head.classList.toggle('sub', settingsPage !== 'main');
+  const x = `<button onclick="closeSettings()" class="round-btn" aria-label="Close">${uiIcon('close', 'rb-ic')}</button>`;
   if (settingsPage === 'main') {
     head.innerHTML = `<div class="flex items-center justify-between gap-3"><h2 class="text-[1.9rem] font-bold tracking-tight">${esc(t('settings'))}</h2>${x}</div>`;
   } else {
-    head.innerHTML = `<div class="grid grid-cols-[40px_1fr_40px] items-center gap-2">
-      <button onclick="goSettingsPage('main')" class="btn glass-ctl icon-btn" aria-label="Back">${uiIcon('back', 'h-[18px] w-[18px]')}</button>
-      <h2 class="truncate text-center text-[1.06rem] font-bold">${esc(t(PAGE_TITLES[settingsPage] || EXTRA_TITLES[settingsPage] || 'settings'))}</h2>${x}</div>`;
+    head.innerHTML = `<div class="grid grid-cols-[44px_1fr_44px] items-center gap-2.5">
+      <button onclick="goSettingsPage('main')" class="round-btn" aria-label="Back">${uiIcon('back', 'rb-ic')}</button>
+      <h2 class="truncate text-center text-[18px] font-bold">${esc(t(PAGE_TITLES[settingsPage] || EXTRA_TITLES[settingsPage] || 'settings'))}</h2>${x}</div>`;
   }
 }
 

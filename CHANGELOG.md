@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Settings and sheet Back / Close buttons now match OmniDrive: 44px glass circle with a thin rim, bolder vector chevron and X exactly centred; sub-pages show a divider under the title bar.
+
 ## [v0.7.3] - 2026-12-13
 
 ### Fixed

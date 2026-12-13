@@ -139,7 +139,7 @@ function renderProgress() {
       <span class="app-tile ${failed ? 't-red' : active ? 't-accent' : 't-green'}">${failed ? DLG_ICONS.warn : DLG_ICONS.update}</span>
       <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
         <p class="muted text-[.74rem]"><span id="progElapsed"></span>${p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
-      <button onclick="closeProgress()" class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button>
+      <button onclick="closeProgress()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>
     </div>
     <div class="mt-4 flex items-center gap-3">
       <div class="bar flex-1 ${active && pct < 3 ? 'indet' : ''}"><i style="width:${pct}%;${failed ? 'background:var(--bad)' : ''}"></i></div>
