@@ -223,6 +223,7 @@ function mainPage() {
       ${navRow(uiIcon('gear', ''), 't-amber', t('general_row'), intervalSub, "goSettingsPage('general')")}
       ${navRow(uiIcon('clock', ''), 't-indigo', t('sched_title'), schedSummary(draft.schedule), "goSettingsPage('autoupdate')")}
       ${navRow(DLG_ICONS.trash, 't-green', t('cleaner_title'), junk, "goSettingsPage('cleaner')")}
+      ${navRow(uiIcon('terminal', ''), 't-gray', t('term_title'), termState.info ? (termState.info.enabled ? t('on') : t('off')) : t('term_row_sub'), "goSettingsPage('terminal')")}
       ${navRow(uiIcon('chip', ''), 't-blue', t('system_title'), (current.boot && current.boot.running) || current.kernel || '', "goSettingsPage('system')",
         current.release_upgrade ? `<span class="badge b-accent">${esc(current.release_upgrade)}</span>` : '')}
     </div>

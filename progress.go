@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bufio"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -197,42 +195,10 @@ func aptErrorCode(line string) string {
 	return ""
 }
 
-// runAptTracked runs an apt-get command on the host and feeds its output to the
-// tracker. Status lines update state.Progress; the rest goes to the Terminal Log.
-func runAptTracked(args []string, t *aptTracker) int {
+// aptCmd is the full apt-get command line for args.
+func aptCmd(args []string) []string {
 	cmd := append([]string{"env", "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive", "apt-get"}, aptOptions...)
-	cmd = append(cmd, args...)
-	full := hostCmd(cmd)
-	addLog("$ apt-get " + strings.Join(args, " "))
-	c := exec.Command(full[0], full[1:]...)
-	stdout, err := c.StdoutPipe()
-	if err != nil {
-		addLog("Error: " + err.Error())
-		return 1
-	}
-	c.Stderr = c.Stdout
-	if err := c.Start(); err != nil {
-		addLog("Error: " + err.Error())
-		return 1
-	}
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 1024*64), 1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		mu.Lock()
-		show := t.feed(line)
-		mu.Unlock()
-		if show {
-			addLog(line)
-		}
-	}
-	if err := c.Wait(); err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return ee.ExitCode()
-		}
-		return 1
-	}
-	return 0
+	return append(cmd, args...)
 }
 
 // startUpgrade marks an upgrade as running (false when one already runs) and
@@ -249,6 +215,8 @@ func startUpgrade(kind, target string, count int) bool {
 		state.UpdatingPkg = "all"
 	case "security":
 		state.UpdatingPkg = "security"
+	case "repair":
+		state.UpdatingPkg = "repair"
 	default:
 		state.UpdatingPkg = target
 	}
@@ -287,20 +255,39 @@ func upgradeNames(kind, target string) []string {
 }
 
 // runUpgrade installs the packages, then records the result. startUpgrade must
-// have returned true.
+// have returned true. kind "repair" finishes an interrupted dpkg run.
 func runUpgrade(kind, target string, names []string) {
+	finishUpgrade(kind, target, names, func(tr *aptTracker) int {
+		meta := &aptJob{Kind: kind, Target: target, Names: names, Count: len(names)}
+		if kind == "repair" {
+			addLog("Repairing dpkg on HOST (dpkg --configure -a)...")
+			return runHostTracked(repairCmd, "dpkg --configure -a && apt-get -f install", tr, meta)
+		}
+		if len(names) == 0 {
+			return 0
+		}
+		if dpkgInterrupted() {
+			// A previous run was cut off: finish it first, or apt refuses to start.
+			addLog("dpkg was interrupted earlier — running dpkg --configure -a first...")
+			if rc := runHostTracked(repairCmd, "dpkg --configure -a && apt-get -f install", tr, meta); rc != 0 {
+				return rc
+			}
+		}
+		addLog("Updating " + strconv.Itoa(len(names)) + " package(s) on HOST...")
+		args := append([]string{"install", "-y", "--only-upgrade", "--"}, names...)
+		return runHostTracked(aptCmd(args), "apt-get "+strings.Join(args, " "), tr, meta)
+	})
+}
+
+// finishUpgrade runs run (under aptMu) and records the result.
+func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker) int) {
 	mu.Lock()
 	prog := state.Progress
 	mu.Unlock()
 	tr := newTracker(prog)
 
 	aptMu.Lock()
-	rc := 0
-	if len(names) > 0 {
-		addLog("Updating " + strconv.Itoa(len(names)) + " package(s) on HOST...")
-		args := append([]string{"install", "-y", "--only-upgrade", "--"}, names...)
-		rc = runAptTracked(args, tr)
-	}
+	rc := run(tr)
 	aptMu.Unlock()
 
 	mu.Lock()
@@ -350,7 +337,7 @@ func runUpgrade(kind, target string, names []string) {
 			lastAutoFail = time.Now() // no automatic retry loop after a failure
 		}
 	}
-	action := map[string]string{"all": "upgrade_all", "one": "upgrade_one", "security": "auto_security", "auto": "auto_update"}[kind]
+	action := map[string]string{"all": "upgrade_all", "one": "upgrade_one", "security": "auto_security", "auto": "auto_update", "repair": "dpkg_repair"}[kind]
 	addHistory(action, target, code, names)
 	notifyUpgradeResult(kind, res, names)
 	saveState()

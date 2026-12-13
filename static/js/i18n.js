@@ -709,6 +709,63 @@ Object.assign(I18N.en, {
   hos_upd_btn: 'Update', hos_upd_running: 'Updating…', hos_upd_failed: 'Update failed', hos_upd_done: 'Updated — the page will reload.',
 });
 
+/* v0.7.0: Terminal, fix assistant, dpkg repair */
+Object.assign(I18N.vi, {
+  term_title: 'Terminal', term_row_sub: 'Chạy lệnh trên máy host', term_container: 'Trong container (không phải HOST)',
+  term_open: 'Mở Terminal', term_toggle: 'Cho phép Terminal', term_on_by: 'Bật bởi {by} lúc {at}',
+  term_off_title: 'Terminal đang tắt', term_off_sub: 'Chạy lệnh với quyền root trên máy host, ngay trong trình duyệt.',
+  term_warn_1: 'Lệnh chạy bằng quyền root trên máy host: gõ sai có thể làm hỏng máy.',
+  term_warn_2: 'Ai có mật khẩu Ubuntu Update đều dùng được — nên bật 2FA.',
+  term_warn_3: 'Chỉ phiên đăng nhập trên trình duyệt dùng được (API Token không dùng được); mọi lần mở / đóng được ghi vào Nhật ký thao tác.',
+  term_pw: 'Nhập mật khẩu để bật', term_enable: 'Bật Terminal', term_enabled_toast: 'Đã bật Terminal', term_disabled_toast: 'Đã tắt Terminal',
+  term_need_login: 'Cần đặt mật khẩu trước', term_need_login_sub: 'Terminal chỉ bật được khi Ubuntu Update có đăng nhập bằng mật khẩu.',
+  term_ended: 'Phiên Terminal đã kết thúc.', term_new: 'Mở phiên mới', term_too_many: 'Đã có 3 phiên Terminal đang chạy. Đóng bớt rồi thử lại.',
+  term_start_failed: 'Không mở được Terminal.', term_load_failed: 'Không tải được Terminal. Tải lại trang rồi thử lại.',
+  term_sessions_n: '{n} phiên đang chạy', term_disable_q: 'Tắt Terminal?', term_disable_will_1: 'Đóng mọi phiên Terminal đang chạy', term_disable: 'Tắt',
+  term_settings_note: 'Đóng màn hình Terminal không tắt phiên: mở lại sẽ thấy đúng chỗ cũ. Phiên không ai xem trong 30 phút tự đóng.',
+  tq_upgradable: 'Gói có bản mới', tq_dpkg: 'Sửa dpkg bị ngắt', tq_fix: 'Sửa phụ thuộc', tq_df: 'Dung lượng ổ', tq_free: 'RAM',
+  tq_uptime: 'Thời gian chạy', tq_failed: 'Dịch vụ lỗi', tq_errors: 'Lỗi gần đây', tq_docker: 'Container', tq_pro: 'Ubuntu Pro / Livepatch',
+  tq_ip: 'Địa chỉ IP', tq_top: 'Tiến trình',
+  fix_btn: 'Phân tích lỗi', fix_title: 'Trợ lý sửa lỗi', fix_found_n: 'Nhận ra {n} vấn đề', fix_scanned: 'Đã đọc log',
+  fix_none: 'Không thấy lỗi quen thuộc', fix_none_sub: 'Thử các lệnh kiểm tra an toàn dưới đây để tìm thêm thông tin.',
+  fix_insert: 'Chèn', fix_note: 'Chạy ngay trên máy, không gửi dữ liệu ra ngoài. Lệnh chỉ được chèn vào Terminal — bạn xem lại rồi bấm Enter.',
+  copy: 'Sao chép',
+  dpkg_broken_title: 'Lần cài trước bị ngắt giữa chừng',
+  dpkg_broken_text: 'dpkg chưa cài xong (thường do Docker / máy khởi động lại giữa lúc cập nhật) nên apt sẽ báo lỗi. Bấm Sửa ngay để chạy dpkg --configure -a.',
+  dpkg_repair_btn: 'Sửa ngay', dpkg_repair_q: 'Sửa dpkg bị ngắt?',
+  dpkg_repair_will_1: 'Chạy dpkg --configure -a để cài nốt các gói còn dở', dpkg_repair_will_2: 'Chạy apt-get -f install để sửa phụ thuộc còn thiếu',
+  prog_title_repair: 'Đang sửa dpkg', prog_repair_done: 'Đã sửa xong dpkg', hist_dpkg_repair: 'Sửa dpkg bị ngắt',
+  au_dpkg_repair: 'Sửa dpkg', au_terminal_open: 'Mở Terminal', au_terminal_close: 'Đóng Terminal', au_terminal_enable: 'Bật Terminal', au_terminal_disable: 'Tắt Terminal',
+});
+Object.assign(I18N.en, {
+  term_title: 'Terminal', term_row_sub: 'Run commands on the host', term_container: 'In the container (not the HOST)',
+  term_open: 'Open Terminal', term_toggle: 'Allow Terminal', term_on_by: 'Turned on by {by} at {at}',
+  term_off_title: 'Terminal is off', term_off_sub: 'Run commands as root on the host, right in the browser.',
+  term_warn_1: 'Commands run as root on the host: a wrong command can break the machine.',
+  term_warn_2: 'Anyone with the Ubuntu Update password can use it — turn on 2FA.',
+  term_warn_3: 'Only a signed-in browser can use it (API Tokens cannot); every open / close is written to the Activity log.',
+  term_pw: 'Enter your password to turn it on', term_enable: 'Turn on Terminal', term_enabled_toast: 'Terminal turned on', term_disabled_toast: 'Terminal turned off',
+  term_need_login: 'Set a password first', term_need_login_sub: 'Terminal can only be turned on when Ubuntu Update asks for a password.',
+  term_ended: 'The Terminal session has ended.', term_new: 'New session', term_too_many: '3 Terminal sessions are already running. Close one and try again.',
+  term_start_failed: 'Could not start the Terminal.', term_load_failed: 'Could not load the Terminal. Reload the page and try again.',
+  term_sessions_n: '{n} running', term_disable_q: 'Turn off Terminal?', term_disable_will_1: 'Close every running Terminal session', term_disable: 'Turn off',
+  term_settings_note: 'Closing the Terminal screen keeps the session: reopen it to continue. Sessions nobody looks at for 30 minutes are closed.',
+  tq_upgradable: 'Upgradable', tq_dpkg: 'Fix interrupted dpkg', tq_fix: 'Fix dependencies', tq_df: 'Disk space', tq_free: 'Memory',
+  tq_uptime: 'Uptime', tq_failed: 'Failed services', tq_errors: 'Recent errors', tq_docker: 'Containers', tq_pro: 'Ubuntu Pro / Livepatch',
+  tq_ip: 'IP addresses', tq_top: 'Processes',
+  fix_btn: 'Analyze error', fix_title: 'Fix assistant', fix_found_n: '{n} known problem(s) found', fix_scanned: 'Log checked',
+  fix_none: 'No known error found', fix_none_sub: 'Try these safe checks to learn more.',
+  fix_insert: 'Insert', fix_note: 'Runs on this server, nothing is sent anywhere. Commands are only inserted into the Terminal — check them, then press Enter.',
+  copy: 'Copy',
+  dpkg_broken_title: 'A previous install was interrupted',
+  dpkg_broken_text: 'dpkg did not finish (often Docker or the machine restarted during an update), so apt will fail. Tap Repair now to run dpkg --configure -a.',
+  dpkg_repair_btn: 'Repair now', dpkg_repair_q: 'Repair the interrupted dpkg?',
+  dpkg_repair_will_1: 'Run dpkg --configure -a to finish half-installed packages', dpkg_repair_will_2: 'Run apt-get -f install to fix missing dependencies',
+  prog_title_repair: 'Repairing dpkg', prog_repair_done: 'dpkg repaired', hist_dpkg_repair: 'Repair interrupted dpkg',
+  au_dpkg_repair: 'Repaired dpkg', au_terminal_open: 'Opened Terminal', au_terminal_close: 'Closed Terminal', au_terminal_enable: 'Turned on Terminal', au_terminal_disable: 'Turned off Terminal',
+});
+
+
 
 function currentLang() {
   if (typeof isSettingsOpen === 'function' && isSettingsOpen() && typeof draft !== 'undefined' && draft.language) {

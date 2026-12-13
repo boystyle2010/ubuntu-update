@@ -832,7 +832,9 @@ func checkCurrentPassword(w http.ResponseWriter, r *http.Request, pass string) b
 	if !verifyPassword(pass, hash) {
 		locked, retry := recordAuthFail(ip)
 		time.Sleep(350 * time.Millisecond)
-		w.WriteHeader(http.StatusUnauthorized)
+		// 403, not 401: the session is fine, only the typed password is wrong
+		// (a 401 makes the browser sign out).
+		w.WriteHeader(http.StatusForbidden)
 		if locked {
 			writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
 		} else {

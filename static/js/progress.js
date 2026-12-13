@@ -75,7 +75,7 @@ function progResultHtml(p) {
   if (r.ok) {
     return `<div class="tile mt-4 p-3.5">
       <div class="flex items-center gap-3"><span class="app-tile t-green">${uiIcon('check', '')}</span>
-        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
+        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
         <small class="muted block text-[.76rem]">${esc(r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'))}</small></div></div>
       ${r.reboot ? `<div class="mt-3 flex items-center gap-2.5 r-tile p-2.5" style="background:rgba(251,191,36,.14)">
         <span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="h-5 w-5 shrink-0" ')}</span>
@@ -91,6 +91,10 @@ function progResultHtml(p) {
     ${r.error_line ? `<pre class="mt-2.5 max-h-24 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
     ${r.failed && r.failed.length ? `<p class="muted mt-2 text-[.74rem]">${esc(t('prog_failed_pkgs'))} <span class="font-mono">${esc(r.failed.join(', '))}</span></p>` : ''}
     ${r.reboot ? `<p class="mt-2 text-[.76rem] font-semibold text-amber-500">${esc(t('prog_reboot_needed'))}</p>` : ''}
+    <div class="mt-3 grid ${(code === 'dpkg_interrupted' || code === 'interrupted') ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+      ${(code === 'dpkg_interrupted' || code === 'interrupted') ? `<button onclick="closeProgress();repairDpkg()" class="btn btn-danger py-2.5 text-[.8rem]" data-prog-repair>${esc(t('dpkg_repair_btn'))}</button>` : ''}
+      <button onclick="openFixHelp((current.log || []).slice(-200).join('\\n'), 'update')" class="btn btn-soft gap-1.5 py-2.5 text-[.8rem]" data-prog-fix>${uiIcon('wrench', 'h-4 w-4')}${esc(t('fix_btn'))}</button>
+    </div>
   </div>`;
 }
 
@@ -109,7 +113,7 @@ function renderProgress() {
   const failed = p.stage === 'failed';
   const pct = failed ? p.percent : (p.stage === 'done' ? 100 : p.percent || 0);
   const title = active
-    ? (p.kind === 'one' ? tf('prog_title_one', { pkg: p.target }) : p.kind === 'security' ? t('prog_title_sec') : p.kind === 'auto' ? t('prog_title_auto') : tf('prog_title_all', { n: p.count || 0 }))
+    ? (p.kind === 'repair' ? t('prog_title_repair') : p.kind === 'one' ? tf('prog_title_one', { pkg: p.target }) : p.kind === 'security' ? t('prog_title_sec') : p.kind === 'auto' ? t('prog_title_auto') : tf('prog_title_all', { n: p.count || 0 }))
     : (failed ? t('prog_title_failed') : t('prog_title_done'));
   const elapsed = (p.finished_at || progNow()) - p.started_at;
   const steps = PROG_STEPS.map(step => {

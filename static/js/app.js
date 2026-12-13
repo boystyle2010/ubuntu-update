@@ -66,6 +66,7 @@ function formatHistoryAction(e) {
   if (e.action_code === 'auto_update') return t('hist_auto_update');
   if (e.action_code === 'auto_reboot') return t('hist_auto_reboot');
   if (e.action_code === 'reboot') return t('hist_reboot');
+  if (e.action_code === 'dpkg_repair') return t('hist_dpkg_repair');
   if (e.action_code === 'cleanup') return tf('hist_cleanup', { size: e.target || '' });
   return e.action || '';
 }
@@ -75,7 +76,7 @@ function formatHistoryResult(e) {
   return e.result || '';
 }
 function historyIcon(e) {
-  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'] };
+  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'], dpkg_repair: ['warn', 't-amber'] };
   const [ic, cls] = map[e.action_code] || ['info', 't-gray'];
   const svg = ic === 'shield' ? uiIcon('shield', '') : (DLG_ICONS[ic] || DLG_ICONS.info);
   return `<span class="app-tile ${cls}">${svg}</span>`;
@@ -163,6 +164,8 @@ function render() {
     const rt = document.getElementById('releaseTitle');
     if (rt && s.release_upgrade) rt.textContent = tf('release_title', { name: s.release_upgrade });
   }
+  const dpkgB = document.getElementById('dpkgBanner');
+  if (dpkgB) dpkgB.classList.toggle('hidden', !(s.dpkg_broken && !s.updating));
   const boot = s.boot || {};
   const bootBanner = document.getElementById('bootBanner');
   if (bootBanner) {
@@ -326,6 +329,16 @@ async function startUpgradeUI(url) {
   progOpen = true;
   await refresh();
   if (current.progress) renderProgress();
+}
+
+async function repairDpkg() {
+  if (current.updating) { openProgress(); return; }
+  const ok = await uiConfirm({
+    icon: 'warn', tone: 'warn', title: t('dpkg_repair_q'),
+    will: [t('dpkg_repair_will_1'), t('dpkg_repair_will_2'), t('will_may_restart_services')],
+    confirm: t('dpkg_repair_btn')
+  });
+  if (ok) await startUpgradeUI('/api/dpkg-repair');
 }
 
 async function upgradeOne(pkg) {

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -68,14 +69,7 @@ func getBootInfo() BootInfo {
 		}
 	}
 	b.Running = runOutput([]string{"uname", "-r"})
-	lp := runOutput([]string{"sh", "-c", "command -v canonical-livepatch >/dev/null 2>&1 && (canonical-livepatch status 2>&1 | head -40) || true"})
-	if lp != "" {
-		b.Livepatch = "off"
-		low := strings.ToLower(lp)
-		if strings.Contains(low, "running: true") || strings.Contains(low, "livepatch: enabled") || strings.Contains(low, "state: applied") {
-			b.Livepatch = "on"
-		}
-	}
+	b.Livepatch = livepatchState()
 	return b
 }
 
@@ -187,4 +181,46 @@ func runCmd(cmd []string) int {
 		return 1
 	}
 	return 0
+}
+
+// livepatchState: "" (not installed) | on | off. Ubuntu Pro ("pro status")
+// knows whether the livepatch service is enabled; canonical-livepatch is a
+// snap in /snap/bin, which is not in PATH of a plain `sh -c` — use its full path.
+func livepatchState() string {
+	return parseLivepatch(
+		runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null || true"}),
+		runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v canonical-livepatch >/dev/null 2>&1 && (canonical-livepatch status 2>&1 | head -40) || true"}))
+}
+
+func parseLivepatch(proJSON, lpStatus string) string {
+	var pro struct {
+		Services []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+		} `json:"services"`
+	}
+	st := ""
+	if json.Unmarshal([]byte(proJSON), &pro) == nil {
+		for _, s := range pro.Services {
+			if s.Name == "livepatch" {
+				switch s.Status {
+				case "enabled", "warning":
+					return "on"
+				case "disabled":
+					st = "off"
+				}
+			}
+		}
+	}
+	if lpStatus != "" {
+		low := strings.ToLower(lpStatus)
+		if strings.Contains(low, "running: true") || strings.Contains(low, "livepatch: enabled") || strings.Contains(low, "state: applied") ||
+			strings.Contains(low, "patchstate: applied") || strings.Contains(low, "patch state: applied") || strings.Contains(low, "running: yes") {
+			return "on"
+		}
+		if !strings.Contains(low, "not found") {
+			st = "off"
+		}
+	}
+	return st
 }

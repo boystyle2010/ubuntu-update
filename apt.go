@@ -43,7 +43,9 @@ func isExcluded(name string) bool {
 
 func doCheck() {
 	mu.Lock()
-	if state.Checking {
+	if state.Checking || state.Updating {
+		// An update runs (or a detached apt job was resumed): it checks again
+		// when it ends.
 		mu.Unlock()
 		return
 	}
@@ -76,10 +78,12 @@ func doCheck() {
 	}
 
 	hostStr := getHostInfo()
+	broken := hostMode && dpkgInterrupted()
 
 	mu.Lock()
 	state.Packages = pkgs
 	state.ExcludedCount = excluded
+	state.DpkgBroken = broken
 	state.SecurityCount = sec
 	state.Host = hostStr
 	state.LastCheck = time.Now().Format("02/01/2006 15:04:05")

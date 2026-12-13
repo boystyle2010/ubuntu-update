@@ -158,6 +158,7 @@ type State struct {
 	NextAutoRun     string         `json:"next_auto_run"`
 	Boot            BootInfo       `json:"boot"`
 	ReleaseUpgrade  string         `json:"release_upgrade"` // new Ubuntu release offered by do-release-upgrade
+	DpkgBroken      bool           `json:"dpkg_broken"`     // dpkg was interrupted: needs dpkg --configure -a
 }
 
 var (

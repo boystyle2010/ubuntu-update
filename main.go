@@ -113,6 +113,7 @@ func main() {
 	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
 	refreshDefaultPasswordFlag()
+	resumeAptJob()
 
 	if !isAuthEnabled() {
 		log.Println("WARNING: UPDATE_GUI_PASSWORD is empty! Web UI has NO login protection.")
@@ -255,6 +256,21 @@ func main() {
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
+	mux.HandleFunc("/api/dpkg-repair", requireAPIAuth(sessionOnly(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !startUpgrade("repair", "", 0) {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
+			return
+		}
+		audit(sessionUser(r), "dpkg_repair", "dpkg --configure -a", clientIP(r))
+		go runUpgrade("repair", "", nil)
+		writeJSON(w, map[string]any{"ok": true})
+	})))
+
 	mux.HandleFunc("/api/upgrade/", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -384,6 +400,13 @@ func main() {
 	mux.HandleFunc("/api/notify", requireAPIAuth(sessionOnly(handleNotify)))
 	mux.HandleFunc("/api/notify/webpush", requireAPIAuth(sessionOnly(handleWebPushSubscribe)))
 	mux.HandleFunc("/api/audit", requireAPIAuth(sessionOnly(handleAudit)))
+	mux.HandleFunc("/api/terminal", requireAPIAuth(sessionOnly(handleTerminalInfo)))
+	mux.HandleFunc("/api/terminal/enable", requireAPIAuth(sessionOnly(handleTerminalEnable)))
+	mux.HandleFunc("/api/terminal/open", requireAPIAuth(sessionOnly(handleTerminalOpen)))
+	mux.HandleFunc("/api/terminal/stream", requireAPIAuth(sessionOnly(handleTerminalStream)))
+	mux.HandleFunc("/api/terminal/input", requireAPIAuth(sessionOnly(handleTerminalInput)))
+	mux.HandleFunc("/api/terminal/close", requireAPIAuth(sessionOnly(handleTerminalClose)))
+	go reapTerminals()
 
 	go doCheck()
 	go autoChecker()

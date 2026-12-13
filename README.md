@@ -33,6 +33,7 @@
 - **Unified EN / VI Localization:** Instant language switching across the main dashboard, login screen, update history, disk usage, and settings.
 - **Host Mode via `nsenter`:** Runs `apt-get` directly on the real Ubuntu Server host from inside a lightweight Go container.
 - **Update progress, schedule & notifications:** Live apt progress panel, scheduled security / full updates with optional restart window, ntfy / Telegram / Gotify / Webhook / Web Push notifications.
+- **Terminal & fix assistant:** Optional root shell on the host in the browser (off by default, password to enable) with quick commands, plus a free offline assistant that explains common apt / dpkg errors and suggests fixes. One-tap repair of an interrupted dpkg.
 - **Home OS integration:** Single-use signed sign-in tickets and an embedded mode that follows Home OS styling.
 - **Read-only API:** `uu_…` API Tokens for `GET /api/v1/status` (Home Assistant, Uptime Kuma…), plus an audit log and 2FA backup codes.
 - **PWA & CasaOS Ready:** Installable on iOS/Android home screen; single `docker-compose.yml` works for both plain Docker and CasaOS.
@@ -83,6 +84,7 @@ Returns JSON with `updates`, `security`, `held`, `reboot_required`, `last_check`
 Because Host Mode requires `privileged: true` and `pid: host`, anyone authenticated to the Web UI can update or reboot the Ubuntu host.
 - Always set a strong `UPDATE_GUI_PASSWORD`.
 - Expose port `5000` on **LAN or VPN (Tailscale / WireGuard)** only — never directly to the public Internet.
+- The Terminal (Settings → Terminal) is a root shell on the host. Keep it off unless you need it, and turn on 2FA when you use it.
 
 ## Project Structure
 
@@ -92,6 +94,8 @@ ubuntu-update/
 ├── main.go                    # HTTP server, security headers & API routes
 ├── types.go                   # State, Settings, History & state.json persistence
 ├── apt.go                     # APT check / upgrade / auto-security via nsenter
+├── hostjob.go                 # apt jobs in a systemd-run unit (survive a Docker restart), dpkg repair
+├── terminal.go                # Terminal: PTY + Server-Sent Events
 ├── system.go                  # Host OS, kernel, uptime, disk, reboot-required & held pkgs
 ├── Dockerfile                 # Multi-stage: golang:1.23-bookworm -> ubuntu:24.04
 ├── docker-compose.yml         # Docker + CasaOS (x-casaos)
@@ -102,7 +106,7 @@ ubuntu-update/
 │   └── login.html             # Dedicated login page
 ├── static/
 │   ├── css/app.css            # iOS Liquid Glass design system
-│   └── js/                    # app.js, settings.js, i18n.js, icons.js, pwa.js
+│   └── js/                    # app.js, settings.js, i18n.js, terminal.js, fixhelp.js, vendor/xterm
 ├── scripts/                   # check-base-images.go & update-changelog.go
 └── tools/render-icons.js      # Renders icons/icon.svg to icons/*.png (Playwright)
 ```
