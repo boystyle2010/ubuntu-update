@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Terminal on iPhone: the main page no longer shows through under the keyboard; only the Terminal background is visible.
+
 ## [v0.7.2] - 2026-12-13
 
 ### Fixed
