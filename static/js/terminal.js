@@ -90,6 +90,7 @@ function renderTerminal() {
     <div class="term-chips" data-term-chips>${TERM_QUICK.map((q, n) => `<button class="term-chip" onclick="termQuick(${n})" title="${esc(q.c)}"><b>${esc(t(q.k))}</b><code>${esc(q.c)}</code></button>`).join('')}</div>
     <div class="term-wrap"><div id="termView" class="term-view"></div>
       <div id="termEnded" class="term-ended hidden"><p>${esc(t('term_ended'))}</p><button class="btn btn-accent px-4 py-2 text-[.84rem]" onclick="termRestart()">${esc(t('term_new'))}</button></div></div>
+    <div id="termSuggest" class="term-suggest hidden" data-term-suggest></div>
     <div class="term-keys" data-term-keys>${TERM_KEYS.map((k, n) => `<button class="term-key" onpointerdown="event.preventDefault()" onclick="termKey(${n})" aria-label="${esc(k.a || k.l)}">${esc(k.l)}</button>`).join('')}</div>`;
 }
 
@@ -145,6 +146,7 @@ async function termStart(insert) {
   try { fit.fit(); } catch (e) { /* hidden */ }
   termState.term = term; termState.fit = fit; termState.ended = false;
   term.onData(d => termSend(d));
+  tsReset();
   term.onResize(() => termSendSize());
   termState._ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) { /* ignore */ } });
   termState._ro.observe(view);
@@ -204,6 +206,7 @@ async function termRestart() {
 function termSend(d) {
   if (!termState.id || termState.ended) return;
   termState.queue += d;
+  if (typeof tsTrack === 'function') tsTrack(d);
   termFlush();
 }
 async function termFlush() {

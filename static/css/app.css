@@ -496,6 +496,15 @@ html.in-homeos .term-screen { padding-top: 0; }
 .term-ended { position: absolute; inset: auto 0 0 0; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .9rem;
   background: rgba(15,23,42,.92); color: #e2e8f0; font-size: .82rem; }
 .term-ended.hidden { display: none; }
+.term-suggest { display: flex; gap: .4rem; overflow-x: auto; padding: .5rem .6rem 0; flex: none; scrollbar-width: none; overscroll-behavior-x: contain; }
+.term-suggest.hidden { display: none; }
+.term-suggest::-webkit-scrollbar { display: none; }
+.term-sug { flex: none; display: flex; align-items: center; gap: .4rem; max-width: 280px; height: 2.25rem; padding: 0 .7rem; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); color: inherit; cursor: pointer; }
+.term-sug code { font: .76rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-sug code b { color: var(--accent); font-weight: 800; }
+.term-sug small { font-size: .66rem; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.term-sug:active { transform: scale(.97); }
 .term-keys { display: flex; gap: .35rem; overflow-x: auto; padding: .5rem .6rem; flex: none; scrollbar-width: none; }
 .term-keys::-webkit-scrollbar { display: none; }
 .term-key { flex: none; min-width: 2.6rem; height: 2.25rem; padding: 0 .6rem; border-radius: 9px; border: 1px solid var(--line, rgba(127,127,127,.22));

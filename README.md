@@ -106,7 +106,7 @@ ubuntu-update/
 │   └── login.html             # Dedicated login page
 ├── static/
 │   ├── css/app.css            # iOS Liquid Glass design system
-│   └── js/                    # app.js, settings.js, i18n.js, terminal.js, fixhelp.js, vendor/xterm
+│   └── js/                    # app.js, settings.js, i18n.js, terminal.js, termsuggest.js, fixhelp.js, vendor/xterm
 ├── scripts/                   # check-base-images.go & update-changelog.go
 └── tools/render-icons.js      # Renders icons/icon.svg to icons/*.png (Playwright)
 ```

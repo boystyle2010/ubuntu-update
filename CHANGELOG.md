@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Terminal: command suggestions while typing, from the first letter — commands you ran before in this browser first (lines that look like they hold a password / token are never kept), then about 70 common commands with a short description. A tap puts the command on the line; it still needs Enter to run.
+
 ## [v0.7.0] - 2026-12-13
 
 ### Added
