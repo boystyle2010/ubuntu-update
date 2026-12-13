@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-13
+
 ### Added
 - Terminal: a root shell on the host in the browser (xterm.js, bundled), with quick-command chips (upgradable packages, dpkg repair, disk, memory, failed services, recent errors, containers, Ubuntu Pro…) that are only inserted, never run, and a key bar for phones (Esc, Tab, Ctrl+C/D/L, arrows). Off by default; turning it on asks for the password again, it needs password sign-in, only browser sessions can use it (never API Tokens), every open / close is written to the activity log. Closing the screen keeps the shell; idle shells close after 30 minutes.
 - Fix assistant (free, offline): recognises common apt / dpkg / system errors in the Terminal output or a failed update log (interrupted dpkg, apt lock, broken dependencies, full disk or /boot, DNS / network, broken lists, missing repository keys, invalid repositories, wrong clock, file conflicts, failed services, out of memory…), explains them and offers commands to copy or insert into the Terminal. Nothing is sent anywhere.
