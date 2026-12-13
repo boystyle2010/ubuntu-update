@@ -99,115 +99,27 @@ func doCheck() {
 
 	addLog(msg)
 	getSystemInfo()
+	dropInstalledCache()
 	saveState()
-
-	if autoSec && sec > 0 {
-		addLog(fmt.Sprintf("Auto-installing %d security patches...", sec))
-		go doUpgradeSecurity()
+	if rc == 0 {
+		go func() {
+			rel := checkReleaseUpgrade()
+			mu.Lock()
+			state.ReleaseUpgrade = rel
+			mu.Unlock()
+		}()
 	}
-}
-
-func doUpgradeSecurity() {
-	mu.Lock()
-	if state.Updating {
-		mu.Unlock()
-		return
-	}
-	var names []string
-	for _, p := range state.Packages {
-		if p.Security {
-			names = append(names, p.Name)
-		}
-	}
-	if len(names) == 0 {
-		mu.Unlock()
-		return
-	}
-	state.Updating = true
-	state.UpdatingPkg = "security"
-	mu.Unlock()
-
-	aptMu.Lock()
-	args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--only-upgrade", "--"}, names...)
-	rc := runCmd(args)
-	aptMu.Unlock()
-
-	mu.Lock()
-	state.Updating = false
-	state.UpdatingPkg = ""
-	mu.Unlock()
 
 	if rc == 0 {
-		addHistory("auto_security", "", "ok", names)
-	} else {
-		addHistory("auto_security", "", "failed", names)
+		notifyAfterCheck(pkgs)
 	}
-	saveState()
-	go doCheck()
-}
-
-func doUpgrade(pkg string) {
-	mu.Lock()
-	if state.Updating {
-		mu.Unlock()
-		return
-	}
-	state.Updating = true
-	if pkg == "" {
-		state.UpdatingPkg = "all"
-	} else {
-		state.UpdatingPkg = pkg
-	}
-	mu.Unlock()
-
-	aptMu.Lock()
-	var rc int
-	var names []string
-	if pkg != "" {
-		addLog("Updating package on HOST: " + pkg)
-		rc = runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--only-upgrade", "--", pkg})
-		names = []string{pkg}
-	} else {
-		mu.Lock()
-		toUpgrade := make([]string, 0, len(state.Packages))
-		for _, p := range state.Packages {
-			toUpgrade = append(toUpgrade, p.Name)
+	if autoSec && sec > 0 && time.Since(lastAutoFail) > 12*time.Hour {
+		names := upgradeNames("security", "")
+		if len(names) > 0 && startUpgrade("security", "", len(names)) {
+			addLog(fmt.Sprintf("Auto-installing %d security patches...", len(names)))
+			go runUpgrade("security", "", names)
 		}
-		mu.Unlock()
-		if len(toUpgrade) == 0 {
-			rc = 0
-		} else {
-			addLog(fmt.Sprintf("Updating %d packages on HOST...", len(toUpgrade)))
-			args := append([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--only-upgrade", "--"}, toUpgrade...)
-			rc = runCmd(args)
-		}
-		names = toUpgrade
 	}
-	aptMu.Unlock()
-
-	mu.Lock()
-	if rc == 0 {
-		setMessage("upgrade_done", 0, 0)
-	} else {
-		setMessage("upgrade_failed", 0, 0)
-	}
-	state.Updating = false
-	state.UpdatingPkg = ""
-	msg := state.Message
-	mu.Unlock()
-
-	addLog(msg)
-	resCode := "ok"
-	if rc != 0 {
-		resCode = "failed"
-	}
-	if pkg != "" {
-		addHistory("upgrade_one", pkg, resCode, names)
-	} else {
-		addHistory("upgrade_all", "", resCode, names)
-	}
-	saveState()
-	go doCheck()
 }
 
 func autoChecker() {

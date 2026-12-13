@@ -440,4 +440,33 @@ html[data-corner="squircle"] .dlg-icon { border-radius: 16px; } html[data-corner
 .notes li { margin: .15rem 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
+
+/* ===== Update progress panel (progress.js) ===== */
+.prog-steps { list-style: none; margin: 0; padding: .35rem .2rem; border-radius: var(--r-tile); background: var(--subtle); }
+.prog-step { display: flex; align-items: center; gap: .65rem; padding: .42rem .55rem; font-size: .84rem; color: var(--faint); }
+.prog-step.done { color: var(--muted); }
+.prog-step.current { color: var(--text); font-weight: 700; }
+.prog-step.failed { color: #f43f5e; font-weight: 700; }
+.prog-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--divider); }
+.prog-dot.ok { background: rgba(52,211,153,.18); color: #10b981; box-shadow: none; }
+.prog-dot.cur { background: var(--accent-soft); color: var(--accent-ink); box-shadow: none; }
+.prog-dot.bad { background: rgba(251,113,133,.18); color: #f43f5e; box-shadow: none; }
+
+/* Changelog inside the confirm dialog */
+.cl-box { margin-top: .8rem; text-align: left; border-radius: var(--r-tile); background: var(--subtle); padding: .65rem .8rem; max-height: 38vh; overflow: auto; }
+.cl-entry + .cl-entry { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--divider); }
+.cl-entry ul { margin: .3rem 0 0; padding: 0; list-style: none; }
+.cl-entry li { font: .72rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.cl-pkg { border-radius: var(--r-inner); }
+.cl-pkg > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .5rem; padding: .45rem .3rem; font-size: .8rem; }
+.cl-pkg > summary::-webkit-details-marker { display: none; }
+.cl-pkg + .cl-pkg { border-top: 1px solid var(--divider); }
+.cve { display: inline-block; margin: 0 .3rem .3rem 0; }
+
+/* Embedded in Home OS: no scrollbars (Home OS draws the frame) */
+html.in-homeos, html.in-homeos body { scrollbar-width: none; }
+html.in-homeos ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.homeos-back { display: none; }
+html.in-homeos .homeos-back { display: inline-flex; }
+
 } /* @layer components */

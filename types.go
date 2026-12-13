@@ -35,6 +35,18 @@ type Settings struct {
 	GlassBlur            int      `json:"glass_blur"`
 	SurfaceOpacity       int      `json:"surface_opacity"`
 	Wallpaper            string   `json:"wallpaper"`
+	Schedule             Schedule `json:"schedule"`
+}
+
+// Schedule = automatic updates on chosen days at a fixed time (plan v0.6.0 item 2).
+type Schedule struct {
+	Enabled      bool   `json:"enabled"`
+	SecurityOnly bool   `json:"security_only"`
+	Days         []int  `json:"days"` // 0 = Monday … 6 = Sunday
+	Time         string `json:"time"` // "03:00"
+	AutoReboot   bool   `json:"auto_reboot"`
+	RebootFrom   string `json:"reboot_from"` // reboot window, e.g. "03:00"
+	RebootTo     string `json:"reboot_to"`   // e.g. "05:00"
 }
 
 var hexColorRe = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -87,6 +99,7 @@ func normalizeSettings(s *Settings) {
 	if s.Exclude == nil {
 		s.Exclude = []string{}
 	}
+	normalizeSchedule(&s.Schedule)
 }
 
 type HistoryEntry struct {
@@ -134,6 +147,13 @@ type State struct {
 	Held            []string       `json:"held"`
 	History         []HistoryEntry `json:"history"`
 	Settings        Settings       `json:"settings"`
+	Progress        *Progress      `json:"progress"`
+	Now             int64          `json:"now"`              // server clock (unix), for elapsed times
+	LastAutoRun     string         `json:"last_auto_run"`    // date (2006-01-02) of the last scheduled update
+	LastAutoReboot  string         `json:"last_auto_reboot"` // date of the last automatic reboot
+	NextAutoRun     string         `json:"next_auto_run"`
+	Boot            BootInfo       `json:"boot"`
+	ReleaseUpgrade  string         `json:"release_upgrade"` // new Ubuntu release offered by do-release-upgrade
 }
 
 var (
@@ -145,6 +165,7 @@ var (
 	mu           sync.Mutex
 	aptMu        sync.Mutex
 	lastCheckAt  time.Time
+	lastAutoFail time.Time
 	state        = State{
 		Packages:    []Package{},
 		Log:         []string{},
@@ -164,6 +185,7 @@ var (
 			GlassBlur:            40,
 			SurfaceOpacity:       10,
 			Wallpaper:            "aurora",
+			Schedule:             defaultSchedule(),
 		},
 		History: []HistoryEntry{},
 	}
@@ -283,6 +305,12 @@ func loadState() {
 	if state.MessageCode == "" {
 		state.MessageCode = "initial"
 	}
+	if state.Progress != nil && state.Progress.Active {
+		// The app stopped while apt was running: show it as interrupted.
+		state.Progress.Active = false
+		state.Progress.Stage = "failed"
+		state.Progress.Result = &UpgradeResult{ErrorCode: "interrupted", Failed: []string{}}
+	}
 	if state.Packages == nil {
 		state.Packages = []Package{}
 	}
@@ -315,6 +343,12 @@ func addHistory(actionCode, target, resultCode string, pkgs []string) {
 		actionLabel = "Cập nhật " + target
 	case "auto_security":
 		actionLabel = "Tự cài bảo mật"
+	case "auto_update":
+		actionLabel = "Tự cập nhật theo lịch"
+	case "auto_reboot":
+		actionLabel = "Tự khởi động lại"
+	case "reboot":
+		actionLabel = "Khởi động lại"
 	case "cleanup":
 		actionLabel = "Dọn rác (" + target + ")"
 	}

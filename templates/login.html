@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="/icons/icon-512-maskable.png?v={{.Version}}">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/static/js/theme.js?v={{.Version}}"></script>
+<script src="/static/js/embed.js?v={{.Version}}"></script>
 <link rel="stylesheet" href="/static/css/tailwind.css?v={{.Version}}">
 <link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
 <style>
@@ -67,8 +68,10 @@
       </div>
       <span id="lgOtpLabel" class="lbl !ml-0 !text-center"></span>
       <div id="otpBox" class="mb-4 mt-2"></div>
+      <input id="inpBackup" class="field mb-4 mt-2 hidden text-center font-mono tracking-widest" placeholder="xxxx-xxxx" maxlength="9" autocomplete="off" autocapitalize="none" spellcheck="false">
       <button id="btnOtpSubmit" class="btn btn-accent h-12 w-full text-[.98rem]" type="submit"><span id="lgOtpBtn"></span></button>
       <p id="otpTimer" class="faint mt-2.5 text-[.72rem]"></p>
+      <button id="btnUseBackup" type="button" class="btn accent-text mt-1 px-3 py-2 text-[.8rem] font-semibold"></button>
       <button id="btnOtpBack" type="button" class="btn muted mt-1 px-3 py-2 text-[.8rem]"></button>
     </form>
 
@@ -82,12 +85,12 @@
   var L = {
     vi: { pageTitle: 'Đăng nhập • Ubuntu Update', sub: 'Đăng nhập để quản lý cập nhật máy chủ Ubuntu', subOtp: 'Nhập mã 6 số trong ứng dụng xác thực (Mật khẩu của Apple, Google Authenticator…)',
       user: 'Tài khoản', userPh: 'Tên đăng nhập', pass: 'Mật khẩu', passPh: 'Mật khẩu', remember: 'Ghi nhớ đăng nhập 7 ngày', btn: 'Đăng nhập', signing: 'Đang xác thực…',
-      otpLabel: 'Xác thực 2 lớp', otpBtn: 'Xác nhận', otpBack: 'Quay lại đăng nhập', otpLeft: 'Mã đăng nhập còn hiệu lực {s} giây',
+      otpLabel: 'Xác thực 2 lớp', otpBtn: 'Xác nhận', otpBack: 'Quay lại đăng nhập', otpLeft: 'Mã đăng nhập còn hiệu lực {s} giây', useBackup: 'Mất điện thoại? Dùng mã dự phòng', useApp: 'Dùng mã trong ứng dụng xác thực', backupLabel: 'Mã dự phòng (dùng 1 lần)',
       invalid: 'Sai tài khoản hoặc mật khẩu.', invalidOtp: 'Mã không đúng. Kiểm tra giờ trên điện thoại rồi thử lại.', otpExpired: 'Hết thời gian nhập mã, vui lòng đăng nhập lại.',
       locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.', net: 'Không kết nối được máy chủ.', origin: 'Yêu cầu bị chặn (khác nguồn). Mở trang bằng đúng địa chỉ của ứng dụng.' },
     en: { pageTitle: 'Sign In • Ubuntu Update', sub: 'Sign in to manage your Ubuntu Server host', subOtp: 'Enter the 6-digit code from your authenticator app (Apple Passwords, Google Authenticator…)',
       user: 'Username', userPh: 'Username', pass: 'Password', passPh: 'Password', remember: 'Keep me signed in for 7 days', btn: 'Sign In', signing: 'Signing in…',
-      otpLabel: 'Two-factor sign-in', otpBtn: 'Verify', otpBack: 'Back to sign in', otpLeft: 'Sign-in code valid for {s}s',
+      otpLabel: 'Two-factor sign-in', otpBtn: 'Verify', otpBack: 'Back to sign in', otpLeft: 'Sign-in code valid for {s}s', useBackup: 'Lost your phone? Use a backup code', useApp: 'Use the code from your authenticator app', backupLabel: 'Backup code (one-time)',
       invalid: 'Invalid username or password.', invalidOtp: 'Wrong code. Check the clock on your phone and try again.', otpExpired: 'Time is up, please sign in again.',
       locked: 'Too many failed attempts. Please wait {s}s.', net: 'Cannot reach the server.', origin: 'Request blocked (different origin). Open the app at its own address.' }
   };
@@ -156,7 +159,7 @@
     var user = $('inpUser').value.trim();
     post({ username: user, password: $('inpPass').value, remember: rememberOn }).then(function (x) {
       try { localStorage.setItem('uu_last_user', user); } catch (e2) {}
-      if (x.ok && x.res && x.res.ok) { location.replace('/'); return; }
+      if (x.ok && x.res && x.res.ok) { location.replace('/' + location.search); return; }
       if (x.res && x.res.require_otp && x.res.otp_token) {
         otpToken = x.res.otp_token;
         $('loginForm').classList.add('hidden'); $('otpForm').classList.remove('hidden');
@@ -168,18 +171,30 @@
     });
   });
 
+  var useBackup = false;
+  function setBackupMode(on) {
+    useBackup = on;
+    $('otpBox').classList.toggle('hidden', on);
+    $('inpBackup').classList.toggle('hidden', !on);
+    $('btnUseBackup').textContent = on ? d.useApp : d.useBackup;
+    $('lgOtpLabel').textContent = on ? d.backupLabel : d.otpLabel;
+    if (on) { $('inpBackup').value = ''; $('inpBackup').focus(); } else otp.focus();
+  }
+  $('btnUseBackup').textContent = d.useBackup;
+  $('btnUseBackup').addEventListener('click', function () { setBackupMode(!useBackup); });
   function submitOtp() {
     if (busy) return;
-    var code = otp.value();
-    if (code.length !== 6) { otp.error(); return; }
+    var code = useBackup ? $('inpBackup').value.trim() : otp.value();
+    if (useBackup ? code.replace(/[-\s]/g, '').length !== 8 : code.length !== 6) { if (!useBackup) otp.error(); return; }
     busy = true; hideErr();
     $('btnOtpSubmit').disabled = true; $('lgOtpBtn').textContent = d.signing;
     post({ otp_token: otpToken, otp_code: code }).then(function (x) {
-      if (x.ok && x.res && x.res.ok) { location.replace('/'); return; }
+      if (x.ok && x.res && x.res.ok) { location.replace('/' + location.search); return; }
       var err = x.res && x.res.error;
       // The server allows 3 tries per code ticket; after that (or on lockout) sign in again.
       if (err === 'otp_expired' || err === 'locked') { backToPassword(errFor(x.res)); return; }
-      otp.error(); otp.clear(); showErr(errFor(x.res));
+      if (!useBackup) { otp.error(); otp.clear(); }
+      showErr(errFor(x.res));
     }).catch(function () { showErr(d.net); }).then(function () {
       busy = false; $('btnOtpSubmit').disabled = false; $('lgOtpBtn').textContent = d.otpBtn;
     });

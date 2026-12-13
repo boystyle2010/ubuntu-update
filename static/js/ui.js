@@ -62,6 +62,7 @@ function uiConfirm(o) {
       <h3 id="dlgT" class="text-center text-[1.06rem] font-bold leading-snug">${esc(o.title)}</h3>
       ${o.message ? `<p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(o.message)}</p>` : ''}
       ${o.will && o.will.length ? `<div class="dlg-will"><p class="muted mb-1 text-[.68rem] font-bold uppercase tracking-wider">${esc(typeof t === 'function' ? t('will_do') : 'This will')}</p><ul>${o.will.map(w => `<li><span>${esc(w)}</span></li>`).join('')}</ul></div>` : ''}
+      ${o.html || ''}
       <div class="mt-5 grid grid-cols-2 gap-2.5">
         <button data-act="no" class="btn btn-soft py-3 text-[.9rem]">${esc(o.cancel || (typeof t === 'function' ? t('cancel') : 'Cancel'))}</button>
         <button data-act="yes" class="btn ${btnCls} py-3 text-[.9rem]">${esc(o.confirm || 'OK')}</button>
@@ -70,15 +71,17 @@ function uiConfirm(o) {
     const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
     const onKey = e => {
       if (e.key === 'Escape') { e.stopPropagation(); done(false); }
-      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+      if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('summary'))) { e.preventDefault(); done(true); }
     };
     wrap.addEventListener('click', e => {
+      if (e.target.closest('a[href]')) return;
       const a = e.target.closest('[data-act]');
       if (a) done(a.dataset.act === 'yes');
       else if (e.target === wrap) done(false);
     });
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(wrap);
+    if (o.onOpen) o.onOpen(wrap);
     setTimeout(() => { const b = wrap.querySelector('[data-act="yes"]'); if (b) b.focus(); }, 30);
   });
 }
@@ -137,4 +140,17 @@ function otpInput(el, opts = {}) {
     error() { el.classList.remove('error'); void el.offsetWidth; el.classList.add('error'); },
     focus() { (cells.find(c => !c.value) || cells[5]).focus(); }
   };
+}
+
+/* uiSheet(html) → a centred glass panel with free content; returns {el, close}. */
+function uiSheet(html, cls) {
+  const wrap = document.createElement('div');
+  wrap.className = 'dlg-overlay';
+  wrap.innerHTML = `<div class="dlg glass ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`;
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(wrap);
+  return { el: wrap, close };
 }

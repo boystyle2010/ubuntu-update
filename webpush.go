@@ -1,0 +1,311 @@
+package main
+
+// Web Push (RFC 8030) with VAPID (RFC 8292) and aes128gcm payload encryption
+// (RFC 8291), stdlib only. Browsers can subscribe only on HTTPS or localhost.
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type PushSub struct {
+	Endpoint string `json:"endpoint"`
+	P256dh   string `json:"p256dh"`
+	Auth     string `json:"auth"`
+	Added    string `json:"added"`
+	Agent    string `json:"agent"`
+}
+
+var b64u = base64.RawURLEncoding
+
+func b64dec(s string) ([]byte, error) {
+	s = strings.TrimRight(strings.TrimSpace(s), "=")
+	s = strings.NewReplacer("+", "-", "/", "_").Replace(s)
+	return b64u.DecodeString(s)
+}
+
+// vapidKey returns the VAPID signing key, creating it on first use (ntMu held).
+func vapidKeyLocked() *ecdsa.PrivateKey {
+	if nt.VAPIDKey != "" {
+		if der, err := b64dec(nt.VAPIDKey); err == nil {
+			if k, err := x509.ParseECPrivateKey(der); err == nil {
+				return k
+			}
+		}
+	}
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil
+	}
+	der, _ := x509.MarshalECPrivateKey(k)
+	nt.VAPIDKey = b64u.EncodeToString(der)
+	saveNotifyLocked()
+	return k
+}
+
+func pubBytes(k *ecdsa.PrivateKey) []byte {
+	pk, err := k.PublicKey.ECDH()
+	if err != nil {
+		return nil
+	}
+	return pk.Bytes() // uncompressed point, 65 bytes
+}
+
+func vapidPublic() string {
+	loadNotify()
+	ntMu.Lock()
+	defer ntMu.Unlock()
+	k := vapidKeyLocked()
+	if k == nil {
+		return ""
+	}
+	return b64u.EncodeToString(pubBytes(k))
+}
+
+func vapidHeader(k *ecdsa.PrivateKey, endpoint string, now time.Time) (string, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return "", errors.New("bad endpoint")
+	}
+	hdr := b64u.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`))
+	claims, _ := json.Marshal(map[string]any{"aud": u.Scheme + "://" + u.Host, "exp": now.Add(12 * time.Hour).Unix(), "sub": "https://github.com/boystyle2010/ubuntu-update"})
+	signing := hdr + "." + b64u.EncodeToString(claims)
+	sum := sha256.Sum256([]byte(signing))
+	r, s, err := ecdsa.Sign(rand.Reader, k, sum[:])
+	if err != nil {
+		return "", err
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	return "vapid t=" + signing + "." + b64u.EncodeToString(sig) + ", k=" + b64u.EncodeToString(pubBytes(k)), nil
+}
+
+func hmacSHA256(key, data []byte) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write(data)
+	return m.Sum(nil)
+}
+
+// hkdf = HKDF-SHA256 extract + one expand block (enough for ≤ 32 bytes).
+func hkdf(salt, ikm, info []byte, n int) []byte {
+	prk := hmacSHA256(salt, ikm)
+	return hmacSHA256(prk, append(append([]byte{}, info...), 1))[:n]
+}
+
+// encryptPush encrypts payload for a subscription (RFC 8291, one record).
+func encryptPush(sub PushSub, payload []byte, salt []byte, asPriv *ecdh.PrivateKey) ([]byte, error) {
+	uaPubRaw, err := b64dec(sub.P256dh)
+	if err != nil {
+		return nil, err
+	}
+	authSecret, err := b64dec(sub.Auth)
+	if err != nil || len(authSecret) < 16 {
+		return nil, errors.New("bad auth secret")
+	}
+	uaPub, err := ecdh.P256().NewPublicKey(uaPubRaw)
+	if err != nil {
+		return nil, err
+	}
+	if asPriv == nil {
+		if asPriv, err = ecdh.P256().GenerateKey(rand.Reader); err != nil {
+			return nil, err
+		}
+	}
+	if salt == nil {
+		salt = make([]byte, 16)
+		_, _ = rand.Read(salt)
+	}
+	shared, err := asPriv.ECDH(uaPub)
+	if err != nil {
+		return nil, err
+	}
+	asPub := asPriv.PublicKey().Bytes()
+	keyInfo := append(append([]byte("WebPush: info\x00"), uaPubRaw...), asPub...)
+	ikm := hkdf(authSecret, shared, keyInfo, 32)
+	cek := hkdf(salt, ikm, []byte("Content-Encoding: aes128gcm\x00"), 16)
+	nonce := hkdf(salt, ikm, []byte("Content-Encoding: nonce\x00"), 12)
+	block, err := aes.NewCipher(cek)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	ct := gcm.Seal(nil, nonce, append(append([]byte{}, payload...), 2), nil)
+	var buf bytes.Buffer
+	buf.Write(salt)
+	_ = binary.Write(&buf, binary.BigEndian, uint32(4096))
+	buf.WriteByte(byte(len(asPub)))
+	buf.Write(asPub)
+	buf.Write(ct)
+	return buf.Bytes(), nil
+}
+
+// webPushSendAll sends to every subscribed device; 404 / 410 removes the device.
+func webPushSendAll(title, body string) error {
+	loadNotify()
+	ntMu.Lock()
+	k := vapidKeyLocked()
+	subs := append([]PushSub(nil), nt.Subs...)
+	ntMu.Unlock()
+	if k == nil {
+		return errors.New("no VAPID key")
+	}
+	if len(subs) == 0 {
+		return errors.New("no devices subscribed")
+	}
+	mu.Lock()
+	n := len(state.Packages)
+	mu.Unlock()
+	payload, _ := json.Marshal(map[string]any{"title": title, "body": body, "url": "/", "badge": n})
+	var gone []string
+	var lastErr error
+	sent := 0
+	for _, s := range subs {
+		enc, err := encryptPush(s, payload, nil, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		auth, err := vapidHeader(k, s.Endpoint, time.Now())
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req, _ := http.NewRequest(http.MethodPost, s.Endpoint, bytes.NewReader(enc))
+		req.Header.Set("Authorization", auth)
+		req.Header.Set("Content-Encoding", "aes128gcm")
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set("TTL", "86400")
+		req.Header.Set("Urgency", "normal")
+		resp, err := httpOut.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		resp.Body.Close()
+		switch {
+		case resp.StatusCode == 404 || resp.StatusCode == 410:
+			gone = append(gone, s.Endpoint)
+		case resp.StatusCode >= 300:
+			lastErr = fmt.Errorf("push service HTTP %d", resp.StatusCode)
+		default:
+			sent++
+		}
+	}
+	if len(gone) > 0 {
+		ntMu.Lock()
+		kept := nt.Subs[:0]
+		for _, s := range nt.Subs {
+			drop := false
+			for _, g := range gone {
+				drop = drop || g == s.Endpoint
+			}
+			if !drop {
+				kept = append(kept, s)
+			}
+		}
+		nt.Subs = kept
+		saveNotifyLocked()
+		ntMu.Unlock()
+	}
+	if sent == 0 && lastErr != nil {
+		return lastErr
+	}
+	return nil
+}
+
+// handleWebPushSubscribe stores a browser subscription (POST) or removes it
+// (DELETE-style POST with "remove": true). The first device also creates a
+// "Web Push" channel with every event switched on.
+func handleWebPushSubscribe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	var in struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+		Remove bool `json:"remove"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+	u, err := url.Parse(in.Endpoint)
+	if err != nil || u.Scheme != "https" || u.Host == "" || len(in.Endpoint) > 1024 {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "bad_endpoint"})
+		return
+	}
+	loadNotify()
+	ntMu.Lock()
+	kept := nt.Subs[:0]
+	for _, s := range nt.Subs {
+		if s.Endpoint != in.Endpoint {
+			kept = append(kept, s)
+		}
+	}
+	nt.Subs = kept
+	if !in.Remove {
+		if p, err := b64dec(in.Keys.P256dh); err != nil || len(p) != 65 {
+			ntMu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"ok": false, "error": "bad_keys"})
+			return
+		}
+		if len(nt.Subs) >= 50 {
+			nt.Subs = nt.Subs[1:]
+		}
+		agent := r.UserAgent()
+		if len(agent) > 120 {
+			agent = agent[:120]
+		}
+		nt.Subs = append(nt.Subs, PushSub{Endpoint: in.Endpoint, P256dh: in.Keys.P256dh, Auth: in.Keys.Auth, Added: time.Now().Format("02/01/2006 15:04"), Agent: agent})
+		hasChan := false
+		for _, c := range nt.Channels {
+			hasChan = hasChan || c.Type == "webpush"
+		}
+		if !hasChan {
+			nt.Channels = append(nt.Channels, NotifyChannel{ID: randomToken(6), Type: "webpush", Name: "Web Push", Enabled: true, Events: append([]string{}, notifyEvents...), Fields: map[string]string{}})
+		}
+	}
+	saveNotifyLocked()
+	n := len(nt.Subs)
+	ntMu.Unlock()
+	writeJSON(w, map[string]any{"ok": true, "devices": n})
+}
+
+// ecdsaFromRaw is used by tests (VAPID public key check).
+func ecdsaPubFromRaw(raw []byte) *ecdsa.PublicKey {
+	x, y := elliptic.Unmarshal(elliptic.P256(), raw) //nolint:staticcheck
+	if x == nil {
+		return nil
+	}
+	return &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).Set(x), Y: y}
+}

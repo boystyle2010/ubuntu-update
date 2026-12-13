@@ -42,3 +42,24 @@ self.addEventListener('fetch', (e) => {
     caches.match(e.request).then((hit) => hit || fetch(e.request))
   );
 });
+
+/* Web Push (Settings → Notifications): show the message, open the app on tap. */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Ubuntu Update', body: e.data ? e.data.text() : '' }; }
+  const show = self.registration.showNotification(d.title || 'Ubuntu Update', {
+    body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: d.url || '/' }, tag: 'ubuntu-update',
+  });
+  const badge = (typeof d.badge === 'number' && self.navigator && self.navigator.setAppBadge)
+    ? (d.badge ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge()).catch(() => {}) : Promise.resolve();
+  e.waitUntil(Promise.all([show, badge]));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); } }
+    return self.clients.openWindow(url);
+  }));
+});

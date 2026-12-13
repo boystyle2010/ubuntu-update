@@ -1,0 +1,358 @@
+package main
+
+import (
+	"bufio"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Progress of the running (or last) upgrade, shown by the progress sheet and
+// returned by GET /api/status as "progress". The shape follows the `progress`
+// of AppManager Pro jobs ({stage, percent}) so Home OS can show it the same way.
+type Progress struct {
+	Active     bool           `json:"active"`
+	Kind       string         `json:"kind"`             // all | one | security | auto
+	Target     string         `json:"target,omitempty"` // package for kind "one"
+	Stage      string         `json:"stage"`            // prepare | download | install | configure | cleanup | done | failed
+	Percent    int            `json:"percent"`
+	Pkg        string         `json:"pkg,omitempty"`       // package being unpacked / configured
+	Done       int            `json:"done"`                // downloaded files
+	Total      int            `json:"total"`               // files to download
+	Size       string         `json:"size,omitempty"`      // "12.3 MB" to download
+	Count      int            `json:"count"`               // packages asked for
+	FailedAt   string         `json:"failed_at,omitempty"` // stage reached when it failed
+	StartedAt  int64          `json:"started_at"`
+	FinishedAt int64          `json:"finished_at,omitempty"`
+	Result     *UpgradeResult `json:"result,omitempty"`
+}
+
+// UpgradeResult is the summary shown when the upgrade ends.
+type UpgradeResult struct {
+	OK        bool     `json:"ok"`
+	Upgraded  int      `json:"upgraded"`
+	Installed int      `json:"installed"` // newly installed (dependencies)
+	Failed    []string `json:"failed"`    // packages dpkg could not process
+	ErrorCode string   `json:"error_code,omitempty"`
+	ErrorLine string   `json:"error_line,omitempty"`
+	Reboot    bool     `json:"reboot"`
+}
+
+var (
+	summaryRe  = regexp.MustCompile(`^(\d+) upgraded, (\d+) newly installed, (\d+) to remove and (\d+) not upgraded`)
+	needGetRe  = regexp.MustCompile(`^Need to get ([0-9.,]+ [kMG]?B)(?:/[0-9.,]+ [kMG]?B)? of archives`)
+	dlFileRe   = regexp.MustCompile(`file (\d+) of (\d+)`)
+	failPkgRe  = regexp.MustCompile(`^\s+([a-z0-9][a-z0-9.+\-]*)(?::[a-z0-9]+)?\s*$`)
+	aptOptions = []string{"-o", "APT::Status-Fd=1", "-o", "Dpkg::Use-Pty=0", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
+)
+
+// aptTracker turns apt-get output (normal lines + Status-Fd lines) into Progress.
+type aptTracker struct {
+	p          *Progress
+	res        UpgradeResult
+	inFailList bool
+}
+
+func newTracker(p *Progress) *aptTracker {
+	return &aptTracker{p: p, res: UpgradeResult{Failed: []string{}}}
+}
+
+// splitStatus parses "pmstatus:<pkg[:arch]>:<percent>:<message>" (the package
+// name may hold a ':' for the architecture, the message may hold ':' too).
+func splitStatus(rest string) (string, float64, string, bool) {
+	f := strings.Split(rest, ":")
+	for i := 1; i < len(f); i++ {
+		if v, err := strconv.ParseFloat(f[i], 64); err == nil {
+			return strings.Join(f[:i], ":"), v, strings.Join(f[i+1:], ":"), true
+		}
+	}
+	return "", 0, "", false
+}
+
+func (t *aptTracker) setPercent(v int) {
+	if v > 99 {
+		v = 99
+	}
+	if v > t.p.Percent {
+		t.p.Percent = v
+	}
+}
+
+// feed handles one output line. It returns false for Status-Fd lines, which are
+// not written to the Terminal Log.
+func (t *aptTracker) feed(line string) bool {
+	switch {
+	case strings.HasPrefix(line, "dlstatus:"):
+		_, pct, msg, ok := splitStatus(strings.TrimPrefix(line, "dlstatus:"))
+		if !ok {
+			return false
+		}
+		t.p.Stage = "download"
+		if m := dlFileRe.FindStringSubmatch(msg); m != nil {
+			t.p.Done, _ = strconv.Atoi(m[1])
+			t.p.Total, _ = strconv.Atoi(m[2])
+		}
+		t.setPercent(5 + int(pct*0.35))
+		return false
+	case strings.HasPrefix(line, "pmstatus:"):
+		pkg, pct, msg, ok := splitStatus(strings.TrimPrefix(line, "pmstatus:"))
+		if !ok {
+			return false
+		}
+		if t.p.Stage == "download" && t.p.Total > 0 {
+			t.p.Done = t.p.Total
+		}
+		if i := strings.IndexByte(pkg, ':'); i > 0 {
+			pkg = pkg[:i]
+		}
+		if pkg != "" && pkg != "dpkg-exec" {
+			t.p.Pkg = pkg
+		}
+		low := strings.ToLower(msg)
+		switch {
+		case strings.Contains(low, "trigger"):
+			t.p.Stage = "cleanup"
+		case strings.Contains(low, "configur") || strings.HasPrefix(low, "installed") || strings.HasPrefix(low, "setting up"):
+			t.p.Stage = "configure"
+		default:
+			if t.p.Stage != "configure" && t.p.Stage != "cleanup" {
+				t.p.Stage = "install"
+			}
+		}
+		t.setPercent(40 + int(pct*0.55))
+		return false
+	case strings.HasPrefix(line, "pmerror:"):
+		pkg, _, msg, ok := splitStatus(strings.TrimPrefix(line, "pmerror:"))
+		if ok {
+			t.addFailed(pkg)
+			t.res.ErrorLine = strings.TrimSpace(pkg + ": " + msg)
+		}
+		return true
+	case strings.HasPrefix(line, "pmconffile:"):
+		return false
+	}
+
+	trim := strings.TrimSpace(line)
+	if m := needGetRe.FindStringSubmatch(trim); m != nil {
+		t.p.Size = m[1]
+	}
+	if m := summaryRe.FindStringSubmatch(trim); m != nil {
+		t.res.Upgraded, _ = strconv.Atoi(m[1])
+		t.res.Installed, _ = strconv.Atoi(m[2])
+	}
+	if strings.HasPrefix(trim, "Errors were encountered while processing") {
+		t.inFailList = true
+		return true
+	}
+	if t.inFailList {
+		if m := failPkgRe.FindStringSubmatch(line); m != nil {
+			t.addFailed(m[1])
+			return true
+		}
+		t.inFailList = false
+	}
+	if code := aptErrorCode(trim); code != "" && (t.res.ErrorCode == "" || t.res.ErrorCode == "generic") {
+		t.res.ErrorCode = code
+		t.res.ErrorLine = trim
+	} else if strings.HasPrefix(trim, "E: ") && t.res.ErrorCode == "" {
+		t.res.ErrorCode = "generic"
+		t.res.ErrorLine = trim
+	}
+	return true
+}
+
+func (t *aptTracker) addFailed(pkg string) {
+	if i := strings.IndexByte(pkg, ':'); i > 0 {
+		pkg = pkg[:i]
+	}
+	if pkg == "" {
+		return
+	}
+	for _, f := range t.res.Failed {
+		if f == pkg {
+			return
+		}
+	}
+	t.res.Failed = append(t.res.Failed, pkg)
+}
+
+// aptErrorCode recognises the common apt failures that have a simple fix.
+func aptErrorCode(line string) string {
+	l := strings.ToLower(line)
+	switch {
+	case strings.Contains(l, "dpkg was interrupted"):
+		return "dpkg_interrupted"
+	case strings.Contains(l, "could not get lock") || strings.Contains(l, "unable to acquire the dpkg frontend lock") ||
+		strings.Contains(l, "unable to lock the administration directory"):
+		return "dpkg_locked"
+	case strings.Contains(l, "no space left on device") || strings.Contains(l, "you don't have enough free space"):
+		return "disk_full"
+	case strings.Contains(l, "temporary failure resolving") || strings.Contains(l, "failed to fetch") ||
+		strings.Contains(l, "could not resolve") || strings.Contains(l, "unable to fetch some archives") ||
+		strings.Contains(l, "network is unreachable") || strings.Contains(l, "connection timed out"):
+		return "network"
+	}
+	return ""
+}
+
+// runAptTracked runs an apt-get command on the host and feeds its output to the
+// tracker. Status lines update state.Progress; the rest goes to the Terminal Log.
+func runAptTracked(args []string, t *aptTracker) int {
+	cmd := append([]string{"env", "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive", "apt-get"}, aptOptions...)
+	cmd = append(cmd, args...)
+	full := hostCmd(cmd)
+	addLog("$ apt-get " + strings.Join(args, " "))
+	c := exec.Command(full[0], full[1:]...)
+	stdout, err := c.StdoutPipe()
+	if err != nil {
+		addLog("Error: " + err.Error())
+		return 1
+	}
+	c.Stderr = c.Stdout
+	if err := c.Start(); err != nil {
+		addLog("Error: " + err.Error())
+		return 1
+	}
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 1024*64), 1024*1024)
+	for sc.Scan() {
+		line := sc.Text()
+		mu.Lock()
+		show := t.feed(line)
+		mu.Unlock()
+		if show {
+			addLog(line)
+		}
+	}
+	if err := c.Wait(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return ee.ExitCode()
+		}
+		return 1
+	}
+	return 0
+}
+
+// startUpgrade marks an upgrade as running (false when one already runs) and
+// resets the progress. Called synchronously by the API so a second tap is refused.
+func startUpgrade(kind, target string, count int) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	if state.Updating {
+		return false
+	}
+	state.Updating = true
+	switch kind {
+	case "all", "auto":
+		state.UpdatingPkg = "all"
+	case "security":
+		state.UpdatingPkg = "security"
+	default:
+		state.UpdatingPkg = target
+	}
+	state.Progress = &Progress{
+		Active: true, Kind: kind, Target: target, Stage: "prepare", Percent: 2,
+		Count: count, StartedAt: time.Now().Unix(),
+	}
+	return true
+}
+
+// upgradeNames returns the packages an upgrade of this kind installs.
+func upgradeNames(kind, target string) []string {
+	mu.Lock()
+	defer mu.Unlock()
+	if kind == "one" {
+		return []string{target}
+	}
+	held := map[string]bool{}
+	for _, h := range state.Held {
+		held[h] = true
+	}
+	names := []string{}
+	for _, p := range state.Packages {
+		if held[p.Name] {
+			continue // apt-get would refuse to change a held package
+		}
+		if kind == "security" && !p.Security {
+			continue
+		}
+		if kind == "auto" && state.Settings.Schedule.SecurityOnly && !p.Security {
+			continue
+		}
+		names = append(names, p.Name)
+	}
+	return names
+}
+
+// runUpgrade installs the packages, then records the result. startUpgrade must
+// have returned true.
+func runUpgrade(kind, target string, names []string) {
+	mu.Lock()
+	prog := state.Progress
+	mu.Unlock()
+	tr := newTracker(prog)
+
+	aptMu.Lock()
+	rc := 0
+	if len(names) > 0 {
+		addLog("Updating " + strconv.Itoa(len(names)) + " package(s) on HOST...")
+		args := append([]string{"install", "-y", "--only-upgrade", "--"}, names...)
+		rc = runAptTracked(args, tr)
+	}
+	aptMu.Unlock()
+
+	mu.Lock()
+	reached := prog.Stage
+	prog.Stage = "cleanup"
+	if prog.Percent < 95 {
+		prog.Percent = 95
+	}
+	prog.Pkg = ""
+	mu.Unlock()
+	getSystemInfo()
+
+	res := tr.res
+	res.OK = rc == 0
+	if rc != 0 && res.ErrorCode == "" {
+		res.ErrorCode = "generic"
+	}
+	if rc == 0 {
+		res.ErrorCode, res.ErrorLine = "", ""
+		if res.Upgraded == 0 && len(names) > 0 {
+			res.Upgraded = len(names)
+		}
+	}
+	mu.Lock()
+	res.Reboot = state.RebootRequired
+	prog.Result = &res
+	prog.Active = false
+	prog.FinishedAt = time.Now().Unix()
+	if rc == 0 {
+		prog.Stage, prog.Percent = "done", 100
+		setMessage("upgrade_done", 0, 0)
+	} else {
+		prog.FailedAt = reached
+		prog.Stage = "failed"
+		setMessage("upgrade_failed", 0, 0)
+	}
+	state.Updating = false
+	state.UpdatingPkg = ""
+	msg := state.Message
+	mu.Unlock()
+
+	addLog(msg)
+	code := "ok"
+	if rc != 0 {
+		code = "failed"
+		if kind == "security" || kind == "auto" {
+			lastAutoFail = time.Now() // no automatic retry loop after a failure
+		}
+	}
+	action := map[string]string{"all": "upgrade_all", "one": "upgrade_one", "security": "auto_security", "auto": "auto_update"}[kind]
+	addHistory(action, target, code, names)
+	notifyUpgradeResult(kind, res, names)
+	saveState()
+	go doCheck()
+}

@@ -17,7 +17,7 @@ const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
   'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity',
-  'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'notify_reboot', 'exclude'
+  'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'notify_reboot', 'exclude', 'schedule'
 ];
 
 function accentName(hex) {
@@ -42,6 +42,7 @@ function valueLabel(k, v) {
     case 'language': return v === 'en' ? 'English' : 'Tiếng Việt';
     case 'check_interval_hours': return v > 0 ? v + 'h' : t('interval_off');
     case 'exclude': return (v || []).length ? (v || []).join(', ') : '—';
+    case 'schedule': return schedSummary(v);
     default: return v ? t('on') : t('off');
   }
 }
@@ -50,7 +51,12 @@ function changedKeys() {
   const d = draft || {};
   return TRACKED_KEYS.filter(k => k === 'exclude'
     ? JSON.stringify((base.exclude || []).slice().sort()) !== JSON.stringify((d.exclude || []).slice().sort())
+    : k === 'schedule' ? JSON.stringify(normSched(base.schedule)) !== JSON.stringify(normSched(d.schedule))
     : base[k] !== d[k]);
+}
+function normSched(s) {
+  s = s || {};
+  return [!!s.enabled, !!s.security_only, (s.days || []).slice().sort(), s.time, !!s.auto_reboot, s.reboot_from, s.reboot_to];
 }
 function countUnsavedChanges() { return changedKeys().length; }
 
@@ -146,6 +152,8 @@ function goSettingsPage(p) {
 function enterPage(p) {
   if (p === 'cleaner') return openCleanerPage();
   if (p === 'security') return openSecurityPage();
+  if (EXTRA_ENTER[p]) { const body = document.getElementById('settingsBody'); if (body) body.scrollTop = 0; return EXTRA_ENTER[p](); }
+  if (p === 'about') askHomeosUpdateInfo();
   renderSettings();
   const body = document.getElementById('settingsBody');
   if (body) body.scrollTop = p === 'main' ? _homeScroll : 0;
@@ -162,7 +170,7 @@ function renderHead() {
   } else {
     head.innerHTML = `<div class="grid grid-cols-[40px_1fr_40px] items-center gap-2">
       <button onclick="goSettingsPage('main')" class="btn glass-ctl icon-btn" aria-label="Back">${uiIcon('back', 'h-[18px] w-[18px]')}</button>
-      <h2 class="truncate text-center text-[1.06rem] font-bold">${esc(t(PAGE_TITLES[settingsPage] || 'settings'))}</h2>${x}</div>`;
+      <h2 class="truncate text-center text-[1.06rem] font-bold">${esc(t(PAGE_TITLES[settingsPage] || EXTRA_TITLES[settingsPage] || 'settings'))}</h2>${x}</div>`;
   }
 }
 
@@ -171,7 +179,7 @@ function renderSettings() {
   if (!el) return;
   renderHead();
   const pages = { appearance: appearancePage, language: languagePage, general: generalPage, cleaner: cleanerPage, security: securityPage, about: aboutPage };
-  el.innerHTML = (pages[settingsPage] || mainPage)();
+  el.innerHTML = (pages[settingsPage] || EXTRA_PAGES[settingsPage] || mainPage)();
   if (settingsPage === 'security') mountOtpInputs();
   updateSaveBar();
 }
@@ -212,13 +220,24 @@ function mainPage() {
     <p class="group-label">${esc(t('system'))}</p>
     <div class="glass">
       ${navRow(uiIcon('gear', ''), 't-amber', t('general_row'), intervalSub, "goSettingsPage('general')")}
+      ${navRow(uiIcon('clock', ''), 't-indigo', t('sched_title'), schedSummary(draft.schedule), "goSettingsPage('autoupdate')")}
       ${navRow(DLG_ICONS.trash, 't-green', t('cleaner_title'), junk, "goSettingsPage('cleaner')")}
+      ${navRow(uiIcon('chip', ''), 't-blue', t('system_title'), (current.boot && current.boot.running) || current.kernel || '', "goSettingsPage('system')",
+        current.release_upgrade ? `<span class="badge b-accent">${esc(current.release_upgrade)}</span>` : '')}
+    </div>
+
+    <p class="group-label">${esc(t('connections'))}</p>
+    <div class="glass">
+      ${navRow(uiIcon('bell', ''), 't-red', t('notify_title'), t('notify_row_sub'), "goSettingsPage('notify')")}
+      ${navRow(uiIcon('home', ''), 't-accent', t('homeos_title'), t('homeos_row_sub'), "goSettingsPage('homeos')")}
+      ${navRow(uiIcon('key', ''), 't-amber', t('tokens_title'), t('tokens_row_sub'), "goSettingsPage('tokens')")}
     </div>
 
     <p class="group-label">${esc(t('account'))}</p>
     <div class="glass">
       ${navRow(uiIcon('shield', ''), 't-blue', t('security_title'), current.default_password ? t('pw_default_short') : (current.auth_enabled ? t('security_sub') : t('pw_none_short')), "goSettingsPage('security')",
         (current.default_password || !current.auth_enabled) ? `<span class="badge b-bad">!</span>` : '')}
+      ${navRow(uiIcon('list', ''), 't-purple', t('audit_title'), t('audit_row_sub'), "goSettingsPage('audit')")}
       ${navRow(uiIcon('info', ''), 't-gray', t('about'), `Ubuntu Update ${current.app_version || 'dev'}`, "goSettingsPage('about')",
         current.app_update_avail ? `<span class="badge b-bad">${esc(t('new_badge'))}</span>` : '')}
       ${current.auth_enabled ? `<button class="row" onclick="logout()"><span class="app-tile t-red">${DLG_ICONS.logout}</span><span class="min-w-0 flex-1"><b class="text-rose-500">${esc(t('logout'))}</b><small>${esc(t('logout_sub'))}</small></span></button>` : ''}
@@ -477,6 +496,7 @@ function aboutPage() {
         <button onclick="checkAppUpdateUI()" ${aboutState.checking ? 'disabled' : ''} class="btn btn-soft py-2.5 text-[.8rem]">${esc(t('app_check_update'))}</button>
         <a href="${esc(relUrl)}" target="_blank" rel="noopener noreferrer" class="btn ${avail ? 'btn-accent' : 'btn-soft'} py-2.5 text-[.8rem]">${esc(t('app_view_release'))}</a>
       </div>
+      ${homeosUpdateCard()}
       <p class="faint mt-2 text-center text-[.68rem]">${current.app_checked_at ? esc(tf('last_checked_at', { t: current.app_checked_at })) : ''}</p>
     </div>
 
@@ -714,7 +734,7 @@ async function openSecurityPage() {
   if (body) body.scrollTop = 0;
   try {
     const d = await (await apiFetch('/api/auth/info')).json();
-    if (d.ok) { secState.username = d.username || 'admin'; secState.totp_enabled = !!d.totp_enabled; renderSettings(); }
+    if (d.ok) { secState.username = d.username || 'admin'; secState.totp_enabled = !!d.totp_enabled; secState.backup_left = d.backup_left || 0; renderSettings(); }
   } catch {}
 }
 
@@ -768,7 +788,8 @@ function securityPage() {
         <p class="muted ml-1 text-[.72rem] font-semibold">${esc(t('otp_enter_code'))}</p>
         <div id="otpDisableBox"></div>
         <button onclick="disableOTPUI()" class="btn btn-danger w-full py-3 text-[.86rem]">${esc(t('otp_disable_btn'))}</button>` : ''}
-    </div>`;
+    </div>
+    ${backupCodesSection()}`;
 }
 
 function mountOtpInputs() {
@@ -858,8 +879,10 @@ async function confirmOTPEnableUI() {
     const d = await r.json().catch(() => ({}));
     if (r.ok && d.ok) {
       secState.totp_enabled = true; secState.setupSecret = ''; secState.setupUrl = '';
+      secState.backup_left = (d.backup_codes || []).length;
       showToast(t('otp_enabled_toast'));
       renderSettings();
+      if (d.backup_codes) showBackupCodes(d.backup_codes);
     } else { otpEnable.error(); showToast(t('otp_invalid')); }
   } finally { _otpBusy = false; }
 }

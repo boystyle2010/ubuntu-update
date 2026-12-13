@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -92,7 +93,20 @@ func checkAppUpdate() (string, string, bool, error) {
 	return rel.TagName, rel.HTMLURL, avail, nil
 }
 
+// sessionOnly refuses API tokens (secrets, account data).
+func sessionOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !isSessionRequest(r) {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]any{"ok": false, "error": "session_only"})
+			return
+		}
+		next(w, r)
+	}
+}
+
 func main() {
+	useHostTimezone()
 	loadState()
 	mu.Lock()
 	state.Host = getHostInfo()
@@ -132,6 +146,7 @@ func main() {
 	})
 
 	// Auth routes
+	mux.HandleFunc("GET /api/auth/homeos", handleHomeosSSO)
 	mux.HandleFunc("/login", handleLoginPage)
 	mux.HandleFunc("/api/login", handleLoginAPI)
 	mux.HandleFunc("/api/logout", requireAPIAuth(handleLogoutAPI))
@@ -153,6 +168,7 @@ func main() {
 	mux.HandleFunc("/api/status", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		state.Now = time.Now().Unix()
 		writeJSON(w, state)
 	}))
 
@@ -193,6 +209,7 @@ func main() {
 		state.Settings = s
 		mu.Unlock()
 		addLog("Settings saved.")
+		audit(sessionUser(r), "settings_save", "", clientIP(r))
 		saveState()
 		writeJSON(w, map[string]any{"ok": true})
 	}))
@@ -212,7 +229,7 @@ func main() {
 			return
 		}
 		aptMu.Lock()
-		full := hostCmd([]string{"apt-get", "-s", "upgrade"})
+		full := hostCmd([]string{"env", "LC_ALL=C", "apt-get", "-s", "upgrade"})
 		out, _ := exec.Command(full[0], full[1:]...).Output()
 		aptMu.Unlock()
 		s := string(out)
@@ -227,7 +244,14 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		go doUpgrade("")
+		names := upgradeNames("all", "")
+		if !startUpgrade("all", "", len(names)) {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
+			return
+		}
+		audit(sessionUser(r), "upgrade_all", fmt.Sprintf("%d packages", len(names)), clientIP(r))
+		go runUpgrade("all", "", names)
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -242,7 +266,13 @@ func main() {
 			writeJSON(w, map[string]any{"ok": false, "error": "invalid_package"})
 			return
 		}
-		go doUpgrade(pkg)
+		if !startUpgrade("one", pkg, 1) {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
+			return
+		}
+		audit(sessionUser(r), "upgrade_one", pkg, clientIP(r))
+		go runUpgrade("one", pkg, []string{pkg})
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -259,6 +289,7 @@ func main() {
 		aptMu.Lock()
 		rc := runCmd([]string{"apt-mark", "hold", "--", pkg})
 		aptMu.Unlock()
+		audit(sessionUser(r), "hold", pkg, clientIP(r))
 		go getSystemInfo()
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
@@ -276,6 +307,7 @@ func main() {
 		aptMu.Lock()
 		rc := runCmd([]string{"apt-mark", "unhold", "--", pkg})
 		aptMu.Unlock()
+		audit(sessionUser(r), "unhold", pkg, clientIP(r))
 		go getSystemInfo()
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
@@ -285,6 +317,17 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		mu.Lock()
+		busy := state.Updating
+		mu.Unlock()
+		if busy {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
+			return
+		}
+		audit(sessionUser(r), "reboot", "", clientIP(r))
+		addHistory("reboot", "", "ok", []string{})
+		saveState()
 		go func() {
 			time.Sleep(2 * time.Second)
 			_ = runCmd([]string{"reboot"})
@@ -330,12 +373,26 @@ func main() {
 	mux.HandleFunc("/api/auth/otp/setup", requireAPIAuth(handleOTPSetup))
 	mux.HandleFunc("/api/auth/otp/enable", requireAPIAuth(handleOTPEnable))
 	mux.HandleFunc("/api/auth/otp/disable", requireAPIAuth(handleOTPDisable))
+	mux.HandleFunc("/api/auth/otp/backup-codes", requireAPIAuth(handleBackupCodes))
+
+	// v0.6.0: packages, changelogs, Home OS, tokens, notifications, audit
+	mux.HandleFunc("/api/packages/installed", requireAPIAuth(handleInstalled))
+	mux.HandleFunc("/api/changelog/", requireAPIAuth(handleChangelog))
+	mux.HandleFunc("/api/homeos-link", requireAPIAuth(handleHomeosLink))
+	mux.HandleFunc("/api/tokens", requireAPIAuth(handleTokens))
+	mux.HandleFunc("/api/v1/status", requireAPIAuth(handleV1Status))
+	mux.HandleFunc("/api/notify", requireAPIAuth(sessionOnly(handleNotify)))
+	mux.HandleFunc("/api/notify/webpush", requireAPIAuth(sessionOnly(handleWebPushSubscribe)))
+	mux.HandleFunc("/api/audit", requireAPIAuth(sessionOnly(handleAudit)))
 
 	go doCheck()
 	go autoChecker()
+	go scheduler()
 	go func() {
 		for {
-			_, _, _, _ = checkAppUpdate()
+			if _, _, _, err := checkAppUpdate(); err == nil {
+				notifySystemState()
+			}
 			time.Sleep(6 * time.Hour)
 		}
 	}()

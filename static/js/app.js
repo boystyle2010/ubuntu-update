@@ -12,7 +12,7 @@ let current = {
     text_size: 'default', glass_blur: 40, surface_opacity: 10, wallpaper: 'aurora'
   }
 };
-let filter = 'all';
+let filter = 'updates';
 let draft = JSON.parse(JSON.stringify(current.settings));
 let loadedOnce = false;
 
@@ -48,6 +48,8 @@ async function refresh() {
     }
     loadedOnce = true;
     render();
+    onProgressStatus(current);
+    if (current.progress && current.progress.active) installed.list && (installed.stale = true);
   } catch (e) { /* 401 redirects */ }
 }
 
@@ -61,6 +63,9 @@ function formatHistoryAction(e) {
   if (e.action_code === 'upgrade_all') return t('hist_upgrade_all');
   if (e.action_code === 'upgrade_one') return tf('hist_upgrade_one', { pkg: e.target || '' });
   if (e.action_code === 'auto_security') return t('hist_auto_security');
+  if (e.action_code === 'auto_update') return t('hist_auto_update');
+  if (e.action_code === 'auto_reboot') return t('hist_auto_reboot');
+  if (e.action_code === 'reboot') return t('hist_reboot');
   if (e.action_code === 'cleanup') return tf('hist_cleanup', { size: e.target || '' });
   return e.action || '';
 }
@@ -70,7 +75,7 @@ function formatHistoryResult(e) {
   return e.result || '';
 }
 function historyIcon(e) {
-  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], cleanup: ['trash', 't-amber'] };
+  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'] };
   const [ic, cls] = map[e.action_code] || ['info', 't-gray'];
   const svg = ic === 'shield' ? uiIcon('shield', '') : (DLG_ICONS[ic] || DLG_ICONS.info);
   return `<span class="app-tile ${cls}">${svg}</span>`;
@@ -146,9 +151,25 @@ function render() {
   const bc = document.getElementById('btnCheck');
   const ba = document.getElementById('btnAll');
   bc.disabled = s.checking || s.updating;
-  ba.disabled = s.updating || s.checking || !pkgs.length;
+  // While an update runs the button opens the progress panel (no second run).
+  ba.disabled = !s.updating && (s.checking || !pkgs.length);
   bc.innerHTML = s.checking ? `${spinner()}<span>${esc(t('checking'))}</span>` : `<span>${esc(t('check_updates'))}</span>`;
-  ba.innerHTML = s.updating ? `${spinner()}<span>${esc(t('updating'))}</span>` : `<span>${esc(t('update_all'))}</span>`;
+  ba.innerHTML = s.updating ? `${spinner()}<span class="truncate">${esc(t('updating_see_progress'))}</span>` : `<span>${esc(t('update_all'))}</span>`;
+
+  // New Ubuntu release (only a notice + guide, never run from here) and /boot space.
+  const rel = document.getElementById('releaseBanner');
+  if (rel) {
+    rel.classList.toggle('hidden', !s.release_upgrade);
+    const rt = document.getElementById('releaseTitle');
+    if (rt && s.release_upgrade) rt.textContent = tf('release_title', { name: s.release_upgrade });
+  }
+  const boot = s.boot || {};
+  const bootBanner = document.getElementById('bootBanner');
+  if (bootBanner) {
+    const full = boot.boot_own && boot.boot_percent >= 85;
+    bootBanner.classList.toggle('hidden', !full);
+    if (full) document.getElementById('bootText').textContent = tf('boot_full_text', { pct: Math.round(boot.boot_percent), n: (boot.kernels || []).length });
+  }
 
   document.getElementById('log').textContent = (s.log || []).slice(-80).join('\n') || '—';
 
@@ -188,6 +209,8 @@ function spinner() {
 
 function setFilter(f) {
   filter = f;
+  installed.shown = 150;
+  if (f === 'installed' && (!installed.list || installed.stale)) { installed.stale = false; loadInstalled(!!installed.list); }
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === f));
   renderList();
 }
@@ -204,15 +227,21 @@ function renderList() {
   const allPkgs = current.packages || [];
   let pkgs = allPkgs.filter(p => !q || p.name.toLowerCase().includes(q));
   if (filter === 'security') pkgs = pkgs.filter(p => p.security);
-  if (filter === 'other') pkgs = pkgs.filter(p => !p.security);
 
   const secN = allPkgs.filter(p => p.security).length;
-  document.getElementById('listTitle').innerHTML =
-    `<span>${esc(t('list_updates'))}</span><span class="val">${allPkgs.length} ${esc(t('packages'))}${current.excluded_count ? ` · ${current.excluded_count} ${esc(t('excluded'))}` : ''}</span>`;
   const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n ? n : ''; };
   setCount('countAll', allPkgs.length);
   setCount('countSec', secN);
-  setCount('countOther', allPkgs.length - secN);
+  setCount('countInstalled', installed.list ? installed.list.length : '');
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.filter === filter));
+
+  if (filter === 'installed') {
+    document.getElementById('listTitle').innerHTML = `<span>${esc(t('list_installed'))}</span><span class="val">${installed.list ? `${installed.list.length} ${esc(t('packages'))} · ${esc(fmtKiB(installed.total_kib))}` : ''}</span>`;
+    renderInstalledList(q);
+    return;
+  }
+  document.getElementById('listTitle').innerHTML =
+    `<span>${esc(t('list_updates'))}</span><span class="val">${allPkgs.length} ${esc(t('packages'))}${current.excluded_count ? ` · ${current.excluded_count} ${esc(t('excluded'))}` : ''}</span>`;
 
   const list = document.getElementById('list');
   if (!pkgs.length) {
@@ -269,10 +298,12 @@ async function simulate() {
 }
 
 async function upgradeAll() {
-  const pk = current.packages || [];
+  if (current.updating) { openProgress(); return; }
+  const heldSet = new Set(current.held || []);
+  const pk = (current.packages || []).filter(p => !heldSet.has(p.name));
   if (current.settings.confirm_before_upgrade !== false) {
     const sec = pk.filter(p => p.security).length;
-    const ok = await uiConfirm({
+    const ok = await uiConfirm(Object.assign(changelogMany(pk), {
       icon: 'update', tone: 'ok',
       title: tf('confirm_all', { n: pk.length }),
       will: [
@@ -281,28 +312,34 @@ async function upgradeAll() {
         current.settings.exclude && current.settings.exclude.length ? tf('will_skip_excluded', { n: current.settings.exclude.length }) : t('will_may_restart_services'),
       ],
       confirm: t('update_all')
-    });
+    }));
     if (!ok) return;
   }
-  showToast(t('toast_updating'));
-  await apiFetch('/api/upgrade-all', { method: 'POST' });
-  refresh();
+  await startUpgradeUI('/api/upgrade-all');
+}
+
+async function startUpgradeUI(url) {
+  const r = await apiFetch(url, { method: 'POST' });
+  if (r.status === 409) { showToast(t('busy_updating')); }
+  progDismissed = 0;
+  progOpen = true;
+  await refresh();
+  if (current.progress) renderProgress();
 }
 
 async function upgradeOne(pkg) {
   const p = (current.packages || []).find(x => x.name === pkg) || {};
+  if (current.updating) { openProgress(); return; }
   if (current.settings.confirm_before_upgrade !== false) {
-    const ok = await uiConfirm({
+    const ok = await uiConfirm(Object.assign(changelogOne(pkg), {
       icon: 'update', tone: 'accent',
       title: tf('confirm_one', { pkg }),
       will: [tf('will_install_one', { pkg, from: p.current || '?', to: p.new || '?' }), t('will_only_upgrade')],
       confirm: t('update')
-    });
+    }));
     if (!ok) return;
   }
-  showToast(t('toast_updating'));
-  await apiFetch('/api/upgrade/' + encodeURIComponent(pkg), { method: 'POST' });
-  refresh();
+  await startUpgradeUI('/api/upgrade/' + encodeURIComponent(pkg));
 }
 
 async function holdPkg(pkg) {
@@ -315,7 +352,7 @@ async function holdPkg(pkg) {
   if (!ok) return;
   const r = await apiFetch('/api/hold/' + encodeURIComponent(pkg), { method: 'POST' });
   showToast(r.ok ? tf('toast_held', { pkg }) : t('action_failed'));
-  refresh();
+  setTimeout(refresh, 800);
 }
 
 async function unholdPkg(pkg) {
@@ -342,8 +379,8 @@ async function rebootHost() {
     confirm: t('reboot_btn')
   });
   if (!ok) return;
-  await apiFetch('/api/reboot', { method: 'POST' });
-  showToast(t('reboot_wait'));
+  const r = await apiFetch('/api/reboot', { method: 'POST' });
+  showToast(r.status === 409 ? t('busy_updating') : t('reboot_wait'));
 }
 
 async function logout() {
@@ -376,4 +413,8 @@ document.addEventListener('keydown', e => {
 applyLanguage(document.documentElement.lang || 'vi');
 refresh();
 loadJunkHint();
-setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+// Faster polling while an update runs (live progress).
+(function poll() {
+  const fast = current.progress && current.progress.active;
+  setTimeout(() => { (document.hidden ? Promise.resolve() : refresh()).finally(poll); }, fast ? 1000 : 3000);
+})();

@@ -371,6 +371,7 @@ func handleCleanerRun(w http.ResponseWriter, r *http.Request) {
 		StartedAt: time.Now().Format("15:04:05")}
 	jobMu.Unlock()
 
+	audit(sessionUser(r), "cleanup", strings.Join(ids, ", "), clientIP(r))
 	go runCleanerJob(ids)
 	writeJSON(w, map[string]any{"ok": true, "started": true})
 }

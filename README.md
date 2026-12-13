@@ -32,6 +32,9 @@
 - **Dedicated Login & Hardened Security:** Custom `/login` page with `HttpOnly` + `SameSite=Strict` session cookies, CSRF token validation, brute-force lockout (5 attempts / 5 min), strict package-name regex against argument injection, and `dpkg` concurrency lock.
 - **Unified EN / VI Localization:** Instant language switching across the main dashboard, login screen, update history, disk usage, and settings.
 - **Host Mode via `nsenter`:** Runs `apt-get` directly on the real Ubuntu Server host from inside a lightweight Go container.
+- **Update progress, schedule & notifications:** Live apt progress panel, scheduled security / full updates with optional restart window, ntfy / Telegram / Gotify / Webhook / Web Push notifications.
+- **Home OS integration:** Single-use signed sign-in tickets and an embedded mode that follows Home OS styling.
+- **Read-only API:** `uu_…` API Tokens for `GET /api/v1/status` (Home Assistant, Uptime Kuma…), plus an audit log and 2FA backup codes.
 - **PWA & CasaOS Ready:** Installable on iOS/Android home screen; single `docker-compose.yml` works for both plain Docker and CasaOS.
 
 ## Quick Start
@@ -64,6 +67,16 @@ go run .
 | `UPDATE_GUI_PASSWORD` | *(empty)* | Login password (**required for production**) |
 | `HOST_MODE` | `1` | Set to `1` to run APT on the host via `nsenter` |
 | `TRUSTED_PROXIES` | *(empty)* | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` headers are trusted (e.g. `172.17.0.1,10.0.0.0/8`) |
+
+## Read-only API
+
+Create a Token in **Settings → API Token**, then:
+
+```bash
+curl -H "Authorization: Bearer uu_…" http://<server>:5000/api/v1/status
+```
+
+Returns JSON with `updates`, `security`, `held`, `reboot_required`, `last_check`, `updating`, `progress`, `disk_free_bytes`, `kernel`, `release_upgrade`, `app_update` and `next_auto_run`. Tokens can only read; they never update or restart the host.
 
 ## ⚠️ Security Notice
 

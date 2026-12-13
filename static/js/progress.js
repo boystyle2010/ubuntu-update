@@ -1,0 +1,152 @@
+/* progress.js — update progress panel (plan v0.6.0 item 1).
+   Real progress from apt (APT::Status-Fd) arrives in /api/status as `progress`
+   {active, kind, stage, percent, pkg, done, total, size, count, started_at,
+   finished_at, result}. Closing the panel keeps the update running; reopening
+   the page shows the current step again. */
+const PROG_STEPS = ['prepare', 'download', 'install', 'configure', 'cleanup', 'done'];
+let progOpen = false;
+let progShowLog = false;
+let progDismissed = 0;   // started_at of a run whose panel the user closed
+let progWasActive = false;
+let progTimer = null;
+let clockSkew = 0;       // server unix - local unix
+
+function progNow() { return Date.now() / 1000 + clockSkew; }
+
+function fmtElapsed(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m ? `${m}:${String(s).padStart(2, '0')}` : `${s}s`;
+}
+
+function openProgress() {
+  if (!current.progress) return;
+  progOpen = true;
+  renderProgress();
+}
+
+function closeProgress() {
+  progOpen = false;
+  if (current.progress) progDismissed = current.progress.started_at;
+  const el = document.getElementById('progOverlay');
+  if (el) el.remove();
+  clearInterval(progTimer);
+  progTimer = null;
+}
+
+// Called after every /api/status refresh.
+function onProgressStatus(s) {
+  if (typeof s.now === 'number') clockSkew = s.now - Date.now() / 1000;
+  const p = s.progress;
+  const active = !!(p && p.active);
+  if (active && !progOpen && progDismissed !== p.started_at) progOpen = true;
+  if (!active && progWasActive && !progOpen && p && p.result) {
+    showToast(p.result.ok ? tf('prog_toast_ok', { n: p.result.upgraded }) : t('prog_toast_failed'));
+  }
+  progWasActive = active;
+  if (progOpen) renderProgress();
+}
+
+function stepState(step, p) {
+  const failed = p.stage === 'failed';
+  const curIdx = failed ? Math.max(0, PROG_STEPS.indexOf(p.failed_at || 'prepare')) : PROG_STEPS.indexOf(p.stage);
+  const i = PROG_STEPS.indexOf(step);
+  if (p.stage === 'done') return 'done';
+  if (i < curIdx) return 'done';
+  if (i === curIdx) return failed ? 'failed' : 'current';
+  return 'todo';
+}
+
+function stepDetail(step, p) {
+  if (step === 'download') {
+    const parts = [];
+    if (p.total) parts.push(`${Math.min(p.done, p.total)}/${p.total}`);
+    if (p.size) parts.push(p.size);
+    return parts.join(' · ');
+  }
+  if ((step === 'install' || step === 'configure') && p.pkg && stepState(step, p) === 'current') return p.pkg;
+  return '';
+}
+
+const PROG_HINTS = ['dpkg_locked', 'dpkg_interrupted', 'network', 'disk_full', 'interrupted', 'generic'];
+
+function progResultHtml(p) {
+  const r = p.result || {};
+  if (r.ok) {
+    return `<div class="tile mt-4 p-3.5">
+      <div class="flex items-center gap-3"><span class="app-tile t-green">${uiIcon('check', '')}</span>
+        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
+        <small class="muted block text-[.76rem]">${esc(r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'))}</small></div></div>
+      ${r.reboot ? `<div class="mt-3 flex items-center gap-2.5 r-tile p-2.5" style="background:rgba(251,191,36,.14)">
+        <span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="h-5 w-5 shrink-0" ')}</span>
+        <span class="min-w-0 flex-1 text-[.8rem] font-semibold">${esc(t('prog_reboot_needed'))}</span>
+        <button onclick="closeProgress();rebootHost()" class="btn btn-warn shrink-0 px-3 py-1.5 text-[.76rem]">${esc(t('reboot_btn'))}</button></div>` : ''}
+    </div>`;
+  }
+  const code = PROG_HINTS.includes(r.error_code) ? r.error_code : 'generic';
+  return `<div class="tile mt-4 p-3.5">
+    <div class="flex items-center gap-3"><span class="app-tile t-red">${DLG_ICONS.warn}</span>
+      <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(t('prog_err_' + code))}</b>
+      <small class="muted block text-[.76rem] leading-snug">${esc(t('prog_hint_' + code))}</small></div></div>
+    ${r.error_line ? `<pre class="mt-2.5 max-h-24 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
+    ${r.failed && r.failed.length ? `<p class="muted mt-2 text-[.74rem]">${esc(t('prog_failed_pkgs'))} <span class="font-mono">${esc(r.failed.join(', '))}</span></p>` : ''}
+    ${r.reboot ? `<p class="mt-2 text-[.76rem] font-semibold text-amber-500">${esc(t('prog_reboot_needed'))}</p>` : ''}
+  </div>`;
+}
+
+function renderProgress() {
+  const p = current.progress;
+  if (!progOpen || !p) return;
+  let wrap = document.getElementById('progOverlay');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'progOverlay';
+    wrap.className = 'dlg-overlay';
+    wrap.addEventListener('click', e => { if (e.target === wrap) closeProgress(); });
+    document.body.appendChild(wrap);
+  }
+  const active = !!p.active;
+  const failed = p.stage === 'failed';
+  const pct = failed ? p.percent : (p.stage === 'done' ? 100 : p.percent || 0);
+  const title = active
+    ? (p.kind === 'one' ? tf('prog_title_one', { pkg: p.target }) : p.kind === 'security' ? t('prog_title_sec') : p.kind === 'auto' ? t('prog_title_auto') : tf('prog_title_all', { n: p.count || 0 }))
+    : (failed ? t('prog_title_failed') : t('prog_title_done'));
+  const elapsed = (p.finished_at || progNow()) - p.started_at;
+  const steps = PROG_STEPS.map(step => {
+    const st = stepState(step, p);
+    const icon = st === 'done' ? `<span class="prog-dot ok">${uiIcon('check', 'h-3.5 w-3.5')}</span>`
+      : st === 'current' ? `<span class="prog-dot cur">${spinner().replace('h-4 w-4', 'h-3.5 w-3.5')}</span>`
+      : st === 'failed' ? `<span class="prog-dot bad">${uiIcon('close', 'h-3.5 w-3.5')}</span>`
+      : `<span class="prog-dot"></span>`;
+    const det = stepDetail(step, p);
+    return `<li class="prog-step ${st}">${icon}<span class="min-w-0 flex-1 truncate">${esc(t('prog_step_' + step))}</span>${det ? `<span class="muted max-w-[45%] truncate font-mono text-[.72rem]">${esc(det)}</span>` : ''}</li>`;
+  }).join('');
+  const log = (current.log || []).slice(-60).join('\n');
+  wrap.innerHTML = `<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="progT" data-progress>
+    <div class="flex items-center gap-3">
+      <span class="app-tile ${failed ? 't-red' : active ? 't-accent' : 't-green'}">${failed ? DLG_ICONS.warn : DLG_ICONS.update}</span>
+      <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
+        <p class="muted text-[.74rem]"><span id="progElapsed">${esc(tf('prog_elapsed', { t: fmtElapsed(elapsed) }))}</span>${p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
+      <button onclick="closeProgress()" class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button>
+    </div>
+    <div class="mt-4 flex items-center gap-3">
+      <div class="bar flex-1 ${active && pct < 3 ? 'indet' : ''}"><i style="width:${pct}%;${failed ? 'background:var(--bad)' : ''}"></i></div>
+      <b class="w-11 text-right font-mono text-[.84rem]" data-prog-pct>${pct}%</b>
+    </div>
+    <ol class="prog-steps mt-3.5">${steps}</ol>
+    ${active ? '' : progResultHtml(p)}
+    ${progShowLog ? `<pre class="term mt-3 max-h-52 overflow-auto whitespace-pre-wrap p-3 font-mono text-[11px] leading-relaxed text-slate-200" id="progLog">${esc(log || '—')}</pre>` : ''}
+    <div class="mt-4 grid grid-cols-2 gap-2.5">
+      <button onclick="progShowLog=!progShowLog;renderProgress()" class="btn btn-soft gap-1.5 py-2.5 text-[.84rem]">${uiIcon('terminal', 'h-4 w-4')}${esc(progShowLog ? t('prog_hide_log') : t('prog_show_log'))}</button>
+      <button onclick="closeProgress()" class="btn ${active ? 'glass-ctl' : 'btn-accent'} py-2.5 text-[.84rem]">${esc(active ? t('prog_background') : t('close'))}</button>
+    </div>
+    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('prog_bg_note'))}</p>` : ''}
+  </div>`;
+  const lg = document.getElementById('progLog');
+  if (lg) lg.scrollTop = lg.scrollHeight;
+  clearInterval(progTimer);
+  progTimer = active ? setInterval(() => {
+    const el = document.getElementById('progElapsed');
+    if (el && current.progress) el.textContent = tf('prog_elapsed', { t: fmtElapsed(progNow() - current.progress.started_at) });
+  }, 1000) : null;
+}

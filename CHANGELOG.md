@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Update progress panel: live percent and steps (prepare → download → install → configure → clean up → done) read from apt's status pipe, elapsed time, download size, current package, log viewer; keeps running in the background and resumes after a page reload. The summary shows updated / failed packages, whether a restart is needed, and a plain-language hint for common apt errors (dpkg locked or interrupted, network, disk full). A second update cannot be started while one is running.
+- Scheduled automatic updates: security-only or all packages, chosen weekdays and time, optional automatic restart within a time window when the host needs it. Results go to History; a failed run is not retried for 12 hours.
+- Notifications: ntfy, Telegram, Gotify, Webhook and Web Push (VAPID + RFC 8291 encryption) for new security updates, finished / failed updates, required restarts, low disk space and new Ubuntu Update versions.
+- Sign-in from Home OS with a single-use signed ticket (`hos_…` link code) and an embedded mode (`?embed=homeos`) that follows Home OS colours, theme, glass and corner radius, with a back button; Ubuntu Update can be updated through Home OS → AppManager Pro.
+- "All packages" filter listing every installed package (size, section, automatic / manual, held), with a details sheet.
+- Package changelogs (with CVE links) in the update confirmation.
+- Read-only API Tokens (`uu_…`) for `GET /api/v1/status`.
+- Audit log: sign-ins, password / 2FA changes, updates, holds, restarts and settings changes with user and IP.
+- 2FA backup codes (10 single-use codes).
+- New Ubuntu release notice with an upgrade guide (never runs `do-release-upgrade` itself), kernel list, Livepatch status and `/boot` usage warning.
+
 ## [v0.5.3] - 2026-12-08
 
 ### Fixed

@@ -2,10 +2,97 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
+	"time"
+	_ "time/tzdata" // the runtime image has no tzdata; the host's zone is loaded by name
 )
+
+// BootInfo: kernels, /boot space and Livepatch (plan v0.6.0 item 10).
+type BootInfo struct {
+	RootTotal   int64    `json:"root_total"`
+	BootFree    int64    `json:"boot_free"`
+	BootTotal   int64    `json:"boot_total"`
+	BootPercent float64  `json:"boot_percent"` // used %
+	BootOwn     bool     `json:"boot_own"`     // /boot is a separate partition
+	Kernels     []string `json:"kernels"`      // installed linux-image packages (versions)
+	Running     string   `json:"running"`
+	Livepatch   string   `json:"livepatch"` // "" (not installed) | on | off
+}
+
+var tzNameRe = regexp.MustCompile(`^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$`)
+
+// useHostTimezone makes the schedule follow the host's clock (the container
+// image runs in UTC).
+func useHostTimezone() {
+	name := strings.TrimSpace(runOutput([]string{"cat", "/etc/timezone"}))
+	if name == "" {
+		link := runOutput([]string{"readlink", "-f", "/etc/localtime"})
+		if i := strings.Index(link, "zoneinfo/"); i >= 0 {
+			name = link[i+len("zoneinfo/"):]
+		}
+	}
+	if name == "" || !tzNameRe.MatchString(name) {
+		return
+	}
+	if loc, err := time.LoadLocation(name); err == nil {
+		time.Local = loc
+	}
+}
+
+func dfBytes(path string) (total, avail int64) {
+	out := runOutput([]string{"df", "--output=size,avail,target", "-B1", path})
+	lines := strings.Split(out, "\n")
+	if len(lines) >= 2 {
+		fmt.Sscanf(strings.TrimSpace(lines[1]), "%d %d", &total, &avail)
+	}
+	return
+}
+
+func getBootInfo() BootInfo {
+	b := BootInfo{Kernels: []string{}}
+	b.RootTotal, _ = dfBytes("/")
+	b.BootTotal, b.BootFree = dfBytes("/boot")
+	tgt := runOutput([]string{"df", "--output=target", "/boot"})
+	b.BootOwn = strings.HasSuffix(strings.TrimSpace(tgt), "/boot")
+	if b.BootTotal > 0 {
+		b.BootPercent = float64(b.BootTotal-b.BootFree) / float64(b.BootTotal) * 100
+	}
+	for _, l := range strings.Split(runOutput([]string{"dpkg-query", "-W", "-f=${Package} ${db:Status-Abbrev}\n", "linux-image-[0-9]*"}), "\n") {
+		f := strings.Fields(l)
+		if len(f) >= 2 && strings.HasPrefix(f[1], "ii") {
+			b.Kernels = append(b.Kernels, strings.TrimPrefix(f[0], "linux-image-"))
+		}
+	}
+	b.Running = runOutput([]string{"uname", "-r"})
+	lp := runOutput([]string{"sh", "-c", "command -v canonical-livepatch >/dev/null 2>&1 && (canonical-livepatch status 2>&1 | head -40) || true"})
+	if lp != "" {
+		b.Livepatch = "off"
+		low := strings.ToLower(lp)
+		if strings.Contains(low, "running: true") || strings.Contains(low, "livepatch: enabled") || strings.Contains(low, "state: applied") {
+			b.Livepatch = "on"
+		}
+	}
+	return b
+}
+
+var newReleaseRe = regexp.MustCompile(`New release '([^']+)' available`)
+
+// checkReleaseUpgrade asks do-release-upgrade whether a new Ubuntu release is
+// offered (plan v0.6.0 item 9: only shown, never run by this app).
+func checkReleaseUpgrade() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	full := hostCmd([]string{"sh", "-c", "command -v do-release-upgrade >/dev/null 2>&1 && LC_ALL=C do-release-upgrade -c 2>&1 || true"})
+	out, _ := exec.CommandContext(ctx, full[0], full[1:]...).Output()
+	if m := newReleaseRe.FindStringSubmatch(string(out)); m != nil {
+		return m[1]
+	}
+	return ""
+}
 
 func getHostInfo() string {
 	out := runOutput([]string{"cat", "/etc/os-release"})
@@ -59,7 +146,10 @@ func getSystemInfo() {
 		heldList = []string{}
 	}
 
+	boot := getBootInfo()
+
 	mu.Lock()
+	state.Boot = boot
 	state.Kernel = kernel
 	state.Uptime = uptime
 	state.DiskFreeBytes = diskBytes
@@ -68,6 +158,7 @@ func getSystemInfo() {
 	state.RebootPkgs = rebootPkgs
 	state.Held = heldList
 	mu.Unlock()
+	notifySystemState()
 }
 
 func runCmd(cmd []string) int {
