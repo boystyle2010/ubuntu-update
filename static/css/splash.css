@@ -1,0 +1,99 @@
+/* Start screen (splash), built in static/js/splash.js — same style as AppManager Pro / Home OS / OmniDrive.
+   ~2 s (Settings → Appearance can turn it off): drifting colour glows, the blue glass tile fades in, the
+   terminal window pops, the prompt is traced and the cursor blinks, the green update badge rises with its
+   arrow traced + a ping, a light sweep, the name and tagline appear.
+   Exit: the icon zooms towards the viewer, the screen opens as a circle from the icon (mask + @property
+   --sp-iris), the page rises. Safety net: gone after 7 s even if JS fails. Not in a cascade layer
+   (@property must be outside layers); every selector starts with .uu-splash-scr / html.uu-splash-out. */
+@property --sp-iris { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+.uu-splash-scr {
+  --sp-acc: var(--accent, #38bdf8);
+  --sp-acc-b: var(--color-violet-500, #8b5cf6);
+  --sp-ease: cubic-bezier(.22, 1, .36, 1);
+  position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: var(--base, #090f1d); color: var(--text, #f8fafc);
+  -webkit-user-select: none; user-select: none; font-family: inherit;
+  animation: sp-out .5s ease 7s forwards;
+}
+.uu-splash-scr .sp-orb { position: absolute; width: 95vmax; height: 95vmax; border-radius: 50%; opacity: 0; will-change: transform; }
+.uu-splash-scr .sp-orb.a { left: -40vmax; top: -38vmax; background: radial-gradient(closest-side, color-mix(in oklab, var(--sp-acc) 28%, transparent), transparent 70%); animation: sp-fade 1.6s ease .1s forwards, sp-drift-a 9s ease-in-out infinite alternate; }
+.uu-splash-scr .sp-orb.b { right: -42vmax; bottom: -40vmax; background: radial-gradient(closest-side, color-mix(in oklab, var(--sp-acc-b) 24%, transparent), transparent 70%); animation: sp-fade 1.6s ease .3s forwards, sp-drift-b 11s ease-in-out infinite alternate; }
+.uu-splash-scr .sp-glow {
+  position: absolute; left: 50%; top: 44%; width: 70vmin; height: 70vmin; border-radius: 50%; opacity: 0; transform: translate(-50%, -50%) scale(.5);
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--sp-acc) 34%, transparent), color-mix(in oklab, var(--sp-acc) 8%, transparent) 55%, transparent 75%);
+  animation: sp-glow-in 1.4s var(--sp-ease) .2s forwards, sp-breathe 3.2s ease-in-out 1.6s infinite alternate;
+}
+.uu-splash-scr .sp-mark { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: -6vh; }
+.uu-splash-scr .sp-icon { position: relative; width: 112px; height: 112px; margin-bottom: 26px; }
+.uu-splash-scr .sp-tile {
+  position: relative; display: block; width: 100%; height: 100%; overflow: visible;
+  filter: drop-shadow(0 24px 40px rgba(4, 12, 50, .55)) blur(14px); opacity: 0; transform: scale(.78) translateY(10px);
+  animation: sp-tile-in 1.1s var(--sp-ease) .15s forwards;
+}
+.uu-splash-scr .sp-edge { stroke: rgba(255, 255, 255, .28); stroke-width: 1.5; }
+.uu-splash-scr .sp-win { transform-box: fill-box; transform-origin: 50% 60%; opacity: 0; transform: scale(.5) translateY(8px); animation: sp-pop .65s cubic-bezier(.34, 1.56, .64, 1) .55s forwards; }
+.uu-splash-scr .sp-prompt { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sp-trace .45s cubic-bezier(.65, 0, .35, 1) .95s forwards; }
+.uu-splash-scr .sp-cursor { opacity: 0; animation: sp-blink .5s steps(1) 1.2s 4 alternate forwards; }
+.uu-splash-scr .sp-up { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; transform: translateY(26px) scale(.7); animation: sp-rise .75s cubic-bezier(.34, 1.4, .64, 1) 1.05s forwards; }
+.uu-splash-scr .sp-arrow { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sp-trace .55s cubic-bezier(.65, 0, .35, 1) 1.45s forwards; }
+.uu-splash-scr .sp-ping { stroke: rgba(120, 220, 255, .9); stroke-width: 2; transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; animation: sp-ping 1s ease-out 1.6s forwards; }
+.uu-splash-scr .sp-shine { position: absolute; inset: 0; border-radius: 27px; overflow: hidden; pointer-events: none; }
+.uu-splash-scr .sp-shine::before {
+  content: ""; position: absolute; top: -30%; bottom: -30%; width: 45%; left: -60%; transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .42), transparent); animation: sp-sweep 1.1s cubic-bezier(.45, 0, .2, 1) 1.8s forwards;
+}
+.uu-splash-scr .sp-orbit { position: absolute; left: -24px; top: -24px; width: 160px; height: 160px; opacity: 0; animation: sp-fade .6s ease 2.4s forwards, sp-spin 1.4s linear 2.4s infinite; }
+.uu-splash-scr .sp-orbit circle { fill: none; stroke: color-mix(in oklab, var(--sp-acc) 75%, transparent); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 18 82; }
+.uu-splash-scr .sp-word { display: flex; align-items: center; gap: 10px; clip-path: inset(0 100% 0 0); animation: sp-reveal 1s var(--sp-ease) .85s forwards; }
+.uu-splash-scr .sp-word b {
+  font-size: 30px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
+  background: linear-gradient(100deg, var(--text, #f8fafc) 44%, var(--accent-2, #7dd3fc) 50%, var(--text, #f8fafc) 56%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: sp-text-shine 1.5s ease-in-out 1.3s forwards;
+}
+.uu-splash-scr .sp-tag {
+  margin-top: 10px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .5em; color: var(--muted, #94a3b8);
+  opacity: 0; transform: translateY(6px); animation: sp-tag-in 1s var(--sp-ease) 1.5s forwards; white-space: nowrap;
+}
+/* thoát */
+.uu-splash-scr.out {
+  pointer-events: none;
+  -webkit-mask: radial-gradient(circle at var(--sp-x, 50%) var(--sp-y, 42%), transparent var(--sp-iris), #000 calc(var(--sp-iris) + 1px));
+  mask: radial-gradient(circle at var(--sp-x, 50%) var(--sp-y, 42%), transparent var(--sp-iris), #000 calc(var(--sp-iris) + 1px));
+  animation: sp-iris .8s cubic-bezier(.7, 0, .3, 1) .2s forwards, sp-gone .3s ease .75s forwards;
+}
+.uu-splash-scr.out .sp-icon { animation: sp-zoom .5s cubic-bezier(.5, 0, .75, .3) forwards; }
+.uu-splash-scr.out .sp-word { clip-path: none; animation: sp-word-out .35s ease forwards; }
+.uu-splash-scr.out .sp-tag { opacity: 1; transform: none; letter-spacing: .28em; animation: sp-word-out .3s ease forwards; }
+html.uu-splash-out body > header, html.uu-splash-out body > main { animation: sp-page-in .9s var(--sp-ease, ease) .2s backwards; }
+@keyframes sp-fade { to { opacity: 1; } }
+@keyframes sp-drift-a { to { transform: translate(14vmax, 10vmax) scale(1.08); } }
+@keyframes sp-drift-b { to { transform: translate(-12vmax, -12vmax) scale(1.1); } }
+@keyframes sp-glow-in { to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes sp-breathe { from { opacity: 1; } to { opacity: .65; } }
+@keyframes sp-tile-in { to { opacity: 1; transform: none; filter: drop-shadow(0 24px 40px rgba(4, 12, 50, .55)) blur(0); } }
+@keyframes sp-pop { to { opacity: 1; transform: none; } }
+@keyframes sp-blink { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sp-rise { to { opacity: 1; transform: none; } }
+@keyframes sp-trace { to { stroke-dashoffset: 0; } }
+@keyframes sp-ping { 0% { opacity: .9; transform: scale(.9); } 100% { opacity: 0; transform: scale(2.1); } }
+@keyframes sp-sweep { to { left: 125%; } }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+@keyframes sp-reveal { to { clip-path: inset(-12px -24px -12px 0); } }
+@keyframes sp-text-shine { to { background-position: 0 0; } }
+@keyframes sp-chip { to { opacity: 1; transform: none; } }
+@keyframes sp-tag-in { to { opacity: 1; transform: none; letter-spacing: .28em; } }
+@keyframes sp-out { to { opacity: 0; visibility: hidden; } }
+/* Tên riêng: dùng lại sp-out (đã chạy từ lúc hiện để làm lưới an toàn 7 s) thì trình duyệt giữ mốc bắt đầu cũ → ẩn ngay. */
+@keyframes sp-gone { to { opacity: 0; visibility: hidden; } }
+@keyframes sp-iris { to { --sp-iris: 120vmax; } }
+@keyframes sp-zoom { 60% { opacity: 0; } to { opacity: 0; transform: scale(1.7); filter: blur(8px); } }
+@keyframes sp-word-out { to { opacity: 0; transform: translateY(10px); } }
+@keyframes sp-page-in { from { opacity: 0; transform: scale(.965); } }
+@media (prefers-reduced-motion: reduce) {
+  .uu-splash-scr *, .uu-splash-scr *::before { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+  .uu-splash-scr .sp-orbit, .uu-splash-scr .sp-ping, .uu-splash-scr .sp-shine { display: none; }
+  .uu-splash-scr.out { animation: sp-gone .3s ease forwards; -webkit-mask: none; mask: none; }
+  .uu-splash-scr.out .sp-icon, html.uu-splash-out body > header, html.uu-splash-out body > main { animation: none; }
+}

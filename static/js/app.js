@@ -411,7 +411,7 @@ document.addEventListener('keydown', e => {
 });
 
 applyLanguage(document.documentElement.lang || 'vi');
-refresh();
+refresh().finally(() => { if (window.UU_BOOT_DONE) window.UU_BOOT_DONE(); });
 loadJunkHint();
 // Faster polling while an update runs (live progress).
 (function poll() {

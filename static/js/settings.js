@@ -16,7 +16,7 @@ const CORNER_STYLES = ['rounded', 'squircle', 'sharp'];
 const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
-  'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity',
+  'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash',
   'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'notify_reboot', 'exclude', 'schedule'
 ];
 
@@ -43,6 +43,7 @@ function valueLabel(k, v) {
     case 'check_interval_hours': return v > 0 ? v + 'h' : t('interval_off');
     case 'exclude': return (v || []).length ? (v || []).join(', ') : '—';
     case 'schedule': return schedSummary(v);
+    case 'splash': return v === 'off' ? t('off') : t('on');
     default: return v ? t('on') : t('off');
   }
 }
@@ -319,6 +320,13 @@ function appearancePage() {
           oninput="draft.surface_opacity=+this.value;this.style.setProperty('--fill',((this.value-4)/26*100)+'%');document.getElementById('opVal').textContent=this.value+' %';applyLook(draft);updateSaveBar()">
       </div>
       <button onclick="draft.glass_blur=40;draft.surface_opacity=10;applyLook(draft);renderSettings()" class="btn btn-soft w-full py-2 text-[.78rem]">${esc(t('reset_default'))}</button>
+    </div>
+
+    <p class="group-label">${esc(t('splash_title'))}</p>
+    <div class="glass" data-splash-settings>
+      ${toggleRow(t('splash_toggle'), t('splash_sub'), s.splash !== 'off', "draft.splash=draft.splash==='off'?'on':'off';renderSettings()")}
+      <div class="row"><span class="min-w-0 flex-1 text-[.86rem] font-semibold">${esc(t('splash_preview'))}</span>
+        <button onclick="if(window.UU_SPLASH_PREVIEW)UU_SPLASH_PREVIEW()" class="btn btn-soft accent-text px-4 py-1.5 text-[.78rem]" data-splash-preview>${esc(t('splash_preview_btn'))}</button></div>
     </div>`;
 }
 

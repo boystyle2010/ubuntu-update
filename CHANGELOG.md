@@ -15,6 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Read-only API Tokens (`uu_…`) for `GET /api/v1/status`.
 - Audit log: sign-ins, password / 2FA changes, updates, holds, restarts and settings changes with user and IP.
 - 2FA backup codes (10 single-use codes).
+- Start screen (splash) when the app opens: animated logo, once per launch, never inside Home OS; switch + Preview in Settings → Appearance.
 - New Ubuntu release notice with an upgrade guide (never runs `do-release-upgrade` itself), kernel list, Livepatch status and `/boot` usage warning.
 
 ## [v0.5.3] - 2026-12-08

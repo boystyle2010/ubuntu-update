@@ -35,6 +35,7 @@ type Settings struct {
 	GlassBlur            int      `json:"glass_blur"`
 	SurfaceOpacity       int      `json:"surface_opacity"`
 	Wallpaper            string   `json:"wallpaper"`
+	Splash               string   `json:"splash"` // "on" (default) / "off": animated screen when the app opens
 	Schedule             Schedule `json:"schedule"`
 }
 
@@ -89,6 +90,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if s.SurfaceOpacity < 4 || s.SurfaceOpacity > 30 {
 		s.SurfaceOpacity = 10
+	}
+	if s.Splash != "off" {
+		s.Splash = "on"
 	}
 	if !wallpapers[s.Wallpaper] {
 		s.Wallpaper = "aurora"
@@ -185,6 +189,7 @@ var (
 			GlassBlur:            40,
 			SurfaceOpacity:       10,
 			Wallpaper:            "aurora",
+			Splash:               "on",
 			Schedule:             defaultSchedule(),
 		},
 		History: []HistoryEntry{},

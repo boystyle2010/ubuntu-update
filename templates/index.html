@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{.Language}}" class="{{if .Light}}light{{end}}" data-theme="{{.Theme}}" data-corner="{{.Corner}}" data-text="{{.TextSize}}" data-wallpaper="{{.Wallpaper}}" data-accent="{{.Accent}}" data-blur="{{.GlassBlur}}" data-opacity="{{.GlassOpacity}}">
+<html lang="{{.Language}}" class="{{if .Light}}light{{end}}" data-theme="{{.Theme}}" data-corner="{{.Corner}}" data-text="{{.TextSize}}" data-wallpaper="{{.Wallpaper}}" data-accent="{{.Accent}}" data-blur="{{.GlassBlur}}" data-opacity="{{.GlassOpacity}}" data-splash="{{.Splash}}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,8 +18,11 @@
 <script src="/static/js/embed.js?v={{.Version}}"></script>
 <link rel="stylesheet" href="/static/css/tailwind.css?v={{.Version}}">
 <link rel="stylesheet" href="/static/css/app.css?v={{.Version}}">
+<link rel="stylesheet" href="/static/css/splash.css?v={{.Version}}">
+<script src="/static/js/splash.js?v={{.Version}}"></script>
 </head>
 <body>
+  <script>if (document.documentElement.classList.contains('uu-splash') && window.UU_SPLASH_EL) document.body.appendChild(window.UU_SPLASH_EL());</script>
   <div class="wallpaper" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

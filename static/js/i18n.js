@@ -592,6 +592,7 @@ Object.assign(I18N.vi, {
   au_notify_save: 'Lưu kênh thông báo', au_notify_delete: 'Xoá kênh thông báo', au_token_create: 'Tạo API Token', au_token_delete: 'Xoá API Token',
   au_homeos_code_new: 'Tạo mã liên kết Home OS', au_homeos_code_clear: 'Xoá mã liên kết Home OS',
   // system
+  splash_title: 'Mở app', splash_toggle: 'Màn hình mở app', splash_sub: 'Hiệu ứng logo khi mở Ubuntu Update (1 lần mỗi lần mở, không hiện trong Home OS).', splash_preview: 'Xem thử hiệu ứng', splash_preview_btn: 'Xem thử',
   system_title: 'Kernel & bản phát hành', sys_release: 'Bản phát hành Ubuntu', sys_kernel: 'Kernel', sys_running: 'Đang chạy', sys_installed: 'Đã cài',
   sys_livepatch_sub: 'Vá kernel không cần khởi động lại (Ubuntu Pro)', sys_not_installed: 'Chưa cài',
   sys_old_kernels: 'Có nhiều kernel cũ. Chạy sudo apt autoremove --purge trên máy host để giải phóng /boot (giữ kernel đang chạy và bản trước đó).',
@@ -694,6 +695,7 @@ Object.assign(I18N.en, {
   au_reboot: 'Server restart', au_auto_reboot: 'Scheduled restart', au_settings_save: 'Settings saved', au_cleanup: 'Cleanup',
   au_notify_save: 'Notification channel saved', au_notify_delete: 'Notification channel deleted', au_token_create: 'API Token created', au_token_delete: 'API Token deleted',
   au_homeos_code_new: 'Home OS link code created', au_homeos_code_clear: 'Home OS link code removed',
+  splash_title: 'App start', splash_toggle: 'Start screen', splash_sub: 'Logo animation when Ubuntu Update opens (once per launch, not inside Home OS).', splash_preview: 'Preview the animation', splash_preview_btn: 'Preview',
   system_title: 'Kernel & release', sys_release: 'Ubuntu release', sys_kernel: 'Kernel', sys_running: 'Running', sys_installed: 'Installed',
   sys_livepatch_sub: 'Kernel patches without a restart (Ubuntu Pro)', sys_not_installed: 'Not installed',
   sys_old_kernels: 'Several old kernels are installed. Run sudo apt autoremove --purge on the host to free /boot (keeps the running kernel and the previous one).',

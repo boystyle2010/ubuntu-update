@@ -27,6 +27,7 @@
   // Same-origin parent (Home OS through /proxy/): read its live look.
   function parentLook() {
     var out = {};
+    if (!framed) return out; // opened directly: there is no Home OS page to follow
     try {
       var pr = window.parent.document.documentElement;
       var cs = window.parent.getComputedStyle(pr);
@@ -65,7 +66,8 @@
     surface_opacity: root.dataset.opacity, corner_style: root.dataset.corner, text_size: root.dataset.text,
     wallpaper: root.dataset.wallpaper
   });
-  try {
+  // Only when framed: observing our own root (parent === self) would loop forever.
+  if (framed) try {
     new window.parent.MutationObserver(function () {
       if (window.UU_CURRENT_LOOK) window.UU_LOOK(window.UU_CURRENT_LOOK());
     }).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
@@ -79,7 +81,7 @@
     } catch (e) {}
   }
   window.UU_POST = post;
-  window.leaveEmbed = function () { post('homeos:close'); };
+  window.leaveEmbed = function () { if (framed) post('homeos:close'); else history.back(); };
   document.addEventListener('DOMContentLoaded', function () { post('homeos:ready'); });
 })();
 if (!window.leaveEmbed) window.leaveEmbed = function () { history.back(); };

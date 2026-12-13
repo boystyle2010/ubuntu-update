@@ -37,6 +37,7 @@ Ngôn ngữ: chỉ giữ **tiếng Anh + tiếng Việt** (chủ repo chốt 202
 - Home OS: `homeos.go` (`data/homeos_link.json`, `GET /api/auth/homeos?ticket&next`), `static/js/embed.js` (`?embed=homeos`, `window.UU_EMBED`, `UU_POST`). Home OS ký vé ở `GET /api/ubuntuupdate/sso` (repo home-os).
 - Token: `tokens.go` (chỉ GET `/api/v1/status`, `/api/status`, `/api/packages/installed`). Nhật ký: `audit.go` (`data/audit.json`, 500 dòng).
 - Danh sách tất cả gói: `packages.go` (`dpkg-query`, bộ đệm 2 phút) + `static/js/packages.js`; changelog `GET /api/changelog/<gói>` (`apt-get changelog`).
+- Splash (sau 10 mục): `static/js/splash.js` + `static/css/splash.css` (giống AppManager), `settings.splash` on/off → `html[data-splash]`, `sessionStorage.uu_sp`, `UU_BOOT_DONE` sau `/api/status` đầu tiên, `UU_SPLASH_PREVIEW` (Giao diện → Mở app). Thoát phải dùng keyframe riêng `sp-gone` (không dùng lại `sp-out`).
 - Test: `v060_test.go` (`go test ./...`).
 
 ## Cần chủ repo thử trên máy thật

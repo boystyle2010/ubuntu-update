@@ -59,6 +59,7 @@ func pageData(r *http.Request) map[string]any {
 		"GlassBlur":    s.GlassBlur,
 		"GlassOpacity": s.SurfaceOpacity,
 		"Wallpaper":    s.Wallpaper,
+		"Splash":       s.Splash,
 		"Language":     s.Language,
 	}
 }
