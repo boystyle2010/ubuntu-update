@@ -66,6 +66,7 @@ async function openTerminal(insert) {
     document.body.appendChild(scr);
   }
   scr.classList.add('open');
+  termFitViewport();
   scr.innerHTML = `<div class="term-head">${termHead()}</div><div class="flex flex-1 items-center justify-center">${spinner()}</div>`;
   await termLoadInfo();
   renderTerminal();
@@ -77,7 +78,7 @@ function termHead() {
   return `<button onclick="closeTerminal()" class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('back', 'h-4 w-4')}</button>
     <div class="min-w-0 flex-1"><h3 class="truncate text-[1rem] font-bold">${esc(t('term_title'))}</h3>
       <p class="muted truncate text-[.7rem]"><span class="badge ${host ? 'b-bad' : 'b-warn'} !px-1.5 !py-0 !text-[.6rem]">ROOT</span> ${esc(host ? (current.host || '').split(/\s+[—–-]\s+/)[0] : t('term_container'))}</p></div>
-    ${termState.info && termState.info.enabled ? `<button onclick="termAnalyze()" class="btn btn-soft gap-1.5 px-3 py-2 text-[.78rem]" data-term-fix>${uiIcon('wrench', 'h-4 w-4')}<span>${esc(t('fix_btn'))}</span></button>` : ''}`;
+    ${termState.info && termState.info.enabled ? `<button onclick="termAnalyze()" class="btn btn-soft gap-1.5 px-3 py-2 text-[.78rem]" data-term-fix>${uiIcon('diagnose', 'h-4 w-4')}<span>${esc(t('fix_btn'))}</span></button>` : ''}`;
 }
 
 function renderTerminal() {
@@ -274,6 +275,27 @@ function closeTerminal() {
   termTeardown(false);
   const scr = document.getElementById('termScreen');
   if (scr) { scr.classList.remove('open'); scr.innerHTML = ''; }
+  termFitViewport();
+}
+
+/* iPhone: the on-screen keyboard does not shrink a position:fixed screen, it
+   covers its bottom (suggestions + key bar). Size the screen to the visual
+   viewport instead, so both bars sit right above the keyboard; while the
+   keyboard is up the quick-command row is hidden to leave room for the shell. */
+function termFitViewport() {
+  const scr = document.getElementById('termScreen');
+  const vv = window.visualViewport;
+  if (!scr) return;
+  if (!vv || !scr.classList.contains('open')) { scr.style.top = scr.style.height = ''; scr.classList.remove('kb'); return; }
+  const kb = window.innerHeight - vv.height > 120;
+  scr.classList.toggle('kb', kb);
+  scr.style.top = Math.round(vv.offsetTop) + 'px';
+  scr.style.height = Math.round(vv.height) + 'px';
+  if (kb && termState.term) requestAnimationFrame(() => { try { termState.fit && termState.fit.fit(); termState.term.scrollToBottom(); } catch (e) { /* hidden */ } });
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', termFitViewport);
+  window.visualViewport.addEventListener('scroll', termFitViewport);
 }
 
 /* ---------- Settings → Terminal ---------- */

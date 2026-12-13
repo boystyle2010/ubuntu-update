@@ -234,7 +234,7 @@ function openFixHelp(text, source) {
   closeFixHelp();
   _fixSheet = uiSheet(`
     <div class="flex items-center gap-3">
-      <span class="app-tile t-green">${uiIcon('wrench', '')}</span>
+      <span class="app-tile t-green">${uiIcon('diagnose', '')}</span>
       <div class="min-w-0 flex-1"><h3 class="truncate text-[1.02rem] font-bold">${esc(t('fix_title'))}</h3>
         <p class="muted text-[.74rem]">${esc(found.length ? tf('fix_found_n', { n: found.length }) : t('fix_scanned'))}</p></div>
       <button data-close class="btn glass-ctl icon-btn !h-9 !w-9" aria-label="${esc(t('close'))}">${uiIcon('close', 'h-4 w-4')}</button>

@@ -93,7 +93,7 @@ function progResultHtml(p) {
     ${r.reboot ? `<p class="mt-2 text-[.76rem] font-semibold text-amber-500">${esc(t('prog_reboot_needed'))}</p>` : ''}
     <div class="mt-3 grid ${(code === 'dpkg_interrupted' || code === 'interrupted') ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
       ${(code === 'dpkg_interrupted' || code === 'interrupted') ? `<button onclick="closeProgress();repairDpkg()" class="btn btn-danger py-2.5 text-[.8rem]" data-prog-repair>${esc(t('dpkg_repair_btn'))}</button>` : ''}
-      <button onclick="openFixHelp((current.log || []).slice(-200).join('\\n'), 'update')" class="btn btn-soft gap-1.5 py-2.5 text-[.8rem]" data-prog-fix>${uiIcon('wrench', 'h-4 w-4')}${esc(t('fix_btn'))}</button>
+      <button onclick="openFixHelp((current.log || []).slice(-200).join('\\n'), 'update')" class="btn btn-soft gap-1.5 py-2.5 text-[.8rem]" data-prog-fix>${uiIcon('diagnose', 'h-4 w-4')}${esc(t('fix_btn'))}</button>
     </div>
   </div>`;
 }
