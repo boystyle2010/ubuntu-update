@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-13
+
 ### Added
 - Update progress panel: live percent and steps (prepare → download → install → configure → clean up → done) read from apt's status pipe, elapsed time, download size, current package, log viewer; keeps running in the background and resumes after a page reload. The summary shows updated / failed packages, whether a restart is needed, and a plain-language hint for common apt errors (dpkg locked or interrupted, network, disk full). A second update cannot be started while one is running.
 - Scheduled automatic updates: security-only or all packages, chosen weekdays and time, optional automatic restart within a time window when the host needs it. Results go to History; a failed run is not retried for 12 hours.
