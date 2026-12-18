@@ -38,7 +38,8 @@ type Settings struct {
 	GlassBlur            int      `json:"glass_blur"`
 	SurfaceOpacity       int      `json:"surface_opacity"`
 	Wallpaper            string   `json:"wallpaper"`
-	Splash               string   `json:"splash"` // "on" (default) / "off": animated screen when the app opens
+	Splash               string   `json:"splash"`   // "on" (default) / "off": animated screen when the app opens
+	PwaZoom              string   `json:"pwa_zoom"` // "off" (default) / "on": the home-screen app may pinch-zoom
 	Schedule             Schedule `json:"schedule"`
 	IncludePhased        bool     `json:"include_phased"` // also install updates Ubuntu still holds back (phased rollout)
 }
@@ -97,6 +98,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if s.Splash != "off" {
 		s.Splash = "on"
+	}
+	if s.PwaZoom != "on" {
+		s.PwaZoom = "off"
 	}
 	if !wallpapers[s.Wallpaper] {
 		s.Wallpaper = "aurora"
@@ -195,6 +199,7 @@ var (
 			SurfaceOpacity:       10,
 			Wallpaper:            "aurora",
 			Splash:               "on",
+			PwaZoom:              "off",
 			Schedule:             defaultSchedule(),
 		},
 		History: []HistoryEntry{},

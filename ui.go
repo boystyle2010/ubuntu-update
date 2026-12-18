@@ -60,6 +60,7 @@ func pageData(r *http.Request) map[string]any {
 		"GlassOpacity": s.SurfaceOpacity,
 		"Wallpaper":    s.Wallpaper,
 		"Splash":       s.Splash,
+		"Zoom":         s.PwaZoom,
 		"Language":     s.Language,
 	}
 }
