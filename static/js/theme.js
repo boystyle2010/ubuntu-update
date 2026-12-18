@@ -32,6 +32,7 @@
     root.dataset.corner = s.corner_style || 'rounded';
     root.dataset.text = s.text_size || 'default';
     root.dataset.wallpaper = s.wallpaper || 'aurora';
+    if (s.pwa_zoom && window.HOS_ZOOM) window.HOS_ZOOM(s.pwa_zoom === 'on');
     // Same colours as wallpaperBase in ui.go and html[data-wallpaper] --base in app.css
     var BASES = { aurora: ['#090f1d', '#e5eef9'], midnight: ['#0a0f1c', '#e7eaf7'], sunset: ['#140b14', '#f9ecef'], forest: ['#07130f', '#e5f3ec'], graphite: ['#0d1016', '#eceff4'] };
     var pair = BASES[root.dataset.wallpaper] || BASES.aurora;
@@ -41,6 +42,9 @@
     // status bar ("black" / "default") next time the page is rendered.
     try { document.cookie = 'uu_scheme=' + (light ? 'light' : 'dark') + '; path=/; max-age=31536000; samesite=lax'; } catch (e) {}
   }
+
+  // Allow zoom (home-screen app): same snippet as the rest of the Home OS family, window.HOS_ZOOM
+  /* Home-screen app: no pinch / double-tap / focus zoom unless Settings → Appearance → Allow zoom (settings.pwa_zoom, rendered as data-zoom). Same snippet as the rest of the Home OS family */(function(){var d=document.documentElement,vp=document.querySelector('meta[name="viewport"]');if(!vp)return;var orig=vp.content,base=orig.replace(/,\s*(maximum-scale|user-scalable)=[^,]*/g,''),pwa=false,on=null,st=function(e){e.preventDefault()},sp=function(e){if(e.scale!==undefined&&e.scale!==1)e.preventDefault()};try{pwa=!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)}catch(e){}window.HOS_ZOOM=function(allow){var b=pwa&&!allow;vp.setAttribute('content',b?base+', maximum-scale=1, user-scalable=no':(allow?base:orig));d.style.touchAction=b?'manipulation':'';if(b===on)return;on=b;var f=b?'addEventListener':'removeEventListener';document[f]('gesturestart',st,{passive:false});document[f]('gesturechange',st,{passive:false});document[f]('touchmove',sp,{passive:false})};var a=false;try{a=document.documentElement.dataset.zoom==='on'}catch(e){}window.HOS_ZOOM(a)})();
 
   window.UU_LOOK = apply;
   window.UU_IS_LIGHT = isLight;

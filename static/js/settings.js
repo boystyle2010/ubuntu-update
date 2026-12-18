@@ -16,7 +16,7 @@ const CORNER_STYLES = ['rounded', 'squircle', 'sharp'];
 const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
-  'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash',
+  'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash', 'pwa_zoom',
   'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'notify_reboot', 'exclude', 'schedule'
 ];
 
@@ -44,6 +44,7 @@ function valueLabel(k, v) {
     case 'exclude': return (v || []).length ? (v || []).join(', ') : '—';
     case 'schedule': return schedSummary(v);
     case 'splash': return v === 'off' ? t('off') : t('on');
+    case 'pwa_zoom': return v === 'on' ? t('on') : t('off');
     default: return v ? t('on') : t('off');
   }
 }
@@ -329,7 +330,13 @@ function appearancePage() {
       ${toggleRow(t('splash_toggle'), t('splash_sub'), s.splash !== 'off', "draft.splash=draft.splash==='off'?'on':'off';renderSettings()")}
       <div class="row"><span class="min-w-0 flex-1 text-[.86rem] font-semibold">${esc(t('splash_preview'))}</span>
         <button onclick="if(window.UU_SPLASH_PREVIEW)UU_SPLASH_PREVIEW()" class="btn btn-soft accent-text px-4 py-1.5 text-[.78rem]" data-splash-preview>${esc(t('splash_preview_btn'))}</button></div>
-    </div>`;
+    </div>
+
+    <p class="group-label">${esc(t('zoom_title'))}</p>
+    <div class="glass" data-zoom-settings>
+      ${toggleRow(t('zoom_toggle'), t('zoom_sub'), s.pwa_zoom === 'on', "draft.pwa_zoom=draft.pwa_zoom==='on'?'off':'on';applyLook(draft);renderSettings()")}
+    </div>
+    <p class="px-1 pt-1.5 text-[.72rem] muted leading-relaxed">${esc(t('zoom_help'))}</p>`;
 }
 
 function wallpaperThumb(w) {
