@@ -766,6 +766,26 @@ Object.assign(I18N.en, {
 });
 
 
+// v0.7.5: phased updates, waiting for the apt lock
+Object.assign(I18N.vi, {
+  phased_badge: 'Phát hành dần',
+  phased_hint: 'Ubuntu đang phát hành bản này dần dần cho từng nhóm máy và tạm hoãn trên máy này. "Cập nhật tất cả" và lịch tự cập nhật sẽ bỏ qua; bấm Cập nhật ở gói này nếu muốn cài ngay.',
+  will_skip_phased: 'Bỏ qua {n} gói Ubuntu đang phát hành dần (chưa tới lượt máy này)',
+  include_phased: 'Cài cả bản đang phát hành dần', include_phased_sub: 'Mặc định tôn trọng việc Ubuntu tạm hoãn (phased updates) như apt upgrade',
+  key_include_phased: 'Bản phát hành dần',
+  nothing_to_update: 'Không có gói nào để cập nhật lúc này.',
+  prog_waiting_lock: 'Chương trình khác ({name}) đang dùng apt. Cập nhật sẽ tự bắt đầu khi nó xong (chờ tối đa 5 phút).',
+});
+Object.assign(I18N.en, {
+  phased_badge: 'Phased',
+  phased_hint: 'Ubuntu rolls this update out to a share of machines at a time and holds it back on this one for now. "Update All" and scheduled updates skip it; tap Update on this package to install it now.',
+  will_skip_phased: 'Skip {n} phased updates Ubuntu has not released to this machine yet',
+  include_phased: 'Include phased updates', include_phased_sub: 'By default, respect Ubuntu holding updates back (phased updates) like apt upgrade does',
+  key_include_phased: 'Phased updates',
+  nothing_to_update: 'Nothing to update right now.',
+  prog_waiting_lock: 'Another program ({name}) is using apt. The update starts by itself when it finishes (waits up to 5 minutes).',
+});
+
 
 function currentLang() {
   if (typeof isSettingsOpen === 'function' && isSettingsOpen() && typeof draft !== 'undefined' && draft.language) {

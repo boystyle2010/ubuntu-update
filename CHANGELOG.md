@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Phased updates: packages Ubuntu is still rolling out to other machines first ("deferred due to phasing") are marked **Phased**. Update All, automatic security updates and scheduled updates skip them, like `apt upgrade` does; updating one package by hand still installs it. Settings → Behaviour → "Include phased updates" turns this off.
+- The update progress panel shows when apt is waiting for another program (for example unattended-upgrades) to release the apt lock.
+
+### Changed
+- Built with Go 1.27 (Go 1.23 no longer gets security fixes); Web Push encryption now uses the standard `crypto/hkdf` and is checked against the RFC 8291 test vector.
+- Runtime image moved to Ubuntu 26.04 LTS; the CSS build uses Node 24.
+- The weekly base image check also reports (without applying) a newer Go version or a newer Ubuntu LTS.
+- Dry Run now simulates exactly what Update All installs (the same packages, held / excluded / phased ones left out) and shows apt's errors.
+
+### Fixed
+- Updates, dpkg repair and Clean Up no longer fail at once with "Could not get lock" when unattended-upgrades or another apt process is running: apt now waits up to 5 minutes for the lock.
+- A mirror or network that stops answering can no longer leave "Checking…" stuck forever (and block Hold, Clean Up and Dry Run): `apt-get update` has network timeouts and is stopped after 10 minutes; apt queries are stopped after 3 minutes.
+- Fixed unsynchronised access to the last-check and last-failure times used by the automatic checker.
+
 ## [v0.7.4] - 2026-12-13
 
 ### Changed

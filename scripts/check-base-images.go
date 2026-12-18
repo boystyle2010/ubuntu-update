@@ -5,14 +5,16 @@
 //
 // Rules:
 //   - golang: keep the "-bookworm" suffix, only move to a newer patch within the
-//     same 1.x line (e.g. 1.23-bookworm -> 1.23.12-bookworm). Never jump minor
-//     (1.23 -> 1.27) or major versions — a minor/major jump can change build
-//     behavior, so it must be done manually and tested separately. To move to a
-//     new minor, edit "FROM golang:1.27-bookworm" in the Dockerfile by hand,
-//     then run this tool again.
-//   - ubuntu: stay on LTS 24.04, only move to a newer 24.04.x if one exists
-//     (never jump to 25.04/26.04).
-//   - go.mod: sync "go 1.x" with the golang image (minor part only, e.g. go 1.23).
+//     same 1.x line (e.g. 1.27-bookworm -> 1.27.5-bookworm). Never jump minor
+//     (1.27 -> 1.28) or major versions — a minor/major jump can change build
+//     behavior, so it must be done manually and tested separately. When a newer
+//     minor exists the tool prints a NOTICE (and a GitHub Actions ::notice::);
+//     edit "FROM golang:1.28-bookworm" in the Dockerfile by hand, then run this
+//     tool again.
+//   - ubuntu: stay on the current LTS line (e.g. 26.04), only move to a newer
+//     26.04.x if one exists. A newer LTS (YY.04 with an even YY) is only
+//     reported with a NOTICE, never applied automatically.
+//   - go.mod: sync "go 1.x" with the golang image (minor part only, e.g. go 1.27).
 //   - If anything changes: edit the Dockerfile (+ go.mod) and write to
 //     CHANGELOG [Unreleased].
 //
@@ -140,24 +142,30 @@ func latestGolangBookworm(current string) (string, error) {
 	return best, nil
 }
 
-var ubuntuCandRe = regexp.MustCompile(`^24\.04(?:\.\d+)?$`)
+var ubuntuCurRe = regexp.MustCompile(`^(\d+\.04)(?:\.\d+)?$`)
 
-// latestUbuntuLTS returns the newest 24.04.x tag, never jumping to 25.x/26.x.
-// "24.04" counts as 24.04.0 for comparison.
+// latestUbuntuLTS returns the newest tag of the current LTS line (e.g.
+// 26.04.x), never jumping to the next release. "26.04" counts as 26.04.0.
 func latestUbuntuLTS(current string) (string, error) {
-	tags, err := hubTags("ubuntu", "24.04", 20)
+	m := ubuntuCurRe.FindStringSubmatch(current)
+	if m == nil {
+		return current, nil
+	}
+	series := m[1]
+	tags, err := hubTags("ubuntu", series, 20)
 	if err != nil {
 		return "", err
 	}
+	candRe := regexp.MustCompile(`^` + regexp.QuoteMeta(series) + `(?:\.\d+)?$`)
 	norm := func(t string) []int {
-		if t == "24.04" {
+		if t == series {
 			t += ".0"
 		}
 		return verNums(t)
 	}
 	best := current
 	for _, t := range tags {
-		if !ubuntuCandRe.MatchString(t) {
+		if !candRe.MatchString(t) {
 			continue
 		}
 		if compareVer(norm(t), norm(best)) > 0 {
@@ -165,6 +173,70 @@ func latestUbuntuLTS(current string) (string, error) {
 		}
 	}
 	return best, nil
+}
+
+// newerGolangMinor returns the newest "1.N" line above the current one that has
+// a -bookworm image ("" when none). It is only reported, never applied.
+func newerGolangMinor(current string) string {
+	m := golangCurRe.FindStringSubmatch(current)
+	if m == nil {
+		return ""
+	}
+	cur := verNums(m[1] + "." + m[2])
+	tags, err := hubTags("golang", "-bookworm", 100)
+	if err != nil {
+		return ""
+	}
+	re := regexp.MustCompile(`^(\d+\.\d+)\.\d+-bookworm$`)
+	best := ""
+	for _, t := range tags {
+		mm := re.FindStringSubmatch(t)
+		if mm == nil {
+			continue
+		}
+		v := verNums(mm[1])
+		if compareVer(v, cur) > 0 && (best == "" || compareVer(v, verNums(best)) > 0) {
+			best = mm[1]
+		}
+	}
+	return best
+}
+
+// newerUbuntuLTS returns the newest LTS series (YY.04, even YY) above the
+// current one ("" when none). It is only reported, never applied.
+func newerUbuntuLTS(current string) string {
+	m := ubuntuCurRe.FindStringSubmatch(current)
+	if m == nil {
+		return ""
+	}
+	cur := verNums(m[1])
+	tags, err := hubTags("ubuntu", ".04", 100)
+	if err != nil {
+		return ""
+	}
+	re := regexp.MustCompile(`^(\d+)\.04$`)
+	best := ""
+	for _, t := range tags {
+		mm := re.FindStringSubmatch(t)
+		if mm == nil {
+			continue
+		}
+		yy := verNums(mm[1])
+		if len(yy) == 0 || yy[0]%2 != 0 {
+			continue // only LTS releases
+		}
+		if compareVer(verNums(t), cur) > 0 && (best == "" || compareVer(verNums(t), verNums(best)) > 0) {
+			best = t
+		}
+	}
+	return best
+}
+
+func notice(msg string) {
+	fmt.Println("NOTICE:", msg)
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		fmt.Println("::notice title=Base image::" + msg)
+	}
 }
 
 func addChangelogLine(changelogPath, entry string) error {
@@ -249,6 +321,12 @@ func main() {
 		return
 	}
 	fmt.Printf("Latest: golang:%s, ubuntu:%s\n", newGo, newUb)
+	if v := newerGolangMinor(curGo); v != "" {
+		notice(fmt.Sprintf("Go %s is available (Dockerfile uses golang:%s). Move to a new minor by hand: FROM golang:%s-bookworm + go.mod, then build and test.", v, curGo, v))
+	}
+	if v := newerUbuntuLTS(curUb); v != "" {
+		notice(fmt.Sprintf("Ubuntu %s LTS is available (Dockerfile uses ubuntu:%s). Move to it by hand, then build and test.", v, curUb))
+	}
 
 	var changes []string
 	if newGo != curGo {

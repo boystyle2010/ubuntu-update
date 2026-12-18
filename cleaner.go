@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -132,8 +131,7 @@ var freedRe = regexp.MustCompile(`After this operation,\s*([0-9.,]+)\s*([kMG]?B)
 var remvRe = regexp.MustCompile(`^Remv (\S+)`)
 
 func scanAutoremove() (int64, int, []string) {
-	full := hostCmd([]string{"env", "LANG=C", "apt-get", "--dry-run", "autoremove"})
-	out, _ := exec.Command(full[0], full[1:]...).CombinedOutput()
+	out, _ := combinedFor(queryTimeout, []string{"env", "LANG=C", "apt-get", "--dry-run", "-o", "Debug::NoLocking=1", "autoremove"})
 	text := string(out)
 
 	var names []string
@@ -279,9 +277,9 @@ func scanCleaner() CleanerReport {
 func cleanItem(id string) int {
 	switch id {
 	case "apt_cache":
-		return runCmd([]string{"apt-get", "clean"})
+		return runCmd([]string{"apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "clean"})
 	case "apt_autoremove":
-		return runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "autoremove", "--purge", "-y"})
+		return runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "autoremove", "--purge", "-y"})
 	case "journal":
 		return runCmd([]string{"journalctl", "--vacuum-size=50M"})
 	case "old_logs":

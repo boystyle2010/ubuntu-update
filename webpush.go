@@ -1,7 +1,7 @@
 package main
 
 // Web Push (RFC 8030) with VAPID (RFC 8292) and aes128gcm payload encryption
-// (RFC 8291), stdlib only. Browsers can subscribe only on HTTPS or localhost.
+// (RFC 8291), Go standard library only. Browsers can subscribe only on HTTPS or localhost.
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/hmac"
+	cryptohkdf "crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -99,16 +99,11 @@ func vapidHeader(k *ecdsa.PrivateKey, endpoint string, now time.Time) (string, e
 	return "vapid t=" + signing + "." + b64u.EncodeToString(sig) + ", k=" + b64u.EncodeToString(pubBytes(k)), nil
 }
 
-func hmacSHA256(key, data []byte) []byte {
-	m := hmac.New(sha256.New, key)
-	m.Write(data)
-	return m.Sum(nil)
-}
-
-// hkdf = HKDF-SHA256 extract + one expand block (enough for ≤ 32 bytes).
+// hkdf = HKDF-SHA256 (RFC 5869) of n bytes. n is at most 32 here, far below
+// the 255*32 limit, so hkdf.Key cannot fail.
 func hkdf(salt, ikm, info []byte, n int) []byte {
-	prk := hmacSHA256(salt, ikm)
-	return hmacSHA256(prk, append(append([]byte{}, info...), 1))[:n]
+	k, _ := cryptohkdf.Key(sha256.New, ikm, salt, string(info), n)
+	return k
 }
 
 // encryptPush encrypts payload for a subscription (RFC 8291, one record).

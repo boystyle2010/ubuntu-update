@@ -45,3 +45,16 @@ Ngôn ngữ: chỉ giữ **tiếng Anh + tiếng Việt** (chủ repo chốt 202
 - Build image Docker (CI) + chạy Host Mode trên Ubuntu thật: apt / snap / journalctl, trình dọn rác (đặc biệt Snap cũ, `autoremove`).
 - iPhone PWA: thanh trạng thái đặc cùng màu header (phải xoá biểu tượng cũ rồi thêm lại vào màn hình chính).
 - Chạy sau reverse proxy: đặt `TRUSTED_PROXIES`, kiểm tra khoá đăng nhập theo IP thật.
+
+## v0.7.5 (chủ repo yêu cầu 2026-12-18: "làm hết tất cả")
+
+Rà soát sau v0.7.4 — đã code xong, chưa phát hành:
+1. ~~Go 1.23 hết hỗ trợ → Go 1.27 (`go.mod`, Dockerfile); HKDF tự viết → `crypto/hkdf` (test vector RFC 8291).~~
+2. ~~apt chờ khoá thay vì lỗi ngay: `DPkg::Lock::Timeout=300` (`aptOptions`, `repairCmd`, dọn rác); `progress.waiting` = chương trình giữ khoá, hiện trong bảng tiến trình.~~
+3. ~~`apt-get update` có giới hạn: `timeout(1)` trên host (10 phút) + `Acquire::http(s)::Timeout=30`; truy vấn apt 3 phút (`runCmdFor`, `outputFor`).~~
+4. ~~"Xem trước" mô phỏng đúng lệnh cập nhật thật (`apt-get -s install --only-upgrade <gói>`).~~
+5. ~~Race `lastCheckAt` / `lastAutoFail` (giờ đọc / ghi dưới `mu`).~~
+6. ~~Phased updates: `Package.phased` (đọc từ `apt-get -s upgrade`), Cập nhật tất cả / tự động bỏ qua, `settings.include_phased` để cài luôn. Cập nhật 1 gói vẫn cài (apt chỉ áp phasing cho upgrade, không cho install).~~
+7. ~~Image runtime Ubuntu 26.04 LTS, Node 24 cho bước build CSS; `check-base-images.go` theo dòng LTS hiện tại và báo (không tự đổi) khi có Go minor / Ubuntu LTS mới hơn.~~
+
+Cần thử trên máy thật: build image Ubuntu 26.04 (CI, amd64 + arm64), cập nhật khi unattended-upgrades đang chạy (thấy dòng "đang dùng apt"), máy có gói phased (Ubuntu desktop / 24.04 thường có).

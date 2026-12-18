@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // the runtime image has no tzdata; the host's zone is loaded by name
@@ -155,10 +156,20 @@ func getSystemInfo() {
 	notifySystemState()
 }
 
-func runCmd(cmd []string) int {
-	full := hostCmd(cmd)
+func runCmd(cmd []string) int { return runCmdFor(0, cmd) }
+
+// runCmdFor runs cmd on the host and writes its output to the Terminal Log.
+// With d > 0 the command runs under coreutils timeout(1) on the host (TERM
+// after d, KILL 30 s later), so a dead mirror or a stuck lock cannot keep aptMu
+// (and "Checking…") busy forever; the app also gives up waiting a minute after
+// that. A stopped command returns 124 or 137 (see timedOut).
+func runCmdFor(d time.Duration, cmd []string) int {
 	addLog("$ " + strings.Join(cmd, " "))
-	c := exec.Command(full[0], full[1:]...)
+	full := hostCmd(withTimeout(d, cmd))
+	ctx, cancel := backstop(d)
+	defer cancel()
+	c := exec.CommandContext(ctx, full[0], full[1:]...)
+	c.WaitDelay = 5 * time.Second
 	stdout, err := c.StdoutPipe()
 	if err != nil {
 		addLog("Error: " + err.Error())
@@ -175,6 +186,9 @@ func runCmd(cmd []string) int {
 		addLog(sc.Text())
 	}
 	if err := c.Wait(); err != nil {
+		if ctx.Err() != nil {
+			return 137
+		}
 		if ee, ok := err.(*exec.ExitError); ok {
 			return ee.ExitCode()
 		}
@@ -182,6 +196,49 @@ func runCmd(cmd []string) int {
 	}
 	return 0
 }
+
+// outputFor runs cmd on the host with the same time limit as runCmdFor and
+// returns its standard output.
+func outputFor(d time.Duration, cmd []string) ([]byte, error) {
+	return runFor(d, cmd, false)
+}
+
+// combinedFor is outputFor with standard error included (shown to the user).
+func combinedFor(d time.Duration, cmd []string) ([]byte, error) {
+	return runFor(d, cmd, true)
+}
+
+func runFor(d time.Duration, cmd []string, withStderr bool) ([]byte, error) {
+	full := hostCmd(withTimeout(d, cmd))
+	ctx, cancel := backstop(d)
+	defer cancel()
+	c := exec.CommandContext(ctx, full[0], full[1:]...)
+	c.WaitDelay = 5 * time.Second
+	if withStderr {
+		return c.CombinedOutput()
+	}
+	return c.Output()
+}
+
+// withTimeout prefixes cmd with timeout(1) when d > 0.
+func withTimeout(d time.Duration, cmd []string) []string {
+	if d <= 0 {
+		return cmd
+	}
+	return append([]string{"timeout", "-k", "30", strconv.Itoa(int(d / time.Second))}, cmd...)
+}
+
+// backstop is the app-side limit: timeout(1) on the host should stop the
+// command first; this only fires when that did not happen.
+func backstop(d time.Duration) (context.Context, context.CancelFunc) {
+	if d <= 0 {
+		return context.WithCancel(context.Background())
+	}
+	return context.WithTimeout(context.Background(), d+90*time.Second)
+}
+
+// timedOut: exit code of a command stopped by timeout(1) (TERM / KILL).
+func timedOut(rc int) bool { return rc == 124 || rc == 137 }
 
 // livepatchState: "" (not installed) | on | off. Ubuntu Pro ("pro status")
 // knows whether the livepatch service is enabled; canonical-livepatch is a

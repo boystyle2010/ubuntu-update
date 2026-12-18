@@ -153,7 +153,7 @@ function changelogMany(pkgs) {
     html: `<p class="muted mt-3 text-left text-[.68rem] font-bold uppercase tracking-wider">${esc(t('cl_title_many'))}</p>
       <div class="cl-box !mt-1 !p-1.5">${list.map(p => `<details class="cl-pkg" data-cl-pkg="${esc(p.name)}">
         <summary><span class="min-w-0 flex-1 truncate font-semibold">${esc(p.name)}</span>
-          ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}
+          ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}
           <span class="faint shrink-0 font-mono text-[.66rem]">${esc(p.new)}</span><span class="chev">${uiIcon('chevron', 'h-4 w-4')}</span></summary>
         <div class="px-1.5 pb-2" data-cl-body></div></details>`).join('')}
         ${pkgs.length > list.length ? `<p class="faint px-2 py-1.5 text-[.72rem]">${esc(tf('cl_more', { n: pkgs.length - list.length }))}</p>` : ''}</div>`,

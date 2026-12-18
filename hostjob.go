@@ -16,6 +16,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -108,15 +109,26 @@ func runDirect(full []string, t *aptTracker) int {
 
 func feedLines(sc *bufio.Scanner, t *aptTracker) {
 	sc.Buffer(make([]byte, 1024*64), 1024*1024)
+	sc.Split(scanLinesCR)
 	for sc.Scan() {
-		line := sc.Text()
-		mu.Lock()
-		show := t.feed(line)
-		mu.Unlock()
-		if show {
-			addLog(line)
-		}
+		t.take(sc.Text())
 	}
+}
+
+// scanLinesCR splits on "\n" and on "\r": apt redraws some messages (the
+// "Waiting for cache lock" countdown) with "\r" only, so a plain line scanner
+// would see nothing until the wait ends.
+func scanLinesCR(data []byte, atEOF bool) (int, []byte, error) {
+	if atEOF && len(data) == 0 {
+		return 0, nil, nil
+	}
+	if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
+		return i + 1, data[:i], nil
+	}
+	if atEOF {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
 }
 
 // runDetached starts cmd in a transient systemd unit and follows it. ok=false
@@ -166,16 +178,11 @@ func followJob(j *aptJob, t *aptTracker) int {
 			return
 		}
 		off += int64(len(out))
-		data := partial + string(out)
+		data := partial + strings.ReplaceAll(string(out), "\r", "\n")
 		lines := strings.Split(data, "\n")
 		partial = lines[len(lines)-1]
 		for _, line := range lines[:len(lines)-1] {
-			mu.Lock()
-			show := t.feed(line)
-			mu.Unlock()
-			if show {
-				addLog(line)
-			}
+			t.take(line)
 		}
 	}
 	rc := -1
@@ -201,14 +208,7 @@ func followJob(j *aptJob, t *aptTracker) int {
 		}
 		time.Sleep(400 * time.Millisecond)
 	}
-	if partial != "" {
-		mu.Lock()
-		show := t.feed(partial)
-		mu.Unlock()
-		if show {
-			addLog(partial)
-		}
-	}
+	t.take(partial)
 	_, _ = runHost([]string{"rm", "-f", j.Log, j.RC})
 	clearAptJob()
 	return rc
@@ -250,6 +250,9 @@ func dpkgInterrupted() bool {
 }
 
 // repairCmd finishes what an interrupted dpkg left, then lets apt fix the rest.
-var repairCmd = []string{"sh", "-c", "env LC_ALL=C DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a && " +
-	"env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -o APT::Status-Fd=1 -o Dpkg::Use-Pty=0 " +
+// dpkg itself cannot wait for its lock: "apt-get check" waits first (it takes
+// the same lock), so a running unattended-upgrades does not fail the repair.
+var repairCmd = []string{"sh", "-c", "env LC_ALL=C apt-get -qq -o DPkg::Lock::Timeout=" + aptLockWait + " check >/dev/null 2>&1; " +
+	"env LC_ALL=C DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a && " +
+	"env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -o APT::Status-Fd=1 -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=" + aptLockWait + " " +
 	"-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -f install -y"}

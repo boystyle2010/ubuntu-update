@@ -146,6 +146,7 @@ function renderProgress() {
       <b class="w-11 text-right font-mono text-[.84rem]" data-prog-pct>${pct}%</b>
     </div>
     <ol class="prog-steps mt-3.5">${steps}</ol>
+    ${active && p.waiting ? `<p class="mt-2.5 text-[.76rem] font-semibold leading-snug text-amber-500" data-prog-wait>${esc(tf('prog_waiting_lock', { name: p.waiting }))}</p>` : ''}
     ${active ? '' : progResultHtml(p)}
     ${progShowLog ? `<pre class="term mt-3 max-h-52 overflow-auto whitespace-pre-wrap p-3 font-mono text-[11px] leading-relaxed text-slate-200" id="progLog">${esc(log || '—')}</pre>` : ''}
     <div class="mt-4 grid grid-cols-2 gap-2.5">

@@ -2,11 +2,56 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
 )
+
+const (
+	// checkTimeout: longest an "apt-get update" may take before it is stopped.
+	checkTimeout = 10 * time.Minute
+	// queryTimeout: longest a read-only apt query (list, simulate) may take.
+	queryTimeout = 3 * time.Minute
+)
+
+// aptUpdateCmd refreshes the package lists. A mirror that stops answering
+// fails after 30 s per request instead of hanging; apt waits for a lock held
+// by unattended-upgrades / apt-daily instead of failing at once.
+var aptUpdateCmd = []string{"env", "LC_ALL=C", "apt-get", "-qq",
+	"-o", "Acquire::http::Timeout=30", "-o", "Acquire::https::Timeout=30", "-o", "Acquire::Retries=2",
+	"-o", "DPkg::Lock::Timeout=" + aptLockWait, "update"}
+
+// parsePhased returns the packages "apt-get -s upgrade" lists under "The
+// following upgrades have been deferred due to phasing:" ("Not upgrading yet
+// due to phasing:" with APT::Output-Version 30). Ubuntu phased updates reach a
+// share of machines at a time; "apt-get upgrade" keeps them back, while
+// "apt-get install <pkg>" (what Ubuntu Update runs) would install them.
+func parsePhased(output string) map[string]bool {
+	out := map[string]bool{}
+	in := false
+	for _, line := range strings.Split(output, "\n") {
+		if strings.HasPrefix(line, "The following upgrades have been deferred due to phasing") ||
+			strings.HasPrefix(line, "Not upgrading yet due to phasing") {
+			in = true
+			continue
+		}
+		if !in {
+			continue
+		}
+		if !strings.HasPrefix(line, " ") {
+			break
+		}
+		for _, f := range strings.Fields(line) {
+			if i := strings.IndexByte(f, ':'); i > 0 {
+				f = f[:i] // name:arch
+			}
+			if pkgRe.MatchString(f) {
+				out[f] = true
+			}
+		}
+	}
+	return out
+}
 
 var upgradableRe = regexp.MustCompile(`^([a-z0-9][a-z0-9.+\-]*)/(\S+)\s+(\S+)\s+\S+\s+\[upgradable from:\s*(\S+)\]`)
 
@@ -55,12 +100,20 @@ func doCheck() {
 
 	aptMu.Lock()
 	addLog("Starting update check on HOST...")
-	rc := runCmd([]string{"apt-get", "update", "-qq"})
-	full := hostCmd([]string{"apt", "list", "--upgradable"})
-	out, _ := exec.Command(full[0], full[1:]...).Output()
+	rc := runCmdFor(checkTimeout, aptUpdateCmd)
+	if timedOut(rc) {
+		addLog(fmt.Sprintf("apt-get update did not finish within %d minutes and was stopped (mirror or network not answering?).", int(checkTimeout.Minutes())))
+	}
+	out, _ := outputFor(queryTimeout, []string{"env", "LC_ALL=C", "apt", "list", "--upgradable"})
+	sim, _ := outputFor(queryTimeout, []string{"env", "LC_ALL=C", "apt-get", "-s", "-o", "Debug::NoLocking=1",
+		"-o", "APT::Get::Show-Versions=0", "-o", "APT::Color=0", "upgrade"})
 	aptMu.Unlock()
 
+	phased := parsePhased(string(sim))
 	all := parseUpgradable(string(out))
+	for i := range all {
+		all[i].Phased = phased[all[i].Name]
+	}
 	pkgs := make([]Package, 0, len(all))
 	excluded := 0
 	for _, p := range all {
@@ -98,6 +151,7 @@ func doCheck() {
 	}
 	state.Checking = false
 	autoSec := state.Settings.AutoSecurity
+	sinceFail := time.Since(lastAutoFail)
 	msg := state.Message
 	mu.Unlock()
 
@@ -117,7 +171,7 @@ func doCheck() {
 	if rc == 0 {
 		notifyAfterCheck(pkgs)
 	}
-	if autoSec && sec > 0 && time.Since(lastAutoFail) > 12*time.Hour {
+	if autoSec && sec > 0 && sinceFail > 12*time.Hour {
 		names := upgradeNames("security", "")
 		if len(names) > 0 && startUpgrade("security", "", len(names)) {
 			addLog(fmt.Sprintf("Auto-installing %d security patches...", len(names)))
@@ -130,11 +184,12 @@ func autoChecker() {
 	for range time.Tick(1 * time.Hour) {
 		mu.Lock()
 		interval := state.Settings.CheckIntervalHours
+		last := lastCheckAt
 		mu.Unlock()
 		if interval <= 0 {
 			continue
 		}
-		if lastCheckAt.IsZero() || time.Since(lastCheckAt) >= time.Duration(interval)*time.Hour {
+		if last.IsZero() || time.Since(last) >= time.Duration(interval)*time.Hour {
 			doCheck()
 		}
 	}

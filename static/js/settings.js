@@ -17,7 +17,7 @@ const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
   'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash',
-  'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'notify_reboot', 'exclude', 'schedule'
+  'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'include_phased', 'notify_reboot', 'exclude', 'schedule'
 ];
 
 function accentName(hex) {
@@ -396,6 +396,7 @@ function generalPage() {
     <div class="glass">
       ${toggleRow(t('auto_sec'), t('auto_sec_sub'), !!draft.auto_security, 'draft.auto_security=!draft.auto_security;renderSettings()')}
       ${toggleRow(t('confirm_before'), t('confirm_before_sub'), draft.confirm_before_upgrade !== false, 'draft.confirm_before_upgrade=!draft.confirm_before_upgrade;renderSettings()')}
+      ${toggleRow(t('include_phased'), t('include_phased_sub'), !!draft.include_phased, 'draft.include_phased=!draft.include_phased;renderSettings()')}
       ${toggleRow(t('notify_reboot'), '', draft.notify_reboot !== false, 'draft.notify_reboot=!draft.notify_reboot;renderSettings()')}
     </div>
 

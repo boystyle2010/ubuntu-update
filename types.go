@@ -19,6 +19,9 @@ type Package struct {
 	New      string `json:"new"`
 	Security bool   `json:"security"`
 	Origin   string `json:"origin"`
+	// Phased: Ubuntu rolls this update out to a share of machines at a time
+	// and holds it back on this one for now ("deferred due to phasing").
+	Phased bool `json:"phased,omitempty"`
 }
 
 type Settings struct {
@@ -37,6 +40,7 @@ type Settings struct {
 	Wallpaper            string   `json:"wallpaper"`
 	Splash               string   `json:"splash"` // "on" (default) / "off": animated screen when the app opens
 	Schedule             Schedule `json:"schedule"`
+	IncludePhased        bool     `json:"include_phased"` // also install updates Ubuntu still holds back (phased rollout)
 }
 
 // Schedule = automatic updates on chosen days at a fixed time (plan v0.6.0 item 2).
@@ -169,8 +173,8 @@ var (
 	nsenter      = []string{"nsenter", "--target", "1", "--mount", "--uts", "--ipc", "--net", "--pid", "--"}
 	mu           sync.Mutex
 	aptMu        sync.Mutex
-	lastCheckAt  time.Time
-	lastAutoFail time.Time
+	lastCheckAt  time.Time // guarded by mu
+	lastAutoFail time.Time // guarded by mu
 	state        = State{
 		Packages:    []Package{},
 		Log:         []string{},

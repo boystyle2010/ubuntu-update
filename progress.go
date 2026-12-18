@@ -17,6 +17,7 @@ type Progress struct {
 	Stage      string         `json:"stage"`            // prepare | download | install | configure | cleanup | done | failed
 	Percent    int            `json:"percent"`
 	Pkg        string         `json:"pkg,omitempty"`       // package being unpacked / configured
+	Waiting    string         `json:"waiting,omitempty"`   // program holding the apt / dpkg lock while apt waits for it
 	Done       int            `json:"done"`                // downloaded files
 	Total      int            `json:"total"`               // files to download
 	Size       string         `json:"size,omitempty"`      // "12.3 MB" to download
@@ -43,7 +44,12 @@ var (
 	needGetRe  = regexp.MustCompile(`^Need to get ([0-9.,]+ [kMG]?B)(?:/[0-9.,]+ [kMG]?B)? of archives`)
 	dlFileRe   = regexp.MustCompile(`file (\d+) of (\d+)`)
 	failPkgRe  = regexp.MustCompile(`^\s+([a-z0-9][a-z0-9.+\-]*)(?::[a-z0-9]+)?\s*$`)
-	aptOptions = []string{"-o", "APT::Status-Fd=1", "-o", "Dpkg::Use-Pty=0", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
+	lockHeldRe = regexp.MustCompile(`held by process \d+ \(([^)]{1,40})\)`)
+	// aptLockWait: how long apt waits for a lock held by another program
+	// (unattended-upgrades, apt-daily, a shell session) instead of failing at once.
+	aptLockWait = "300"
+	aptOptions  = []string{"-o", "APT::Status-Fd=1", "-o", "Dpkg::Use-Pty=0", "-o", "DPkg::Lock::Timeout=" + aptLockWait,
+		"-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"}
 )
 
 // aptTracker turns apt-get output (normal lines + Status-Fd lines) into Progress.
@@ -51,6 +57,7 @@ type aptTracker struct {
 	p          *Progress
 	res        UpgradeResult
 	inFailList bool
+	waitLogged bool
 }
 
 func newTracker(p *Progress) *aptTracker {
@@ -81,6 +88,20 @@ func (t *aptTracker) setPercent(v int) {
 // feed handles one output line. It returns false for Status-Fd lines, which are
 // not written to the Terminal Log.
 func (t *aptTracker) feed(line string) bool {
+	if strings.HasPrefix(line, "dlstatus:") || strings.HasPrefix(line, "pmstatus:") {
+		t.p.Waiting = "" // apt got the lock
+	}
+	if strings.Contains(line, "Waiting for cache lock") {
+		// apt waits for a lock held by another program (DPkg::Lock::Timeout).
+		// The message is redrawn every second: log it once, show who holds it.
+		t.p.Waiting = "apt"
+		if m := lockHeldRe.FindStringSubmatch(line); m != nil {
+			t.p.Waiting = m[1]
+		}
+		show := !t.waitLogged
+		t.waitLogged = true
+		return show
+	}
 	switch {
 	case strings.HasPrefix(line, "dlstatus:"):
 		_, pct, msg, ok := splitStatus(strings.TrimPrefix(line, "dlstatus:"))
@@ -176,6 +197,20 @@ func (t *aptTracker) addFailed(pkg string) {
 	t.res.Failed = append(t.res.Failed, pkg)
 }
 
+// take feeds one output line to the tracker and writes it to the Terminal Log
+// when it is not a Status-Fd line. Empty lines are skipped.
+func (t *aptTracker) take(line string) {
+	if strings.TrimSpace(line) == "" {
+		return
+	}
+	mu.Lock()
+	show := t.feed(line)
+	mu.Unlock()
+	if show {
+		addLog(line)
+	}
+}
+
 // aptErrorCode recognises the common apt failures that have a simple fix.
 func aptErrorCode(line string) string {
 	l := strings.ToLower(line)
@@ -243,6 +278,9 @@ func upgradeNames(kind, target string) []string {
 		if held[p.Name] {
 			continue // apt-get would refuse to change a held package
 		}
+		if p.Phased && !state.Settings.IncludePhased {
+			continue // Ubuntu holds this update back for now (phased rollout)
+		}
 		if kind == "security" && !p.Security {
 			continue
 		}
@@ -297,6 +335,7 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 		prog.Percent = 95
 	}
 	prog.Pkg = ""
+	prog.Waiting = ""
 	mu.Unlock()
 	getSystemInfo()
 
@@ -334,7 +373,9 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 	if rc != 0 {
 		code = "failed"
 		if kind == "security" || kind == "auto" {
+			mu.Lock()
 			lastAutoFail = time.Now() // no automatic retry loop after a failure
+			mu.Unlock()
 		}
 	}
 	action := map[string]string{"all": "upgrade_all", "one": "upgrade_one", "security": "auto_security", "auto": "auto_update", "repair": "dpkg_repair"}[kind]

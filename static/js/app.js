@@ -6,13 +6,25 @@ let current = {
   auth_enabled: true, kernel: '', uptime: '', disk_free: '',
   reboot_required: false, held: [], history: [],
   settings: {
-    check_interval_hours: 6, auto_security: false, confirm_before_upgrade: true,
+    check_interval_hours: 6, auto_security: false, confirm_before_upgrade: true, include_phased: false,
     theme: 'system', exclude: [], notify_reboot: true,
     corner_style: 'rounded', language: 'vi', theme_color: '#38bdf8',
     text_size: 'default', glass_blur: 40, surface_opacity: 10, wallpaper: 'aurora'
   }
 };
 let filter = 'updates';
+
+// Packages "Update all" installs: not held, and not held back by Ubuntu's
+// phased rollout unless Settings → Behaviour → "Include phased updates" is on
+// (the same list the server builds in upgradeNames).
+function bulkPkgs() {
+  const heldSet = new Set(current.held || []);
+  const withPhased = !!(current.settings && current.settings.include_phased);
+  return (current.packages || []).filter(p => !heldSet.has(p.name) && (withPhased || !p.phased));
+}
+function phasedBadge(p) {
+  return p.phased ? `<span class="badge b-warn" title="${esc(t('phased_hint'))}">${esc(t('phased_badge'))}</span>` : '';
+}
 let draft = JSON.parse(JSON.stringify(current.settings));
 let loadedOnce = false;
 
@@ -153,7 +165,7 @@ function render() {
   const ba = document.getElementById('btnAll');
   bc.disabled = s.checking || s.updating;
   // While an update runs the button opens the progress panel (no second run).
-  ba.disabled = !s.updating && (s.checking || !pkgs.length);
+  ba.disabled = !s.updating && (s.checking || !bulkPkgs().length);
   bc.innerHTML = s.checking ? `${spinner()}<span>${esc(t('checking'))}</span>` : `<span>${esc(t('check_updates'))}</span>`;
   ba.innerHTML = s.updating ? `${spinner()}<span class="truncate">${esc(t('updating_see_progress'))}</span>` : `<span>${esc(t('update_all'))}</span>`;
 
@@ -269,7 +281,7 @@ function renderList() {
           ${iconHtml}
           <span class="block min-w-0 flex-1">
             <span class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
-              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}</span>
+              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}</span>
             <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-mono text-[.7rem]">
               <span class="muted truncate">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new truncate">${esc(p.new)}</span>
             </span>
@@ -303,8 +315,10 @@ async function simulate() {
 
 async function upgradeAll() {
   if (current.updating) { openProgress(); return; }
+  const pk = bulkPkgs();
+  if (!pk.length) { showToast(t('nothing_to_update')); return; }
   const heldSet = new Set(current.held || []);
-  const pk = (current.packages || []).filter(p => !heldSet.has(p.name));
+  const phasedSkipped = (current.settings.include_phased ? 0 : (current.packages || []).filter(p => p.phased && !heldSet.has(p.name)).length);
   if (current.settings.confirm_before_upgrade !== false) {
     const sec = pk.filter(p => p.security).length;
     const ok = await uiConfirm(Object.assign(changelogMany(pk), {
@@ -314,6 +328,7 @@ async function upgradeAll() {
         tf('will_install_n', { n: pk.length, sec }),
         t('will_only_upgrade'),
         current.settings.exclude && current.settings.exclude.length ? tf('will_skip_excluded', { n: current.settings.exclude.length }) : t('will_may_restart_services'),
+        ...(phasedSkipped ? [tf('will_skip_phased', { n: phasedSkipped })] : []),
       ],
       confirm: t('update_all')
     }));

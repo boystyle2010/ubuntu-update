@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -229,9 +228,16 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// Simulate exactly what "Update all" runs (the same package list, held,
+		// excluded and phased packages left out), not a plain "apt-get upgrade".
+		names := upgradeNames("all", "")
+		if len(names) == 0 {
+			writeJSON(w, map[string]any{"ok": true, "output": ""})
+			return
+		}
+		args := append([]string{"env", "LC_ALL=C", "apt-get", "-s", "-o", "Debug::NoLocking=1", "install", "--only-upgrade", "--"}, names...)
 		aptMu.Lock()
-		full := hostCmd([]string{"env", "LC_ALL=C", "apt-get", "-s", "upgrade"})
-		out, _ := exec.Command(full[0], full[1:]...).Output()
+		out, _ := combinedFor(queryTimeout, args)
 		aptMu.Unlock()
 		s := string(out)
 		if len(s) > 12000 {

@@ -1,5 +1,5 @@
 # --- Build Go ---
-FROM golang:1.23.12-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 ARG APP_VERSION=dev
 WORKDIR /src
 COPY go.mod ./
@@ -7,7 +7,7 @@ COPY *.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.appVersion=${APP_VERSION}" -o /out/server .
 
 # --- Build CSS (Tailwind v4, no CDN at runtime) ---
-FROM --platform=$BUILDPLATFORM node:22-alpine AS css
+FROM --platform=$BUILDPLATFORM node:24-alpine AS css
 WORKDIR /src
 COPY static/ ./static/
 COPY templates/ ./templates/
@@ -15,10 +15,10 @@ RUN npm init -y >/dev/null \
  && npm install --no-audit --no-fund @tailwindcss/cli@4.3.5 tailwindcss@4.3.5 \
  && npx tailwindcss -i static/css/tailwind.input.css -o /out/tailwind.css --minify
 
-# --- Runtime: Ubuntu 24.04 (for nsenter, apt-utils) ---
-FROM ubuntu:24.04
+# --- Runtime: Ubuntu 26.04 LTS (for nsenter, apt-utils) ---
+FROM ubuntu:26.04
 ARG APP_VERSION=dev
-# The ubuntu base image labels its own version (24.04); override it so update
+# The ubuntu base image labels its own version (26.04); override it so update
 # checkers (AppManager Pro, Watchtower...) see the app version and the source repo.
 LABEL org.opencontainers.image.title="Ubuntu Update" \
       org.opencontainers.image.description="Check and install Ubuntu Server host updates from a web UI" \
