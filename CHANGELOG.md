@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.7.6] - 2026-12-18
+
 ### Added
 - Settings → Appearance → Home-screen app → **Allow zoom** (off by default, like Home OS): the home-screen app no longer zooms on pinch, double tap or when a field is focused unless you turn it on.
 
