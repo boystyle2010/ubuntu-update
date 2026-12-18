@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.7.5] - 2026-12-18
+
 ### Added
 - Phased updates: packages Ubuntu is still rolling out to other machines first ("deferred due to phasing") are marked **Phased**. Update All, automatic security updates and scheduled updates skip them, like `apt upgrade` does; updating one package by hand still installs it. Settings → Behaviour → "Include phased updates" turns this off.
 - The update progress panel shows when apt is waiting for another program (for example unattended-upgrades) to release the apt lock.
