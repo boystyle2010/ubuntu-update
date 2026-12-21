@@ -396,23 +396,6 @@ function proStatusLabel(st) {
   const s = t(k);
   return s === k ? (st || '—') : s;
 }
-function livepatchBits(info) {
-  info = info || {};
-  const bits = [];
-  if (info.patch_state) bits.push(t('lp_state_' + info.patch_state));
-  if (info.version) bits.push(info.version);
-  if (info.check) bits.push(t('lp_check_' + info.check));
-  return bits.filter(x => x && !x.startsWith('lp_')).join(' · ');
-}
-function livepatchSub(b) {
-  const bits = livepatchBits(b.livepatch_info);
-  const svc = ((b.pro && b.pro.services) || []).find(s => s.name === 'livepatch');
-  if (svc && svc.status === 'warning') {
-    const why = svc.detail || t('pro_warn_generic');
-    return bits ? bits + ' · ' + why : why;
-  }
-  return bits || t('sys_livepatch_sub');
-}
 function livepatchActions(b) {
   const attached = !!(b.pro && b.pro.attached);
   if (b.livepatch === 'on') {
@@ -453,7 +436,7 @@ sudo do-release-upgrade</pre>
       ${(b.kernels || []).map(k => `<div class="row !py-2.5"><span class="min-w-0 flex-1 truncate font-mono text-[.8rem]">${esc(k)}</span>
         ${k === b.running ? `<span class="badge b-ok">${esc(t('sys_running'))}</span>` : `<span class="badge b-gray">${esc(t('sys_installed'))}</span>`}</div>`).join('')
         || ''}
-      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(livepatchSub(b))}</small></span>
+      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b></span>
         <span class="badge ${b.livepatch === 'on' ? 'b-ok' : b.livepatch === 'off' ? 'b-warn' : 'b-gray'}">${esc(b.livepatch === 'on' ? t('on') : b.livepatch === 'off' ? t('off') : t('sys_not_installed'))}</span></div>
       ${livepatchActions(b)}
     </div>
