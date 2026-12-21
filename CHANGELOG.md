@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.8.3] - 2026-12-21
+
 ### Changed
 - The Livepatch row no longer repeats the warning sentence. That note stays under the Ubuntu Pro service, next to Warning.
 
