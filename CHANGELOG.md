@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-21
+
 ### Added
 - Services that need a restart (`needrestart -b -r l`) are listed, with a button to restart them without rebooting the machine.
 - Pending snap refreshes (`snap refresh --list`), with refresh all or one snap.
