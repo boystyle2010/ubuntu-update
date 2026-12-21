@@ -107,7 +107,7 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 		if !ok {
 			continue
 		}
-		k = strings.ToLower(strings.TrimSpace(k))
+		k = strings.Trim(strings.ToLower(strings.TrimSpace(k)), `"'`)
 		v = strings.Trim(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(v), "✓✔✗✘⚠⧗ ")), `"`)
 		switch k {
 		case "kernel":

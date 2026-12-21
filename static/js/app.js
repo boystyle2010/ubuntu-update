@@ -484,28 +484,32 @@ async function refreshSnapsUI(name) {
 }
 
 function livepatchDetailPopup(d) {
+  const boot = current.boot || {};
   const st = d.patch_state || '';
   const named = st && t('lp_out_' + st) !== 'lp_out_' + st;
   const title = named ? t('lp_out_' + st) : t('lp_check_title');
-  const tone = st === 'available' || st === 'pending' || st === 'unsupported' ? 'warn' : st === 'applied' ? 'ok' : 'info';
+  const subKey = st ? 'lp_out_' + st + '_sub' : '';
+  const sub = subKey && t(subKey) !== subKey ? t(subKey) : '';
+  const tone = st === 'available' || st === 'pending' || st === 'unsupported' ? 'warn' : st === 'applied' ? 'ok' : st === 'none' ? 'info' : 'info';
   const toneBg = { warn: 'rgba(251,191,36,.18)', ok: 'rgba(52,211,153,.16)', info: 'var(--accent-soft)' }[tone];
   const toneFg = { warn: '#f59e0b', ok: '#10b981', info: 'var(--accent-ink)' }[tone];
   const icon = tone === 'warn' ? DLG_ICONS.warn : tone === 'ok' ? uiIcon('check', '') : DLG_ICONS.info;
   const rows = [
-    [t('lp_field_kernel'), d.kernel],
+    [t('lp_field_kernel'), d.kernel || boot.running || ''],
     [t('lp_field_kernel_note'), d.kernel_note],
     [t('lp_field_patch'), d.detail],
     [t('lp_field_version'), d.version],
     [t('lp_field_check'), d.check && t('lp_check_' + d.check) !== 'lp_check_' + d.check ? t('lp_check_' + d.check) : ''],
     [t('lp_field_when'), d.checked]
   ];
-  const pro = ((current.boot && current.boot.pro && current.boot.pro.services) || []).find(s => s.name === 'livepatch');
+  const pro = ((boot.pro && boot.pro.services) || []).find(s => s.name === 'livepatch');
   if (pro && pro.status === 'warning') rows.push([t('lp_field_pro'), pro.detail || t('pro_warn_generic')]);
   const body = rows.filter(r => r[1]).map(([k, v]) =>
     `<div class="row !items-start !py-2.5"><span class="muted w-[6.2rem] shrink-0 text-[.74rem]">${esc(k)}</span><span class="min-w-0 flex-1 text-[.84rem] leading-snug">${esc(v)}</span></div>`).join('');
   uiSheet(`
     <div class="dlg-icon" style="background:${toneBg};color:${toneFg}">${icon}</div>
     <h3 class="text-center text-[1.06rem] font-bold leading-snug">${esc(title)}</h3>
+    ${sub ? `<p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(sub)}</p>` : ''}
     ${body ? `<div class="glass mt-4">${body}</div>` : `<p class="muted mt-3 text-center text-[.84rem] leading-relaxed">${esc(t('lp_out_unknown'))}</p>`}
     <button data-close class="btn btn-soft mt-5 w-full py-3 text-[.9rem]">${esc(t('close'))}</button>`);
 }

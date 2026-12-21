@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - Check opens a status popup with the kernel, the patch sentence, the last check-in and the Ubuntu Pro warning, instead of a one-line toast.
+- The Ubuntu Pro warning uses the client's own sentence when Ubuntu Pro sends one, including `description_override`.
 
 ## [v0.8.3] - 2026-12-21
 
