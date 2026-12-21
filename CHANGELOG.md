@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.8.5] - 2026-12-21
+
 ### Fixed
 - Livepatch Check opens at once, then fills in the client's own status: kernel coverage, patch state, version and last check. It no longer waits on Ubuntu Pro or shows only a generic sentence.
 - The last update check on the main page uses a US date (MM/DD/YYYY).
