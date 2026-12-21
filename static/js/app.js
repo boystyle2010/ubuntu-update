@@ -483,49 +483,74 @@ async function refreshSnapsUI(name) {
   await startUpgradeUI('/api/snap/refresh', one ? JSON.stringify({ name }) : '{}');
 }
 
-function livepatchDetailPopup(d) {
+function lpTone(st) {
+  if (st === 'available' || st === 'pending' || st === 'unsupported') return 'warn';
+  if (st === 'applied') return 'ok';
+  return 'info';
+}
+
+function lpPopupBody(d) {
+  d = d || {};
+  if (d.loading) {
+    return `<div class="dlg-icon" style="background:var(--accent-soft);color:var(--accent-ink)">${spinner()}</div>
+      <h3 class="text-center text-[1.06rem] font-bold leading-snug">${esc(t('lp_checking'))}</h3>
+      <p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(t('lp_checking_sub'))}</p>`;
+  }
   const boot = current.boot || {};
   const st = d.patch_state || '';
   const named = st && t('lp_out_' + st) !== 'lp_out_' + st;
   const title = named ? t('lp_out_' + st) : t('lp_check_title');
-  const subKey = st ? 'lp_out_' + st + '_sub' : '';
-  const sub = subKey && t(subKey) !== subKey ? t(subKey) : '';
-  const tone = st === 'available' || st === 'pending' || st === 'unsupported' ? 'warn' : st === 'applied' ? 'ok' : st === 'none' ? 'info' : 'info';
+  const tone = lpTone(st);
   const toneBg = { warn: 'rgba(251,191,36,.18)', ok: 'rgba(52,211,153,.16)', info: 'var(--accent-soft)' }[tone];
   const toneFg = { warn: '#f59e0b', ok: '#10b981', info: 'var(--accent-ink)' }[tone];
   const icon = tone === 'warn' ? DLG_ICONS.warn : tone === 'ok' ? uiIcon('check', '') : DLG_ICONS.info;
-  const rows = [
-    [t('lp_field_kernel'), d.kernel || boot.running || ''],
-    [t('lp_field_kernel_note'), d.kernel_note],
-    [t('lp_field_patch'), d.detail],
-    [t('lp_field_version'), d.version],
-    [t('lp_field_check'), d.check && t('lp_check_' + d.check) !== 'lp_check_' + d.check ? t('lp_check_' + d.check) : ''],
-    [t('lp_field_when'), d.checked]
-  ];
+  const note = d.kernel_note || d.detail || '';
+  const subKey = st ? 'lp_out_' + st + '_sub' : '';
+  const sub = note || (subKey && t(subKey) !== subKey ? t(subKey) : '');
+  const check = d.check && t('lp_check_' + d.check) !== 'lp_check_' + d.check ? t('lp_check_' + d.check) : '';
+  const facts = [];
+  const kernel = d.kernel || boot.running || '';
+  if (kernel) facts.push(t('lp_field_kernel') + ': ' + kernel);
+  if (d.detail && d.detail !== note) facts.push(d.detail);
+  if (d.version) facts.push(t('lp_field_version') + ': ' + d.version);
+  if (check) facts.push(t('lp_field_check') + ': ' + check);
+  if (d.checked) facts.push(t('lp_field_when') + ': ' + d.checked);
+  (d.lines || []).forEach(line => {
+    if (line && !facts.includes(line) && line !== note && !facts.some(f => f.endsWith(line))) facts.push(line);
+  });
   const pro = ((boot.pro && boot.pro.services) || []).find(s => s.name === 'livepatch');
-  if (pro && pro.status === 'warning') rows.push([t('lp_field_pro'), pro.detail || t('pro_warn_generic')]);
-  const body = rows.filter(r => r[1]).map(([k, v]) =>
-    `<div class="row !items-start !py-2.5"><span class="muted w-[6.2rem] shrink-0 text-[.74rem]">${esc(k)}</span><span class="min-w-0 flex-1 text-[.84rem] leading-snug">${esc(v)}</span></div>`).join('');
-  uiSheet(`
-    <div class="dlg-icon" style="background:${toneBg};color:${toneFg}">${icon}</div>
+  if (pro && pro.status === 'warning' && pro.detail && pro.detail !== note) facts.push(pro.detail);
+  return `<div class="dlg-icon" style="background:${toneBg};color:${toneFg}">${icon}</div>
     <h3 class="text-center text-[1.06rem] font-bold leading-snug">${esc(title)}</h3>
     ${sub ? `<p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(sub)}</p>` : ''}
-    ${body ? `<div class="glass mt-4">${body}</div>` : `<p class="muted mt-3 text-center text-[.84rem] leading-relaxed">${esc(t('lp_out_unknown'))}</p>`}
-    <button data-close class="btn btn-soft mt-5 w-full py-3 text-[.9rem]">${esc(t('close'))}</button>`);
+    ${facts.length ? `<div class="dlg-will"><ul>${facts.map(f => `<li><span>${esc(f)}</span></li>`).join('')}</ul></div>` : `<p class="muted mt-3 text-center text-[.84rem] leading-relaxed">${esc(t('lp_out_unknown'))}</p>`}
+    <button data-close class="btn btn-soft mt-5 w-full py-3 text-[.9rem]">${esc(t('close'))}</button>`;
 }
 
 async function livepatchCheckUI() {
   if (current.updating) { openProgress(); return; }
-  const r = await apiFetch('/api/livepatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check' }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { toastAuth(d); return; }
+  const sheet = uiSheet(lpPopupBody({ loading: true }));
+  let r, d = {};
+  try {
+    r = await apiFetch('/api/livepatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check' }) });
+    d = await r.json().catch(() => ({}));
+  } catch (e) {
+    sheet.close();
+    return;
+  }
+  if (!r.ok || !d.ok) {
+    sheet.close();
+    toastAuth(d);
+    return;
+  }
   if (!current.boot) current.boot = {};
   current.boot.livepatch_info = {
     patch_state: d.patch_state || '', version: d.version || '', check: d.check || '', kernel: d.kernel || '',
     detail: d.detail || '', kernel_note: d.kernel_note || '', checked: d.checked || ''
   };
+  const dlg = sheet.el.querySelector('.dlg');
+  if (dlg) dlg.innerHTML = lpPopupBody(d);
   if (typeof isSettingsOpen === 'function' && isSettingsOpen() && settingsPage === 'system') renderSettings();
-  livepatchDetailPopup(d);
 }
 
 async function livepatchRefreshUI() {
