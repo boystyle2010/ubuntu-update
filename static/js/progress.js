@@ -11,6 +11,12 @@ let progWasActive = false;
 let progTimer = null;
 let clockSkew = 0;       // server unix - local unix
 
+function lpOutcomeTitle(p) {
+  const o = p && p.result && p.result.outcome;
+  const k = 'lp_out_' + (o || '');
+  return o && t(k) !== k ? t(k) : t('prog_lp_done');
+}
+
 function progNow() { return Date.now() / 1000 + clockSkew; }
 
 function fmtElapsed(sec) {
@@ -42,7 +48,7 @@ function onProgressStatus(s) {
   if (active && !progOpen && progDismissed !== p.started_at) progOpen = true;
   if (!active && progWasActive && !progOpen && p && p.result) {
     showToast(p.result.ok
-      ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'livepatch' ? t('prog_lp_done') : tf('prog_toast_ok', { n: p.result.upgraded }))
+      ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : tf('prog_toast_ok', { n: p.result.upgraded }))
       : t('prog_toast_failed'));
   }
   progWasActive = active;
@@ -75,10 +81,15 @@ const PROG_HINTS = ['dpkg_locked', 'dpkg_interrupted', 'network', 'disk_full', '
 function progResultHtml(p) {
   const r = p.result || {};
   if (r.ok) {
+    const lp = p.kind === 'livepatch';
+    const tone = lp && r.outcome === 'none' ? 't-gray' : lp && (r.outcome === 'available' || r.outcome === 'pending') ? 't-amber' : 't-green';
+    const icon = tone === 't-amber' ? 'warn' : tone === 't-gray' ? 'info' : 'check';
+    const subKey = lp && r.outcome ? 'lp_out_' + r.outcome + '_sub' : '';
+    const sub = subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'));
     return `<div class="tile mt-4 p-3.5">
-      <div class="flex items-center gap-3"><span class="app-tile t-green">${uiIcon('check', '')}</span>
-        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'livepatch' ? t('prog_lp_done') : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
-        <small class="muted block text-[.76rem]">${esc(r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'))}</small></div></div>
+      <div class="flex items-center gap-3"><span class="app-tile ${tone}">${tone === 't-amber' ? DLG_ICONS.warn : uiIcon(icon, '')}</span>
+        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : lp ? lpOutcomeTitle(p) : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
+        <small class="muted block text-[.76rem]">${esc(sub)}</small></div></div>
       ${r.reboot ? `<div class="mt-3 flex items-center gap-2.5 r-tile p-2.5" style="background:rgba(251,191,36,.14)">
         <span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="h-5 w-5 shrink-0" ')}</span>
         <span class="min-w-0 flex-1 text-[.8rem] font-semibold">${esc(t('prog_reboot_needed'))}</span>
@@ -123,7 +134,7 @@ function renderProgress() {
       : p.kind === 'services' ? t('prog_title_services')
       : p.kind === 'livepatch' ? (p.target === 'enable' ? t('prog_title_lp_enable') : t('prog_title_lp_refresh'))
       : tf('prog_title_all', { n: p.count || 0 }))
-    : (failed ? t('prog_title_failed') : t('prog_title_done'));
+    : (failed ? t('prog_title_failed') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : t('prog_title_done'));
   const elapsed = (p.finished_at || progNow()) - p.started_at;
   const steps = PROG_STEPS.map(step => {
     const st = stepState(step, p);
@@ -143,9 +154,11 @@ function renderProgress() {
     wrap.innerHTML = '<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="progT" data-progress></div>';
     dlg = wrap.firstElementChild;
   }
+  const o = !active && p.result ? p.result.outcome : '';
+  const headTone = failed ? 't-red' : active ? 't-accent' : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending') ? 't-amber' : 't-green');
   const html = `
     <div class="flex items-center gap-3">
-      <span class="app-tile ${failed ? 't-red' : active ? 't-accent' : 't-green'}">${failed ? DLG_ICONS.warn : DLG_ICONS.update}</span>
+      <span class="app-tile ${headTone}">${failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update}</span>
       <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
         <p class="muted text-[.74rem]"><span id="progElapsed"></span>${p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
       <button onclick="closeProgress()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>

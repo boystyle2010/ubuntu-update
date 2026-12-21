@@ -405,15 +405,23 @@ function livepatchBits(info) {
   return bits.filter(x => x && !x.startsWith('lp_')).join(' · ');
 }
 function livepatchSub(b) {
+  const bits = livepatchBits(b.livepatch_info);
   const svc = ((b.pro && b.pro.services) || []).find(s => s.name === 'livepatch');
-  if (svc && svc.status === 'warning') return svc.detail || t('pro_warn_generic');
-  return livepatchBits(b.livepatch_info) || t('sys_livepatch_sub');
+  if (svc && svc.status === 'warning') {
+    const why = svc.detail || t('pro_warn_generic');
+    return bits ? bits + ' · ' + why : why;
+  }
+  return bits || t('sys_livepatch_sub');
 }
 function livepatchActions(b) {
   const attached = !!(b.pro && b.pro.attached);
   if (b.livepatch === 'on') {
-    return `<div class="px-3 pb-3"><button onclick="livepatchRefreshUI()" class="btn btn-accent w-full py-2.5 text-[.84rem]">${esc(t('lp_refresh_btn'))}</button>
-      <p class="faint mt-2 text-[.72rem] leading-relaxed">${esc(t('lp_refresh_note'))}</p></div>`;
+    const st = (b.livepatch_info && b.livepatch_info.patch_state) || '';
+    const badge = st ? `<div class="mb-2 flex justify-end"><span class="badge ${st === 'available' || st === 'pending' ? 'b-warn' : st === 'none' ? 'b-gray' : 'b-ok'}">${esc(t('lp_out_' + st))}</span></div>` : '';
+    return `<div class="px-3 pb-3">${badge}<div class="grid grid-cols-2 gap-2">
+      <button onclick="livepatchCheckUI()" class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('lp_check_btn'))}</button>
+      <button onclick="livepatchRefreshUI()" class="btn btn-accent py-2.5 text-[.84rem]">${esc(t('lp_refresh_btn'))}</button></div>
+      <p class="faint mt-2 text-[.72rem] leading-relaxed">${esc(t('lp_check_note'))}</p></div>`;
   }
   if (b.livepatch === 'off' && attached) {
     return `<div class="px-3 pb-3"><button onclick="livepatchEnableUI()" class="btn btn-warn w-full py-2.5 text-[.84rem]">${esc(t('lp_enable_btn'))}</button>

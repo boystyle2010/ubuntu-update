@@ -483,6 +483,18 @@ async function refreshSnapsUI(name) {
   await startUpgradeUI('/api/snap/refresh', one ? JSON.stringify({ name }) : '{}');
 }
 
+async function livepatchCheckUI() {
+  if (current.updating) { openProgress(); return; }
+  const r = await apiFetch('/api/livepatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check' }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) { toastAuth(d); return; }
+  if (!current.boot) current.boot = {};
+  current.boot.livepatch_info = { patch_state: d.patch_state || '', version: d.version || '', check: d.check || '', kernel: d.kernel || '' };
+  if (typeof isSettingsOpen === 'function' && isSettingsOpen() && settingsPage === 'system') renderSettings();
+  const k = 'lp_out_' + (d.patch_state || 'unknown');
+  showToast(t(k) !== k ? t(k) : t('lp_out_unknown'));
+}
+
 async function livepatchRefreshUI() {
   if (current.updating) { openProgress(); return; }
   const ok = await uiConfirm({

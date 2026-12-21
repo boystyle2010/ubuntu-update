@@ -186,6 +186,10 @@ func finishSideJob(kind, history string, cmd []string) {
 	aptMu.Lock()
 	rc := runHostSurviving(cmd, strings.Join(cmd, " "))
 	aptMu.Unlock()
+	outcome := ""
+	if rc == 0 && kind == "livepatch_refresh" {
+		outcome = classifyRefreshOutput(recentLogText())
+	}
 
 	mu.Lock()
 	if p := state.Progress; p != nil {
@@ -193,7 +197,7 @@ func finishSideJob(kind, history string, cmd []string) {
 		p.FinishedAt = time.Now().Unix()
 		if rc == 0 {
 			p.Stage, p.Percent = "done", 100
-			p.Result = &UpgradeResult{OK: true, Failed: []string{}}
+			p.Result = &UpgradeResult{OK: true, Failed: []string{}, Outcome: outcome}
 		} else {
 			p.Stage = "failed"
 			p.Result = &UpgradeResult{OK: false, ErrorCode: "generic", Failed: []string{}}

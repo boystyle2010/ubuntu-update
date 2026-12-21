@@ -64,9 +64,15 @@ func cmdNeedsRedact(cmd []string) bool {
 func classifyPatchState(v string) string {
 	low := strings.ToLower(v)
 	switch {
-	case strings.Contains(low, "nothing"):
+	case strings.Contains(low, "nothing"), strings.Contains(low, "no live"),
+		strings.Contains(low, "no patch"), strings.Contains(low, "no update"),
+		strings.Contains(low, "not available"):
 		return "none"
-	case strings.Contains(low, "unapplied"), strings.Contains(low, "pending"), strings.Contains(low, "applying"):
+	case strings.Contains(low, "download"), strings.Contains(low, "not yet inserted"),
+		strings.Contains(low, "unapplied"):
+		return "available"
+	case strings.Contains(low, "patching"), strings.Contains(low, "applying"),
+		strings.Contains(low, "pending"):
 		return "pending"
 	case strings.Contains(low, "applied"), strings.Contains(low, "inserted"):
 		return "applied"
@@ -101,10 +107,10 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 			if lpKernelRe.MatchString(v) {
 				info.Kernel = v
 			}
-		case "patch state":
+		case "patch state", "patchstate":
 			info.PatchState = classifyPatchState(v)
-		case "patch version":
-			if lpVerRe.MatchString(v) {
+		case "patch version", "version":
+			if info.Version == "" && lpVerRe.MatchString(v) {
 				info.Version = v
 			}
 		case "server check-in":
@@ -125,8 +131,10 @@ func parseLivepatchInfoJSON(raw string) (LivepatchInfo, bool) {
 		Status []struct {
 			Kernel    string `json:"kernel"`
 			Livepatch struct {
-				State   string `json:"state"`
-				Version string `json:"version"`
+				State      string `json:"state"`
+				PatchState string `json:"patchState"`
+				Version    string `json:"version"`
+				CheckState string `json:"checkState"`
 			} `json:"livepatch"`
 		} `json:"status"`
 	}
@@ -134,17 +142,87 @@ func parseLivepatchInfoJSON(raw string) (LivepatchInfo, bool) {
 		return LivepatchInfo{}, false
 	}
 	s := doc.Status[0]
-	info := LivepatchInfo{PatchState: classifyPatchState(s.Livepatch.State)}
+	rawState := s.Livepatch.PatchState
+	if rawState == "" {
+		rawState = s.Livepatch.State
+	}
+	info := LivepatchInfo{PatchState: classifyPatchState(rawState)}
 	if lpKernelRe.MatchString(s.Kernel) {
 		info.Kernel = s.Kernel
 	}
 	if lpVerRe.MatchString(s.Livepatch.Version) {
 		info.Version = s.Livepatch.Version
 	}
+	switch strings.ToLower(s.Livepatch.CheckState) {
+	case "checked":
+		info.Check = "succeeded"
+	case "check-failed", "failed":
+		info.Check = "failed"
+	}
 	if info == (LivepatchInfo{}) {
 		return LivepatchInfo{}, false
 	}
 	return info, true
+}
+
+// classifyRefreshOutput reads `canonical-livepatch refresh` output.
+// The client exits 0 even when nothing changed. A same version before and
+// after, or an empty version with fully-patched, is "none" — not an update.
+func classifyRefreshOutput(log string) string {
+	low := strings.ToLower(log)
+	after := low
+	before := ""
+	if i := strings.LastIndex(low, "after refresh"); i >= 0 {
+		after = low[i:]
+		before = low[:i]
+	}
+	if s := refreshPatchState(after); s != "" {
+		return s
+	}
+	av, bv := refreshField(after, "version"), refreshField(before, "version")
+	full := refreshField(after, "fully-patched")
+	switch {
+	case full == "false":
+		if av != "" && av != bv {
+			return "available"
+		}
+		return "pending"
+	case av != "" && av != bv:
+		return "applied"
+	case full == "true" || av == bv:
+		return "none"
+	default:
+		return ""
+	}
+}
+
+func refreshPatchState(block string) string {
+	for _, key := range []string{"patch state", "patchstate"} {
+		if v := refreshField(block, key); v != "" {
+			if s := classifyPatchState(v); s != "" {
+				return s
+			}
+		}
+	}
+	if strings.Contains(block, "nothing to apply") || strings.Contains(block, "nothing-to-apply") || strings.Contains(block, "no update") {
+		return "none"
+	}
+	return ""
+}
+
+func refreshField(block, key string) string {
+	for _, line := range strings.Split(block, "\n") {
+		line = strings.TrimSpace(line)
+		if i := strings.Index(line, "] "); i >= 0 && strings.HasPrefix(line, "[") {
+			line = strings.TrimSpace(line[i+2:])
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(k) != key {
+			continue
+		}
+		return strings.Trim(strings.TrimSpace(v), `"`)
+	}
+	return ""
 }
 
 // livepatchCommand returns a fixed argv. action is never copied into the
@@ -157,6 +235,11 @@ func livepatchCommand(action string, attached bool, state string) ([]string, str
 			return nil, "livepatch_off"
 		}
 		return append(env, "canonical-livepatch", "refresh"), ""
+	case "check":
+		if state != "on" {
+			return nil, "livepatch_off"
+		}
+		return append(env, "canonical-livepatch", "status"), ""
 	case "enable":
 		if state == "on" {
 			return nil, "already_on"
@@ -202,6 +285,12 @@ func handleLivepatch(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(status)
 		writeJSON(w, map[string]any{"ok": false, "error": code})
+		return
+	}
+	if in.Action == "check" {
+		info := parseLivepatchInfo(lpRaw)
+		audit(sessionUser(r), "livepatch_check", info.PatchState, clientIP(r))
+		writeJSON(w, map[string]any{"ok": true, "patch_state": info.PatchState, "version": info.Version, "check": info.Check, "kernel": info.Kernel})
 		return
 	}
 	if !startUpgrade("livepatch", in.Action, 1) {
