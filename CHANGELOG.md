@@ -23,25 +23,23 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Changed
-- Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
-- Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
-
-## 0.8.7
+## 0.8.8
 _Released: 2026-12-21_
 
 ### 📦 Component & Version Matrix
-- **Docker Image Release:** Bumped from `v0.8.6` ➡️ **`v0.8.7`**
+- **Docker Image Release:** Bumped from `v0.8.7` ➡️ **`v0.8.8`**
 - **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
 - **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
 - **Ubuntu Runtime:** `ubuntu:26.04`
 - **Go Modules:** none *(standard library only)*
 
 ### 🔐 Package Integrity (GHCR Multi-Arch)
-- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.7` (`sha256:pending`)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.8` (`sha256:pending`)
 - **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
 
 ### 🚀 What's Changed
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
 - **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
 - **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
 - **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
