@@ -200,7 +200,10 @@ function otpInput(el, opts = {}) {
 function uiSheet(html, cls) {
   const wrap = document.createElement('div');
   wrap.className = 'dlg-overlay';
-  wrap.innerHTML = `<div class="dlg glass ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`;
+  const card = cls === 'hostcard';
+  wrap.innerHTML = card
+    ? `<div class="dlg hostcard glass-card" role="dialog" aria-modal="true">${html}</div>`
+    : `<div class="dlg glass ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`;
   const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });

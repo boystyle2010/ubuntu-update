@@ -298,6 +298,27 @@ func TestLivepatchCommandAndStatus(t *testing.T) {
 	if got := parseLivepatchInfo(js2); got.PatchState != "none" || got.Check != "succeeded" || got.Kernel != "7.0.0-48-generic" {
 		t.Fatalf("patchState json: %+v", got)
 	}
+	human := "last check: 15 minutes ago\nkernel: 7.0.0-48-generic\nserver check-in: succeeded\nkernel state: ✗ kernel is not covered by Livepatch\npatch state: ✓ no livepatches available for kernel 7.0.0-48-generic\nmachine id: ec2secretvalue1234567890abcdefghij\n"
+	if got := parseLivepatchInfo(human); got.Kernel != "7.0.0-48-generic" || got.PatchState != "unsupported" || got.Check != "succeeded" || got.Checked != "15 minutes ago" || !strings.Contains(got.KernelNote, "not covered") || !strings.Contains(got.Detail, "no livepatches") {
+		t.Fatalf("human not covered: %+v", got)
+	}
+	facts := livepatchFacts(human)
+	if len(facts) < 4 {
+		t.Fatalf("facts: %v", facts)
+	}
+	for _, f := range facts {
+		if strings.Contains(strings.ToLower(f), "secret") || strings.Contains(f, "machine id") {
+			t.Fatalf("secret fact: %q", f)
+		}
+	}
+	jsCovered := `{"last-check":"2026-12-21T07:00:00Z","status":[{"kernel":"7.0.0-48-generic","supported":"unsupported","livepatch":{"checkState":"checked","patchState":"nothing-to-apply","version":""}}]}`
+	if got := parseLivepatchInfo(jsCovered); got.PatchState != "unsupported" || got.Check != "succeeded" || got.Kernel != "7.0.0-48-generic" || got.KernelNote == "" {
+		t.Fatalf("json unsupported: %+v", got)
+	}
+	codeOnly := `{"attached":true,"services":[{"name":"livepatch","status":"warning","warning":{"code":"livepatch-kernel-not-supported"}}]}`
+	if p := parseProStatus(codeOnly); len(p.Services) != 1 || !strings.Contains(p.Services[0].Detail, "not covered") {
+		t.Fatalf("warning code: %+v", p.Services)
+	}
 	quoted := "\"kernel\": \"7.0.0-48-generic\"\n\"patchState\": \"nothing-to-apply\"\n"
 	if got := parseLivepatchInfo(quoted); got.Kernel != "7.0.0-48-generic" || got.PatchState != "none" {
 		t.Fatalf("quoted json lines: %+v", got)

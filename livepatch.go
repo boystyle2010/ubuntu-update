@@ -147,8 +147,11 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 
 func parseLivepatchInfoJSON(raw string) (LivepatchInfo, bool) {
 	var doc struct {
-		Status []struct {
+		LastCheck  string `json:"last-check"`
+		LastCheck2 string `json:"lastCheck"`
+		Status     []struct {
 			Kernel    string `json:"kernel"`
+			Supported string `json:"supported"`
 			Livepatch struct {
 				State      string `json:"state"`
 				PatchState string `json:"patchState"`
@@ -178,10 +181,59 @@ func parseLivepatchInfoJSON(raw string) (LivepatchInfo, bool) {
 	case "check-failed", "failed":
 		info.Check = "failed"
 	}
+	if info.PatchState == "" || info.PatchState == "none" {
+		if s := classifyPatchState(s.Supported); s == "unsupported" {
+			info.PatchState = s
+		}
+	}
+	if note := cleanProDetail(s.Supported); strings.Contains(note, " ") {
+		info.KernelNote = note
+	} else if info.PatchState == "unsupported" && info.KernelNote == "" {
+		info.KernelNote = "Kernel is not covered by Livepatch."
+	}
+	if info.Detail == "" {
+		if sentence := cleanProDetail(rawState); strings.Contains(sentence, " ") {
+			info.Detail = sentence
+		}
+	}
+	checked := doc.LastCheck
+	if checked == "" {
+		checked = doc.LastCheck2
+	}
+	info.Checked = cleanProDetail(checked)
 	if info == (LivepatchInfo{}) {
 		return LivepatchInfo{}, false
 	}
 	return info, true
+}
+
+// livepatchFacts keeps the client's own status lines, minus secrets and
+// machine identity. Shown when the structured fields are not enough.
+func livepatchFacts(raw string) []string {
+	var out []string
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(ansiRe.ReplaceAllString(line, ""))
+		if line == "" || strings.HasPrefix(line, "{") || strings.HasPrefix(line, "}") || strings.HasPrefix(line, "[") || strings.HasPrefix(line, "]") {
+			continue
+		}
+		if redactSecrets(line) != line {
+			continue
+		}
+		low := strings.ToLower(line)
+		if strings.Contains(low, "machine id") || strings.Contains(low, "machine-id") || strings.Contains(low, "client-version") || strings.Contains(low, "cpu-model") || strings.Contains(low, "architecture") {
+			continue
+		}
+		if !strings.Contains(line, ":") {
+			continue
+		}
+		if s := cleanProDetail(strings.Trim(line, `",`)); s != "" {
+			out = append(out, s)
+		}
+		if len(out) == 8 {
+			break
+		}
+	}
+	return out
 }
 
 // classifyRefreshOutput reads `canonical-livepatch refresh` output.
@@ -294,6 +346,23 @@ func handleLivepatch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
 	}
+	if in.Action == "check" {
+		lpRaw := livepatchRaw()
+		if strings.TrimSpace(lpRaw) == "" {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]any{"ok": false, "error": "not_installed"})
+			return
+		}
+		info := parseLivepatchInfo(lpRaw)
+		audit(sessionUser(r), "livepatch_check", info.PatchState, clientIP(r))
+		writeJSON(w, map[string]any{
+			"ok": true, "patch_state": info.PatchState, "version": info.Version,
+			"check": info.Check, "kernel": info.Kernel, "detail": info.Detail,
+			"kernel_note": info.KernelNote, "checked": info.Checked,
+			"lines": livepatchFacts(lpRaw),
+		})
+		return
+	}
 	proJSON := proStatusRaw()
 	lpRaw := livepatchRaw()
 	cmd, code := livepatchCommand(in.Action, parseProStatus(proJSON).Attached, parseLivepatch(proJSON, lpRaw))
@@ -304,16 +373,6 @@ func handleLivepatch(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(status)
 		writeJSON(w, map[string]any{"ok": false, "error": code})
-		return
-	}
-	if in.Action == "check" {
-		info := parseLivepatchInfo(lpRaw)
-		audit(sessionUser(r), "livepatch_check", info.PatchState, clientIP(r))
-		writeJSON(w, map[string]any{
-			"ok": true, "patch_state": info.PatchState, "version": info.Version,
-			"check": info.Check, "kernel": info.Kernel, "detail": info.Detail,
-			"kernel_note": info.KernelNote, "checked": info.Checked,
-		})
 		return
 	}
 	if !startUpgrade("livepatch", in.Action, 1) {

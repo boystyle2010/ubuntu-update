@@ -440,6 +440,9 @@ html.scroll-locked body { position: fixed; left: 0; right: 0; width: 100%; overf
 .dlg-overlay .dlg { touch-action: pan-y; }
 .dlg.glass { background-color: rgba(28, 33, 48, .78); }
 html.light .dlg.glass { background-color: rgba(255,255,255,.88); }
+/* Livepatch status uses the same card as the host panel, not the dark confirm dialog. */
+.dlg.hostcard { max-width: 440px; padding: 1rem; border-radius: var(--r-card); }
+@media (min-width: 640px) { .dlg.hostcard { padding: 1.25rem; } }
 .dlg-icon { width: 52px; height: 52px; margin: 0 auto .8rem; border-radius: 50%; display: grid; place-items: center; }
 html[data-corner="squircle"] .dlg-icon { border-radius: 16px; } html[data-corner="sharp"] .dlg-icon { border-radius: 6px; }
 .dlg-icon svg { width: 26px; height: 26px; }

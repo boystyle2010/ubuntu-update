@@ -142,10 +142,17 @@ func warningText(raw json.RawMessage) string {
 		return s
 	}
 	var o struct {
+		Code    string `json:"code"`
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(raw, &o) == nil {
-		return o.Message
+		if o.Message != "" {
+			return o.Message
+		}
+		switch o.Code {
+		case "livepatch-kernel-not-supported", "livepatch-kernel-unsupported":
+			return "Current kernel is not covered by livepatch."
+		}
 	}
 	return ""
 }
@@ -169,15 +176,11 @@ func proStatusRaw() string {
 }
 
 func livepatchRaw() string {
-	// JSON when the client supports it, otherwise the human status. A non-zero
-	// exit still has the text we need (kernel not covered exits 1).
+	// Human status. The client exits 1 when the kernel is not covered, and
+	// that exit still prints the sentences we show. `|| true` keeps them.
 	return runOutput([]string{"sh", "-c", `PATH=$PATH:/snap/bin
 command -v canonical-livepatch >/dev/null 2>&1 || exit 0
-out=$(canonical-livepatch status --format json 2>&1 | head -c 16000 || true)
-case $out in
-*'{'*) printf '%s\n' "$out" ;;
-*) canonical-livepatch status 2>&1 | head -c 8000 || true ;;
-esac`})
+canonical-livepatch status 2>&1 | head -c 8000 || true`})
 }
 
 func collectNeedrestart() (bool, []string) {

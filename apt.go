@@ -139,7 +139,7 @@ func doCheck() {
 	state.DpkgBroken = broken
 	state.SecurityCount = sec
 	state.Host = hostStr
-	state.LastCheck = time.Now().Format("02/01/2006 15:04:05")
+	state.LastCheck = time.Now().Format("01/02/2006 3:04 PM")
 	lastCheckAt = time.Now()
 	state.LastCheckOK = rc == 0
 	if rc != 0 {

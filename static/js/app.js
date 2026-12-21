@@ -483,49 +483,95 @@ async function refreshSnapsUI(name) {
   await startUpgradeUI('/api/snap/refresh', one ? JSON.stringify({ name }) : '{}');
 }
 
-function livepatchDetailPopup(d) {
+function lpTone(st) {
+  if (st === 'available' || st === 'pending' || st === 'unsupported') return 'warn';
+  if (st === 'applied') return 'ok';
+  return 'info';
+}
+
+const LP_EYE = '<svg class="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const LP_CLOSE = '<svg class="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+function lpKernelBits(k) {
+  const m = String(k || '').match(/^(\d+\.\d+(?:\.\d+)?(?:-\d+)?)[-.+_]?(.*)$/);
+  return m ? [m[1] || '—', m[2] || '\u00a0'] : [k || '—', '\u00a0'];
+}
+
+function lpTile(label, main, sub) {
+  return `<div class="tile min-w-0 px-3 py-2.5"><p class="muted text-[.64rem] font-semibold uppercase tracking-wider">${esc(label)}</p><p class="mt-1 truncate text-[.86rem] font-bold">${esc(main || '—')}</p><p class="muted truncate text-[.7rem]">${esc(sub || '\u00a0')}</p></div>`;
+}
+
+function lpPopupBody(d) {
+  d = d || {};
+  const loading = !!d.loading;
   const boot = current.boot || {};
   const st = d.patch_state || '';
   const named = st && t('lp_out_' + st) !== 'lp_out_' + st;
-  const title = named ? t('lp_out_' + st) : t('lp_check_title');
+  const title = loading ? 'Livepatch' : (named ? t('lp_out_' + st) : t('lp_check_title'));
+  const tone = loading ? 'info' : lpTone(st);
+  const tile = tone === 'warn' ? 't-amber' : tone === 'ok' ? 't-green' : 't-accent';
+  const badge = loading ? 'b-gray' : tone === 'warn' ? 'b-warn' : tone === 'ok' ? 'b-ok' : 'b-gray';
+  const badgeText = loading ? t('checking') : (named ? t('lp_out_' + st) : t('lp_check_title'));
+  const note = d.kernel_note || d.detail || '';
   const subKey = st ? 'lp_out_' + st + '_sub' : '';
-  const sub = subKey && t(subKey) !== subKey ? t(subKey) : '';
-  const tone = st === 'available' || st === 'pending' || st === 'unsupported' ? 'warn' : st === 'applied' ? 'ok' : st === 'none' ? 'info' : 'info';
-  const toneBg = { warn: 'rgba(251,191,36,.18)', ok: 'rgba(52,211,153,.16)', info: 'var(--accent-soft)' }[tone];
-  const toneFg = { warn: '#f59e0b', ok: '#10b981', info: 'var(--accent-ink)' }[tone];
-  const icon = tone === 'warn' ? DLG_ICONS.warn : tone === 'ok' ? uiIcon('check', '') : DLG_ICONS.info;
-  const rows = [
-    [t('lp_field_kernel'), d.kernel || boot.running || ''],
-    [t('lp_field_kernel_note'), d.kernel_note],
-    [t('lp_field_patch'), d.detail],
-    [t('lp_field_version'), d.version],
-    [t('lp_field_check'), d.check && t('lp_check_' + d.check) !== 'lp_check_' + d.check ? t('lp_check_' + d.check) : ''],
-    [t('lp_field_when'), d.checked]
-  ];
-  const pro = ((boot.pro && boot.pro.services) || []).find(s => s.name === 'livepatch');
-  if (pro && pro.status === 'warning') rows.push([t('lp_field_pro'), pro.detail || t('pro_warn_generic')]);
-  const body = rows.filter(r => r[1]).map(([k, v]) =>
-    `<div class="row !items-start !py-2.5"><span class="muted w-[6.2rem] shrink-0 text-[.74rem]">${esc(k)}</span><span class="min-w-0 flex-1 text-[.84rem] leading-snug">${esc(v)}</span></div>`).join('');
-  uiSheet(`
-    <div class="dlg-icon" style="background:${toneBg};color:${toneFg}">${icon}</div>
-    <h3 class="text-center text-[1.06rem] font-bold leading-snug">${esc(title)}</h3>
-    ${sub ? `<p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(sub)}</p>` : ''}
-    ${body ? `<div class="glass mt-4">${body}</div>` : `<p class="muted mt-3 text-center text-[.84rem] leading-relaxed">${esc(t('lp_out_unknown'))}</p>`}
-    <button data-close class="btn btn-soft mt-5 w-full py-3 text-[.9rem]">${esc(t('close'))}</button>`);
+  const sentence = loading ? t('lp_checking') : (note || (subKey && t(subKey) !== subKey ? t(subKey) : t('lp_out_unknown')));
+  const kern = lpKernelBits(loading ? '' : (d.kernel || boot.running || ''));
+  const ver = loading ? ['—', '\u00a0'] : [d.version || (st ? t('lp_out_' + st) : '—'), d.version ? t('lp_field_version') : '\u00a0'];
+  const when = loading ? ['—', '\u00a0'] : [d.checked || '—', t('lp_field_when')];
+  const mark = loading
+    ? `<span class="grid h-6 w-6 shrink-0 place-items-center">${spinner().replace('h-4 w-4', 'h-4 w-4')}</span>`
+    : `<span class="grid h-6 w-6 shrink-0 place-items-center rounded-full" style="background:${tone === 'warn' ? 'rgba(251,191,36,.18)' : tone === 'ok' ? 'rgba(52,211,153,.16)' : 'var(--accent-soft)'};color:${tone === 'warn' ? '#f59e0b' : tone === 'ok' ? '#10b981' : 'var(--accent-ink)'}">${tone === 'warn' ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-3.5 w-3.5" ') : uiIcon(tone === 'ok' ? 'check' : 'info', 'h-3.5 w-3.5')}</span>`;
+  const head = loading ? spinner().replace('h-4 w-4', 'h-6 w-6')
+    : tone === 'warn' ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-6 w-6" ')
+    : tone === 'ok' ? uiIcon('check', 'h-6 w-6')
+    : DLG_ICONS.info.replace('<svg ', '<svg class="h-6 w-6" ');
+  return `<div class="flex items-center gap-3.5">
+      <div class="r-icon flex h-12 w-12 shrink-0 items-center justify-center text-white ${tile}" style="box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 22px -10px var(--accent-glow)">${head}</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="truncate text-[1.22rem] font-bold leading-tight tracking-tight">${esc(title)}</h3>
+          <span class="badge ${badge}">${esc(badgeText)}</span>
+        </div>
+        <p class="mt-0.5 truncate text-[.84rem] font-semibold opacity-85">${esc(loading ? t('lp_checking_sub') : (d.kernel || boot.running || 'Livepatch'))}</p>
+        <p class="faint mt-0.5 truncate text-[.72rem]">${esc(t('lp_card_sub'))}</p>
+      </div>
+    </div>
+    <div class="mt-4 grid grid-cols-3 gap-2">
+      ${lpTile(t('lp_field_kernel'), kern[0], kern[1])}
+      ${lpTile(t('lp_field_patch'), ver[0], ver[1])}
+      ${lpTile(t('lp_field_when'), when[0], d.check && !loading ? (t('lp_check_' + d.check) !== 'lp_check_' + d.check ? t('lp_check_' + d.check) : when[1]) : when[1])}
+    </div>
+    <div class="mt-3 flex items-center gap-2.5 border-t pt-3" style="border-color:var(--divider)">
+      ${mark}
+      <p class="min-w-0 flex-1 text-[.82rem] font-medium leading-snug">${esc(sentence)}</p>
+    </div>
+    <button data-close class="btn glass-ctl mt-3 h-12 w-full gap-2 text-[.86rem]">${LP_CLOSE}<span>${esc(t('close'))}</span></button>`;
 }
 
 async function livepatchCheckUI() {
   if (current.updating) { openProgress(); return; }
-  const r = await apiFetch('/api/livepatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check' }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { toastAuth(d); return; }
+  const sheet = uiSheet(lpPopupBody({ loading: true }), 'hostcard');
+  let r, d = {};
+  try {
+    r = await apiFetch('/api/livepatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check' }) });
+    d = await r.json().catch(() => ({}));
+  } catch (e) {
+    sheet.close();
+    return;
+  }
+  if (!r.ok || !d.ok) {
+    sheet.close();
+    toastAuth(d);
+    return;
+  }
   if (!current.boot) current.boot = {};
   current.boot.livepatch_info = {
     patch_state: d.patch_state || '', version: d.version || '', check: d.check || '', kernel: d.kernel || '',
     detail: d.detail || '', kernel_note: d.kernel_note || '', checked: d.checked || ''
   };
+  const dlg = sheet.el.querySelector('.dlg');
+  if (dlg) dlg.innerHTML = lpPopupBody(d);
   if (typeof isSettingsOpen === 'function' && isSettingsOpen() && settingsPage === 'system') renderSettings();
-  livepatchDetailPopup(d);
 }
 
 async function livepatchRefreshUI() {
