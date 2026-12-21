@@ -1017,6 +1017,13 @@ function formatStamp(s) {
   return formatWhen(Math.floor(d.getTime() / 1000), s);
 }
 
+function whenParts(unix, fallback) {
+  const full = formatWhen(unix, fallback);
+  if (!full) return ['—', '\u00a0'];
+  const m = String(full).match(/^(.*)\s+(\d{1,2}:\d{2}(?:\s*[AP]M)?)$/i);
+  return m ? [m[1], m[2]] : [full, '\u00a0'];
+}
+
 function applyLanguage(lang) {
   const l = I18N[lang] ? lang : 'vi';
   document.documentElement.lang = l;

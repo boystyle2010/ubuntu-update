@@ -365,7 +365,7 @@ function checkPopupBody(loading) {
     : found ? (DLG_ICONS.update || uiIcon('update', 'h-6 w-6')).replace('<svg ', '<svg class="h-6 w-6" ')
     : uiIcon('check', 'h-6 w-6');
   const sentence = loading ? t('check_pop_working') : failed ? t('msg_check_failed') : found ? tf('msg_found_n', { n, sec }) : t('msg_uptodate');
-  const when = loading ? '—' : (formatWhen(s.last_check_unix, s.last_check) || '—');
+  const when = loading ? ['—', '\u00a0'] : whenParts(s.last_check_unix, s.last_check);
   const mark = loading
     ? `<span class="grid h-6 w-6 shrink-0 place-items-center">${spinner()}</span>`
     : `<span class="grid h-6 w-6 shrink-0 place-items-center rounded-full" style="background:${failed ? 'rgba(251,113,133,.16)' : found ? 'rgba(251,191,36,.18)' : 'rgba(52,211,153,.16)'};color:${failed ? '#f43f5e' : found ? '#d97706' : '#10b981'}">${failed ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-3.5 w-3.5" ') : found ? uiIcon('update', 'h-3.5 w-3.5') : uiIcon('check', 'h-3.5 w-3.5')}</span>`;
@@ -380,7 +380,7 @@ function checkPopupBody(loading) {
     <div class="mt-4 grid grid-cols-3 gap-2">
       ${lpTile(t('check_pop_updates'), loading ? '—' : String(n), '\u00a0')}
       ${lpTile(t('check_pop_security'), loading ? '—' : String(sec), '\u00a0')}
-      ${lpTile(t('check_pop_when'), when, '\u00a0')}
+      <div class="tile min-w-0 px-2.5 py-2.5"><p class="muted text-[.64rem] font-semibold uppercase tracking-wider">${esc(t('check_pop_when'))}</p><p class="mt-1 text-[.78rem] font-bold leading-tight">${esc(when[0])}</p><p class="muted mt-0.5 text-[.7rem] leading-tight">${esc(when[1])}</p></div>
     </div>
     <div class="mt-3 flex items-center gap-2.5 border-t pt-3" style="border-color:var(--divider)">
       ${mark}

@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+
 ## 0.8.8
 _Released: 2026-12-21_
 
