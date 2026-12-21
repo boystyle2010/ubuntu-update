@@ -25,6 +25,7 @@ _Released: 2026-12-21_
 
 ### Fixed
 - The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
 
 ## [v0.8.4] - 2026-12-21
 

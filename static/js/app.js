@@ -507,7 +507,7 @@ function lpPopupBody(d) {
   const boot = current.boot || {};
   const st = d.patch_state || '';
   const pro = ((boot.pro && boot.pro.services) || []).find(s => s.name === 'livepatch');
-  const proNote = pro && pro.status === 'warning' && pro.detail ? pro.detail : '';
+  const proNote = pro && pro.status === 'warning' ? (pro.detail || t('pro_warn_generic')) : '';
   const named = st && t('lp_out_' + st) !== 'lp_out_' + st;
   const title = loading ? 'Livepatch' : (named ? t('lp_out_' + st) : t('lp_check_title'));
   const tone = loading ? 'info' : (st ? lpTone(st) : (proNote ? 'warn' : 'info'));

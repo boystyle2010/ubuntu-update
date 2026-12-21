@@ -176,11 +176,13 @@ func proStatusRaw() string {
 }
 
 func livepatchRaw() string {
-	// Human status. The client exits 1 when the kernel is not covered, and
-	// that exit still prints the sentences we show. `|| true` keeps them.
+	// Humane text has the sentences. JSON has the codes. A non-zero exit
+	// (kernel not covered) still prints both; `|| true` keeps them.
 	return runOutput([]string{"sh", "-c", `PATH=$PATH:/snap/bin
 command -v canonical-livepatch >/dev/null 2>&1 || exit 0
-canonical-livepatch status 2>&1 | head -c 8000 || true`})
+canonical-livepatch status --format humane 2>&1 | head -c 4000 || true
+printf '\n---UU-JSON---\n'
+canonical-livepatch status --format json 2>&1 | head -c 12000 || true`})
 }
 
 func collectNeedrestart() (bool, []string) {
