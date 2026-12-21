@@ -138,14 +138,23 @@ func handleTokens(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
 	var in struct {
-		Action string `json:"action"` // create | delete
-		Name   string `json:"name"`
-		ID     string `json:"id"`
+		Action          string `json:"action"` // create | delete
+		Name            string `json:"name"`
+		ID              string `json:"id"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
+	}
+	if in.Action == "create" {
+		if rejectIfDefaultPassword(w) {
+			return
+		}
+		if !checkCurrentPassword(w, r, in.CurrentPassword) {
+			return
+		}
 	}
 	user, ip := sessionUser(r), clientIP(r)
 	tokMu.Lock()

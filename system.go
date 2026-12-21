@@ -15,14 +15,15 @@ import (
 
 // BootInfo: kernels, /boot space and Livepatch (plan v0.6.0 item 10).
 type BootInfo struct {
-	RootTotal   int64    `json:"root_total"`
-	BootFree    int64    `json:"boot_free"`
-	BootTotal   int64    `json:"boot_total"`
-	BootPercent float64  `json:"boot_percent"` // used %
-	BootOwn     bool     `json:"boot_own"`     // /boot is a separate partition
-	Kernels     []string `json:"kernels"`      // installed linux-image packages (versions)
-	Running     string   `json:"running"`
-	Livepatch   string   `json:"livepatch"` // "" (not installed) | on | off
+	RootTotal   int64     `json:"root_total"`
+	BootFree    int64     `json:"boot_free"`
+	BootTotal   int64     `json:"boot_total"`
+	BootPercent float64   `json:"boot_percent"` // used %
+	BootOwn     bool      `json:"boot_own"`     // /boot is a separate partition
+	Kernels     []string  `json:"kernels"`      // installed linux-image packages (versions)
+	Running     string    `json:"running"`
+	Livepatch   string    `json:"livepatch"` // "" (not installed) | on | off
+	Pro         ProStatus `json:"pro"`
 }
 
 var tzNameRe = regexp.MustCompile(`^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$`)
@@ -70,7 +71,9 @@ func getBootInfo() BootInfo {
 		}
 	}
 	b.Running = runOutput([]string{"uname", "-r"})
-	b.Livepatch = livepatchState()
+	proJSON := proStatusRaw()
+	b.Livepatch = parseLivepatch(proJSON, livepatchRaw())
+	b.Pro = parseProStatus(proJSON)
 	return b
 }
 
@@ -142,9 +145,14 @@ func getSystemInfo() {
 	}
 
 	boot := getBootInfo()
+	nrInstalled, services := collectNeedrestart()
+	snaps := collectSnaps()
 
 	mu.Lock()
 	state.Boot = boot
+	state.Services = services
+	state.Needrestart = nrInstalled
+	state.Snaps = snaps
 	state.Kernel = kernel
 	state.Uptime = uptime
 	state.DiskFreeBytes = diskBytes
@@ -244,9 +252,7 @@ func timedOut(rc int) bool { return rc == 124 || rc == 137 }
 // knows whether the livepatch service is enabled; canonical-livepatch is a
 // snap in /snap/bin, which is not in PATH of a plain `sh -c` — use its full path.
 func livepatchState() string {
-	return parseLivepatch(
-		runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null || true"}),
-		runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v canonical-livepatch >/dev/null 2>&1 && (canonical-livepatch status 2>&1 | head -40) || true"}))
+	return parseLivepatch(proStatusRaw(), livepatchRaw())
 }
 
 func parseLivepatch(proJSON, lpStatus string) string {

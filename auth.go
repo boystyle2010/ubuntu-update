@@ -29,7 +29,7 @@ const (
 	sessionTTL        = 24 * time.Hour
 	maxLoginAttempts  = 5
 	lockoutDuration   = 5 * time.Minute
-	pbkdf2Iterations  = 210000
+	pbkdf2Iterations  = 600000
 	otpTokenTTL       = 3 * time.Minute
 )
 
@@ -315,6 +315,11 @@ func init() {
 					delete(attempts, ip)
 				}
 			}
+			// A flood of distinct source IPs must not grow this map without bound
+			// between sweeps. Lockouts are short; dropping the table is safe.
+			if len(attempts) > 4096 {
+				attempts = map[string]*loginAttempt{}
+			}
 			rateMu.Unlock()
 			if changed {
 				saveSessions()
@@ -443,7 +448,7 @@ func setAuthCookies(w http.ResponseWriter, r *http.Request, sid, csrf string, ma
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		MaxAge:   maxAge,
 		Expires:  exp,
 	})
@@ -453,7 +458,7 @@ func setAuthCookies(w http.ResponseWriter, r *http.Request, sid, csrf string, ma
 		Path:     "/",
 		HttpOnly: false,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		MaxAge:   maxAge,
 		Expires:  exp,
 	})
@@ -845,6 +850,26 @@ func checkCurrentPassword(w http.ResponseWriter, r *http.Request, pass string) b
 	return true
 }
 
+// usingDefaultPassword is true while the password published in
+// docker-compose.yml is still the one that signs in.
+func usingDefaultPassword() bool {
+	credMu.Lock()
+	hash := creds.PasswordHash
+	credMu.Unlock()
+	return hash != "" && verifyPassword(documentedDefaultPassword, hash)
+}
+
+// rejectIfDefaultPassword blocks host changes until that public password is
+// replaced. Login and the password-change page stay available.
+func rejectIfDefaultPassword(w http.ResponseWriter) bool {
+	if !usingDefaultPassword() {
+		return false
+	}
+	w.WriteHeader(http.StatusForbidden)
+	writeJSON(w, map[string]any{"ok": false, "error": "default_password"})
+	return true
+}
+
 func handleAuthInfo(w http.ResponseWriter, r *http.Request) {
 	credMu.Lock()
 	u := creds.Username
@@ -914,8 +939,12 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	mu.Unlock()
 	refreshDefaultPasswordFlag()
 
-	// Revoke other sessions when password changes, keep current session alive
+	// Revoke other sessions when password changes, keep current session alive.
+	// The Home OS link code is a full sign-in that would otherwise keep working.
 	if passChanged {
+		if clearHomeosLink() {
+			audit(finalUser, "homeos_code_clear", "password_change", clientIP(r))
+		}
 		curSID := ""
 		if c, err := r.Cookie(sessionCookieName); err == nil {
 			curSID = c.Value

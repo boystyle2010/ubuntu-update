@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Services that need a restart (`needrestart -b -r l`) are listed, with a button to restart them without rebooting the machine.
+- Pending snap refreshes (`snap refresh --list`), with refresh all or one snap.
+- Optional snapshot before an upgrade (off by default): Timeshift, or a read-only btrfs / zfs snapshot. If the snapshot fails, the upgrade does not start.
+- Ubuntu Pro status for esm-infra, esm-apps and Livepatch. Display only — the app never attaches a machine.
+
+### Changed
+- New passwords are hashed with PBKDF2-SHA256 at 600,000 iterations. Existing hashes keep the iteration count they were stored with.
+- Disk cleanup runs through `systemd-run`, like apt, so a container restart in the middle of autoremove does not break dpkg. `find -delete` reports its real exit code.
+- Rotated logs and files in `/tmp` are marked "review" and are not selected by default.
+
+### Security
+- Changing the password clears the Home OS link code (it could sign back in as a full session). Existing read-only API tokens are kept.
+- Creating a Home OS link code or an API token asks for the current password.
+- Session and CSRF cookies are `SameSite=Strict`.
+- ntfy, Gotify, webhook and Web Push URLs that point at a link-local address (including `169.254.169.254`) are rejected. Private LAN addresses stay allowed.
+- While the public sample password from `docker-compose.yml` is still in use, host-changing actions are refused (upgrade, dpkg repair, hold, reboot, cleanup, terminal, snap refresh, service restart, scheduled updates). Sign-in and changing the password still work.
+
 ## [v0.7.6] - 2026-12-18
 
 ### Added

@@ -264,6 +264,9 @@ func escMD(s string) string {
 }
 
 func doSend(req *http.Request) error {
+	if req == nil || req.URL == nil || hostIsLinkLocal(req.URL.Host) {
+		return fmt.Errorf("blocked link-local address")
+	}
 	req.Header.Set("User-Agent", "ubuntu-update")
 	resp, err := httpOut.Do(req)
 	if err != nil {
@@ -511,12 +514,18 @@ func validateChannel(c NotifyChannel) string {
 		if f["url"] != "" && !isURL(f["url"]) {
 			return "bad_url"
 		}
+		if f["url"] != "" && urlIsLinkLocal(f["url"]) {
+			return "blocked_host"
+		}
 	case "telegram":
 		if f["bot_token"] == "" || f["chat_id"] == "" || strings.ContainsAny(f["bot_token"], "/?#") {
 			return "missing_fields"
 		}
 	case "gotify":
-		if !isURL(f["url"]) {
+		if !isURL(f["url"]) || urlIsLinkLocal(f["url"]) {
+			if urlIsLinkLocal(f["url"]) {
+				return "blocked_host"
+			}
 			return "bad_url"
 		}
 		if f["token"] == "" {
@@ -525,6 +534,9 @@ func validateChannel(c NotifyChannel) string {
 	case "webhook":
 		if !isURL(f["url"]) {
 			return "bad_url"
+		}
+		if urlIsLinkLocal(f["url"]) {
+			return "blocked_host"
 		}
 	}
 	return ""

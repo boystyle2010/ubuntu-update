@@ -300,6 +300,9 @@ func handleTerminalEnable(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"ok": false, "error": "needs_login"})
 			return
 		}
+		if rejectIfDefaultPassword(w) {
+			return
+		}
 		if !checkCurrentPassword(w, r, body.Password) {
 			return
 		}

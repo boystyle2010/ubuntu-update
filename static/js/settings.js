@@ -17,7 +17,7 @@ const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
   'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash', 'pwa_zoom',
-  'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'include_phased', 'notify_reboot', 'exclude', 'schedule'
+  'language', 'check_interval_hours', 'auto_security', 'confirm_before_upgrade', 'include_phased', 'notify_reboot', 'exclude', 'schedule', 'snapshot'
 ];
 
 function accentName(hex) {
@@ -43,6 +43,7 @@ function valueLabel(k, v) {
     case 'check_interval_hours': return v > 0 ? v + 'h' : t('interval_off');
     case 'exclude': return (v || []).length ? (v || []).join(', ') : '—';
     case 'schedule': return schedSummary(v);
+    case 'snapshot': return snapSummary(v);
     case 'splash': return v === 'off' ? t('off') : t('on');
     case 'pwa_zoom': return v === 'on' ? t('on') : t('off');
     default: return v ? t('on') : t('off');
@@ -51,14 +52,31 @@ function valueLabel(k, v) {
 function changedKeys() {
   const base = current.settings || {};
   const d = draft || {};
-  return TRACKED_KEYS.filter(k => k === 'exclude'
-    ? JSON.stringify((base.exclude || []).slice().sort()) !== JSON.stringify((d.exclude || []).slice().sort())
-    : k === 'schedule' ? JSON.stringify(normSched(base.schedule)) !== JSON.stringify(normSched(d.schedule))
-    : base[k] !== d[k]);
+  return TRACKED_KEYS.filter(k => {
+    if (k === 'exclude') return JSON.stringify((base.exclude || []).slice().sort()) !== JSON.stringify((d.exclude || []).slice().sort());
+    if (k === 'schedule') return JSON.stringify(normSched(base.schedule)) !== JSON.stringify(normSched(d.schedule));
+    if (k === 'snapshot') return JSON.stringify(normSnap(base.snapshot)) !== JSON.stringify(normSnap(d.snapshot));
+    return base[k] !== d[k];
+  });
 }
 function normSched(s) {
   s = s || {};
   return [!!s.enabled, !!s.security_only, (s.days || []).slice().sort(), s.time, !!s.auto_reboot, s.reboot_from, s.reboot_to];
+}
+function normSnap(s) {
+  s = s || {};
+  return [!!s.enabled, s.method || 'auto', (s.target || '').trim()];
+}
+function snapSummary(s) {
+  s = s || {};
+  if (!s.enabled) return t('off');
+  const m = s.method || 'auto';
+  return t('snap_method_' + m) === 'snap_method_' + m ? m : t('snap_method_' + m);
+}
+function ensureSnap() {
+  if (!draft.snapshot || typeof draft.snapshot !== 'object') draft.snapshot = { enabled: false, method: 'auto', target: '' };
+  if (!draft.snapshot.method) draft.snapshot.method = 'auto';
+  return draft.snapshot;
 }
 function countUnsavedChanges() { return changedKeys().length; }
 
@@ -395,6 +413,8 @@ function toggleRow(label, sub, on, fn) {
 function generalPage() {
   const ex = draft.exclude || [];
   const held = current.held || [];
+  const snap = ensureSnap();
+  const methods = ['auto', 'timeshift', 'btrfs', 'zfs'];
   return `
     <p class="group-label !mt-2">${esc(t('check_interval'))}</p>
     <div class="seg">${[0, 1, 2, 6, 12, 24].map(v => `<button class="${draft.check_interval_hours === v ? 'active' : ''}" onclick="draft.check_interval_hours=${v};renderSettings()">${v === 0 ? esc(t('interval_off')) : v + 'h'}</button>`).join('')}</div>
@@ -406,6 +426,15 @@ function generalPage() {
       ${toggleRow(t('include_phased'), t('include_phased_sub'), !!draft.include_phased, 'draft.include_phased=!draft.include_phased;renderSettings()')}
       ${toggleRow(t('notify_reboot'), '', draft.notify_reboot !== false, 'draft.notify_reboot=!draft.notify_reboot;renderSettings()')}
     </div>
+
+    <p class="group-label">${esc(t('snapshot_title'))}</p>
+    <div class="glass">
+      ${toggleRow(t('snapshot_enable'), t('snapshot_sub'), !!snap.enabled, 'ensureSnap().enabled=!ensureSnap().enabled;renderSettings()')}
+    </div>
+    ${snap.enabled ? `<div class="seg mt-2">${methods.map(m => `<button class="${(snap.method || 'auto') === m ? 'active' : ''}" onclick="ensureSnap().method='${m}';renderSettings()">${esc(t('snap_method_' + m))}</button>`).join('')}</div>
+      ${snap.method === 'btrfs' ? `<div class="glass mt-2 p-3.5"><label class="muted text-[.74rem] font-semibold">${esc(t('snapshot_target'))}</label>
+        <input id="snapTarget" class="field mt-1.5" placeholder="/timeshift" value="${esc(snap.target || '')}" autocapitalize="none" spellcheck="false" oninput="ensureSnap().target=this.value"></div>` : ''}
+      <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('snapshot_note'))}</p>` : ''}
 
     <p class="group-label">${esc(t('excluded_title'))}</p>
     <div class="glass p-3.5">
@@ -566,7 +595,7 @@ async function checkAppUpdateUI() {
 const JUNK_ICONS = { apt_cache: 'database', apt_autoremove: 'cube', journal: 'doc', old_logs: 'doc', tmp_files: 'cloud', crash_reports: 'bug', snap_old: 'cube' };
 let cleanerState = {
   loading: false, report: null, job: null, open: {},
-  selected: new Set(['apt_cache', 'apt_autoremove', 'journal', 'old_logs', 'tmp_files', 'crash_reports', 'snap_old']),
+  selected: new Set(['apt_cache', 'apt_autoremove', 'journal', 'crash_reports', 'snap_old']),
 };
 let _cleanerTimer = null;
 function stopCleanerPoll() { clearTimeout(_cleanerTimer); _cleanerTimer = null; }
@@ -703,7 +732,7 @@ async function runCleanerUI() {
   if (!items.length) return;
   const total = items.reduce((a, it) => a + it.bytes, 0);
   const ok = await uiConfirm({
-    icon: 'trash', tone: items.some(it => it.id === 'apt_autoremove' && it.count) ? 'warn' : 'accent',
+    icon: 'trash', tone: items.some(it => it.risk === 'review') ? 'warn' : 'accent',
     title: tf('confirm_clean_title', { size: fmtBytesJS(total) }),
     message: t('confirm_clean_msg'),
     will: items.filter(it => it.bytes > 0 || it.count > 0).map(it => `${junkMeta(it)[0]} — ${it.size}`).concat(items.some(it => !(it.bytes > 0 || it.count > 0)) ? [t('will_check_empty')] : []),
@@ -715,7 +744,11 @@ async function runCleanerUI() {
     body: JSON.stringify({ ids: items.map(it => it.id) })
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { showToast(d.error === 'busy' ? t('cleaner_busy') : t('action_failed')); return; }
+  if (!r.ok || !d.ok) {
+    if (d.error === 'busy') showToast(t('cleaner_busy'));
+    else toastAuth(d);
+    return;
+  }
   cleanerState.job = { running: true, step: 'scan', step_index: 0, step_total: items.length };
   renderSettings();
   pollCleaner();

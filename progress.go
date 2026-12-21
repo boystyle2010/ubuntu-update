@@ -304,6 +304,10 @@ func runUpgrade(kind, target string, names []string) {
 		if len(names) == 0 {
 			return 0
 		}
+		if err := createSnapshot(); err != nil {
+			addLog("Snapshot failed, update not started: " + err.Error())
+			return 1
+		}
 		if dpkgInterrupted() {
 			// A previous run was cut off: finish it first, or apt refuses to start.
 			addLog("dpkg was interrupted earlier — running dpkg --configure -a first...")

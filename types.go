@@ -42,6 +42,7 @@ type Settings struct {
 	PwaZoom              string   `json:"pwa_zoom"` // "off" (default) / "on": the home-screen app may pinch-zoom
 	Schedule             Schedule `json:"schedule"`
 	IncludePhased        bool     `json:"include_phased"` // also install updates Ubuntu still holds back (phased rollout)
+	Snapshot             Snapshot `json:"snapshot"`       // optional snapshot before an upgrade
 }
 
 // Schedule = automatic updates on chosen days at a fixed time (plan v0.6.0 item 2).
@@ -53,6 +54,15 @@ type Schedule struct {
 	AutoReboot   bool   `json:"auto_reboot"`
 	RebootFrom   string `json:"reboot_from"` // reboot window, e.g. "03:00"
 	RebootTo     string `json:"reboot_to"`   // e.g. "05:00"
+}
+
+// Snapshot is an optional copy of the system taken before an upgrade.
+// Method is auto (pick timeshift, else the filesystem of /), timeshift, btrfs
+// or zfs. Target is the directory a btrfs snapshot is written under.
+type Snapshot struct {
+	Enabled bool   `json:"enabled"`
+	Method  string `json:"method"`
+	Target  string `json:"target"`
 }
 
 var hexColorRe = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -105,6 +115,7 @@ func normalizeSettings(s *Settings) {
 	if !wallpapers[s.Wallpaper] {
 		s.Wallpaper = "aurora"
 	}
+	normalizeSnapshot(&s.Snapshot)
 	if s.CheckIntervalHours < 0 || s.CheckIntervalHours > 24 {
 		s.CheckIntervalHours = 6
 	}
@@ -167,6 +178,9 @@ type State struct {
 	Boot            BootInfo       `json:"boot"`
 	ReleaseUpgrade  string         `json:"release_upgrade"` // new Ubuntu release offered by do-release-upgrade
 	DpkgBroken      bool           `json:"dpkg_broken"`     // dpkg was interrupted: needs dpkg --configure -a
+	Services        []string       `json:"services"`        // units needrestart says should be restarted
+	Needrestart     bool           `json:"needrestart"`     // needrestart is installed on the host
+	Snaps           []SnapPending  `json:"snaps"`           // snaps with a refresh waiting
 }
 
 var (
@@ -366,6 +380,10 @@ func addHistory(actionCode, target, resultCode string, pkgs []string) {
 		actionLabel = "Khởi động lại"
 	case "cleanup":
 		actionLabel = "Dọn rác (" + target + ")"
+	case "snap_refresh":
+		actionLabel = "Làm mới snap"
+	case "restart_services":
+		actionLabel = "Khởi động lại dịch vụ"
 	}
 	resLabel := "Xong"
 	if resultCode != "ok" {

@@ -65,6 +65,21 @@ func saveHomeosLocked() {
 	}
 }
 
+// clearHomeosLink drops the link code. A password change calls this so a
+// stolen session cannot keep a backdoor that still signs in afterwards.
+func clearHomeosLink() bool {
+	hlMu.Lock()
+	defer hlMu.Unlock()
+	loadHomeosLocked()
+	if hl.Secret == "" && !hl.Enabled {
+		return false
+	}
+	hl.Secret, hl.Created = "", ""
+	hl.Enabled = false
+	saveHomeosLocked()
+	return true
+}
+
 func signTicket(code string, payload map[string]any) string {
 	raw, _ := json.Marshal(payload)
 	body := base64.RawURLEncoding.EncodeToString(raw)
@@ -196,13 +211,22 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
 	var in struct {
-		Action  string `json:"action"`
-		Enabled *bool  `json:"enabled"`
+		Action          string `json:"action"`
+		Enabled         *bool  `json:"enabled"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
+	}
+	if in.Action == "new_secret" {
+		if rejectIfDefaultPassword(w) {
+			return
+		}
+		if !checkCurrentPassword(w, r, in.CurrentPassword) {
+			return
+		}
 	}
 	user, ip := sessionUser(r), clientIP(r)
 	hlMu.Lock()

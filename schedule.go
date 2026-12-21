@@ -128,32 +128,48 @@ func scheduler() {
 		mu.Unlock()
 
 		if !busy && dueUpdate(s, last, now) {
-			mu.Lock()
-			state.LastAutoRun = now.Format("2006-01-02") // once a day, also when it fails
-			mu.Unlock()
-			saveState()
-			addLog("Scheduled update started.")
-			doCheck()
-			kind := "auto"
-			names := upgradeNames(kind, "")
-			if len(names) == 0 {
-				addLog("Scheduled update: nothing to install.")
-			} else if startUpgrade(kind, "", len(names)) {
-				runUpgrade(kind, "", names)
+			if usingDefaultPassword() {
+				addLog("Scheduled update skipped: the sample password from docker-compose.yml is still in use.")
+				mu.Lock()
+				state.LastAutoRun = now.Format("2006-01-02")
+				mu.Unlock()
+				saveState()
+			} else {
+				mu.Lock()
+				state.LastAutoRun = now.Format("2006-01-02") // once a day, also when it fails
+				mu.Unlock()
+				saveState()
+				addLog("Scheduled update started.")
+				doCheck()
+				kind := "auto"
+				names := upgradeNames(kind, "")
+				if len(names) == 0 {
+					addLog("Scheduled update: nothing to install.")
+				} else if startUpgrade(kind, "", len(names)) {
+					runUpgrade(kind, "", names)
+				}
 			}
 		} else if !busy && dueReboot(s, needReboot, lastReboot, now) {
-			mu.Lock()
-			state.LastAutoReboot = now.Format("2006-01-02")
-			mu.Unlock()
-			addHistory("auto_reboot", "", "ok", []string{})
-			saveState()
-			audit("system", "auto_reboot", "", "")
-			notifyEvent("reboot_auto", nil)
-			addLog("Automatic reboot (reboot required, inside the allowed window).")
-			go func() {
-				time.Sleep(5 * time.Second)
-				_ = runCmd([]string{"reboot"})
-			}()
+			if usingDefaultPassword() {
+				addLog("Automatic reboot skipped: the sample password from docker-compose.yml is still in use.")
+				mu.Lock()
+				state.LastAutoReboot = now.Format("2006-01-02")
+				mu.Unlock()
+				saveState()
+			} else {
+				mu.Lock()
+				state.LastAutoReboot = now.Format("2006-01-02")
+				mu.Unlock()
+				addHistory("auto_reboot", "", "ok", []string{})
+				saveState()
+				audit("system", "auto_reboot", "", "")
+				notifyEvent("reboot_auto", nil)
+				addLog("Automatic reboot (reboot required, inside the allowed window).")
+				go func() {
+					time.Sleep(5 * time.Second)
+					_ = runCmd([]string{"reboot"})
+				}()
+			}
 		}
 		<-tick.C
 	}

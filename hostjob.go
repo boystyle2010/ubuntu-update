@@ -156,7 +156,7 @@ func runDetached(cmd []string, t *aptTracker, meta *aptJob) (int, bool) {
 		addLog("Error: " + strings.TrimSpace(out))
 		return 0, false
 	}
-	rc := followJob(&j, t)
+	rc := followJob(&j, t.take)
 	return rc, true
 }
 
@@ -167,8 +167,8 @@ func runHost(cmd []string) (string, error) {
 }
 
 // followJob tails the job's log until its rc file exists, then removes the
-// files and the stored job.
-func followJob(j *aptJob, t *aptTracker) int {
+// files. take receives each line (nil discards them).
+func followJob(j *aptJob, take func(string)) int {
 	var off int64
 	var partial string
 	read := func() {
@@ -182,7 +182,9 @@ func followJob(j *aptJob, t *aptTracker) int {
 		lines := strings.Split(data, "\n")
 		partial = lines[len(lines)-1]
 		for _, line := range lines[:len(lines)-1] {
-			t.take(line)
+			if take != nil {
+				take(line)
+			}
 		}
 	}
 	rc := -1
@@ -208,9 +210,15 @@ func followJob(j *aptJob, t *aptTracker) int {
 		}
 		time.Sleep(400 * time.Millisecond)
 	}
-	t.take(partial)
+	if partial != "" && take != nil {
+		take(partial)
+	}
 	_, _ = runHost([]string{"rm", "-f", j.Log, j.RC})
-	clearAptJob()
+	if strings.Contains(j.Unit, "-apt-") {
+		clearAptJob()
+	} else {
+		clearSideJob()
+	}
 	return rc
 }
 
@@ -239,7 +247,121 @@ func resumeAptJob() {
 	state.Progress = p
 	mu.Unlock()
 	addLog(fmt.Sprintf("Reattached to the apt job started before the restart (%s).", j.Unit))
-	go finishUpgrade(j.Kind, j.Target, j.Names, func(tr *aptTracker) int { return followJob(j, tr) })
+	go finishUpgrade(j.Kind, j.Target, j.Names, func(tr *aptTracker) int { return followJob(j, tr.take) })
+}
+
+func sideJobPath() string { return filepath.Join("data", "side-job.json") }
+
+func saveSideJob(j *aptJob) {
+	_ = os.MkdirAll("data", 0700)
+	if b, err := json.Marshal(j); err == nil {
+		_ = os.WriteFile(sideJobPath(), b, 0600)
+	}
+}
+
+func clearSideJob() { _ = os.Remove(sideJobPath()) }
+
+func loadSideJob() *aptJob {
+	b, err := os.ReadFile(sideJobPath())
+	if err != nil {
+		return nil
+	}
+	var j aptJob
+	if json.Unmarshal(b, &j) != nil || j.Unit == "" || !strings.HasPrefix(j.Log, hostJobDir+"/") || !strings.HasPrefix(j.RC, hostJobDir+"/") {
+		clearSideJob()
+		return nil
+	}
+	return &j
+}
+
+// runHostSurviving runs cmd on the host. On systemd it is a transient unit, so
+// a Docker restart does not kill dpkg or snap halfway. The apt job file is
+// left alone.
+func runHostSurviving(cmd []string, label string) int {
+	addLog("$ " + label)
+	if canDetach() {
+		if rc, ok := runDetachedSide(cmd); ok {
+			return rc
+		}
+		addLog("systemd-run failed — running the command directly")
+	}
+	return runCmd(cmd)
+}
+
+func runDetachedSide(cmd []string) (int, bool) {
+	id := strconv.FormatInt(time.Now().UnixNano(), 36)
+	j := aptJob{
+		Unit:    "ubuntu-update-side-" + id,
+		Log:     hostJobDir + "/" + id + ".log",
+		RC:      hostJobDir + "/" + id + ".rc",
+		Kind:    "side",
+		Started: time.Now().Unix(),
+	}
+	if out, err := runHost([]string{"mkdir", "-p", "-m", "0700", hostJobDir}); err != nil {
+		addLog("Error: " + strings.TrimSpace(out))
+		return 0, false
+	}
+	script := `"$@" >` + j.Log + ` 2>&1; echo $? >` + j.RC + `.tmp; mv ` + j.RC + `.tmp ` + j.RC
+	start := append([]string{"systemd-run", "--unit=" + j.Unit, "--collect", "--quiet",
+		"--description=Ubuntu Update: host job", "--property=KillMode=process",
+		"--", "sh", "-c", script, "sh"}, cmd...)
+	saveSideJob(&j)
+	if out, err := runHost(start); err != nil {
+		clearSideJob()
+		addLog("Error: " + strings.TrimSpace(out))
+		return 0, false
+	}
+	rc := followJob(&j, func(line string) {
+		if strings.TrimSpace(line) != "" {
+			addLog(line)
+		}
+	})
+	return rc, true
+}
+
+// resumeSideJob reattaches a cleanup / snap / service job that outlived a
+// container restart. It does not re-run the command.
+func resumeSideJob() {
+	j := loadSideJob()
+	if j == nil {
+		return
+	}
+	if !hostMode {
+		clearSideJob()
+		return
+	}
+	mu.Lock()
+	if state.Updating {
+		mu.Unlock()
+		return
+	}
+	state.Updating = true
+	state.UpdatingPkg = "services"
+	state.Progress = &Progress{Active: true, Kind: "services", Stage: "install", Percent: 40, StartedAt: j.Started}
+	mu.Unlock()
+	addLog("Reattached to a host job started before the restart (" + j.Unit + ").")
+	go func() {
+		rc := followJob(j, func(line string) {
+			if strings.TrimSpace(line) != "" {
+				addLog(line)
+			}
+		})
+		mu.Lock()
+		if p := state.Progress; p != nil {
+			p.Active = false
+			p.FinishedAt = time.Now().Unix()
+			if rc == 0 {
+				p.Stage, p.Percent = "done", 100
+			} else {
+				p.Stage = "failed"
+			}
+		}
+		state.Updating = false
+		state.UpdatingPkg = ""
+		mu.Unlock()
+		saveState()
+		go getSystemInfo()
+	}()
 }
 
 // dpkgInterrupted: dpkg stopped half-way (pending files in /var/lib/dpkg/updates,
