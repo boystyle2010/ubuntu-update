@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.8.2] - 2026-12-21
+
 ### Added
 - Livepatch has a Check button. It shows whether a new patch is ready, a patch is being applied, or there is nothing to apply.
 
