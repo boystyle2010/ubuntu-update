@@ -22,6 +22,7 @@ type Progress struct {
 	Total      int            `json:"total"`               // files to download
 	Size       string         `json:"size,omitempty"`      // "12.3 MB" to download
 	Count      int            `json:"count"`               // packages asked for
+	Units      []string       `json:"units,omitempty"`     // services a restart job is bringing back
 	FailedAt   string         `json:"failed_at,omitempty"` // stage reached when it failed
 	StartedAt  int64          `json:"started_at"`
 	FinishedAt int64          `json:"finished_at,omitempty"`

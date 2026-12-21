@@ -65,6 +65,37 @@ function stepState(step, p) {
   return 'todo';
 }
 
+function progStepLi(st, label, det) {
+  const icon = st === 'done' ? `<span class="prog-dot ok">${uiIcon('check', 'h-3.5 w-3.5')}</span>`
+    : st === 'current' ? `<span class="prog-dot cur">${spinner().replace('h-4 w-4', 'h-3.5 w-3.5')}</span>`
+    : st === 'failed' ? `<span class="prog-dot bad">${uiIcon('close', 'h-3.5 w-3.5')}</span>`
+    : `<span class="prog-dot"></span>`;
+  return `<li class="prog-step ${st}">${icon}<span class="min-w-0 flex-1 truncate">${esc(label)}</span>${det ? `<span class="muted max-w-[48%] truncate text-[.72rem]">${esc(det)}</span>` : ''}</li>`;
+}
+
+function svcName(u) { return String(u || '').replace(/\.service$/, ''); }
+
+// Restart does not download or install. It restarts the services needrestart
+// listed, then they come back. The machine is not rebooted.
+function serviceStepsHtml(p) {
+  const units = p.units || [];
+  const done = p.stage === 'done';
+  const failed = p.stage === 'failed';
+  const n = units.length || p.count || 0;
+  const rows = [progStepLi('done', t('prog_svc_found'), n ? String(n) : '')];
+  const st = done ? 'done' : failed ? 'failed' : 'current';
+  if (units.length && units.length <= 6) {
+    units.forEach(u => rows.push(progStepLi(st, svcName(u), '')));
+  } else {
+    const names = units.map(svcName);
+    const shown = names.slice(0, 3).join(', ');
+    const det = names.length > 3 ? shown + ' +' + (names.length - 3) : shown;
+    rows.push(progStepLi(st, t('prog_svc_restart'), det));
+  }
+  rows.push(progStepLi(done ? 'done' : 'todo', t('prog_svc_online'), done ? t('prog_svc_noreboot') : ''));
+  return rows.join('');
+}
+
 function stepDetail(step, p) {
   if (step === 'download') {
     const parts = [];
@@ -85,7 +116,9 @@ function progResultHtml(p) {
     const tone = lp && r.outcome === 'none' ? 't-gray' : lp && (r.outcome === 'available' || r.outcome === 'pending' || r.outcome === 'unsupported') ? 't-amber' : 't-green';
     const icon = tone === 't-amber' ? 'warn' : tone === 't-gray' ? 'info' : 'check';
     const subKey = lp && r.outcome ? 'lp_out_' + r.outcome + '_sub' : '';
-    const sub = subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'));
+    const sub = p.kind === 'services'
+      ? tf('prog_svc_back', { n: (p.units && p.units.length) || p.count || 0 })
+      : (subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors')));
     return `<div class="tile mt-4 p-3.5">
       <div class="flex items-center gap-3"><span class="app-tile ${tone}">${tone === 't-amber' ? DLG_ICONS.warn : uiIcon(icon, '')}</span>
         <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : lp ? lpOutcomeTitle(p) : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
@@ -94,6 +127,14 @@ function progResultHtml(p) {
         <span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="h-5 w-5 shrink-0" ')}</span>
         <span class="min-w-0 flex-1 text-[.8rem] font-semibold">${esc(t('prog_reboot_needed'))}</span>
         <button onclick="closeProgress();rebootHost()" class="btn btn-warn shrink-0 px-3 py-1.5 text-[.76rem]">${esc(t('reboot_btn'))}</button></div>` : ''}
+    </div>`;
+  }
+  if (p.kind === 'services') {
+    return `<div class="tile mt-4 p-3.5">
+      <div class="flex items-center gap-3"><span class="app-tile t-red">${DLG_ICONS.warn}</span>
+        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(t('prog_title_svc_failed'))}</b>
+        <small class="muted block text-[.76rem] leading-snug">${esc(t('prog_hint_svc'))}</small></div></div>
+      ${r.error_line ? `<pre class="mt-2.5 max-h-24 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
     </div>`;
   }
   const code = PROG_HINTS.includes(r.error_code) ? r.error_code : 'generic';
@@ -125,25 +166,23 @@ function renderProgress() {
   const active = !!p.active;
   const failed = p.stage === 'failed';
   const pct = failed ? p.percent : (p.stage === 'done' ? 100 : p.percent || 0);
+  const svc = p.kind === 'services';
   const title = active
     ? (p.kind === 'repair' ? t('prog_title_repair')
       : p.kind === 'one' ? tf('prog_title_one', { pkg: p.target })
       : p.kind === 'security' ? t('prog_title_sec')
       : p.kind === 'auto' ? t('prog_title_auto')
       : p.kind === 'snaps' ? (p.target && p.target !== 'all snaps' ? tf('prog_title_snap', { name: p.target }) : t('prog_title_snaps'))
-      : p.kind === 'services' ? t('prog_title_services')
+      : svc ? t('prog_title_services')
       : p.kind === 'livepatch' ? (p.target === 'enable' ? t('prog_title_lp_enable') : t('prog_title_lp_refresh'))
       : tf('prog_title_all', { n: p.count || 0 }))
-    : (failed ? t('prog_title_failed') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : t('prog_title_done'));
+    : (svc ? (failed ? t('prog_title_svc_failed') : t('prog_services_done'))
+      : failed ? t('prog_title_failed') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : t('prog_title_done'));
   const elapsed = (p.finished_at || progNow()) - p.started_at;
-  const steps = PROG_STEPS.map(step => {
+  const steps = svc ? serviceStepsHtml(p) : PROG_STEPS.map(step => {
     const st = stepState(step, p);
-    const icon = st === 'done' ? `<span class="prog-dot ok">${uiIcon('check', 'h-3.5 w-3.5')}</span>`
-      : st === 'current' ? `<span class="prog-dot cur">${spinner().replace('h-4 w-4', 'h-3.5 w-3.5')}</span>`
-      : st === 'failed' ? `<span class="prog-dot bad">${uiIcon('close', 'h-3.5 w-3.5')}</span>`
-      : `<span class="prog-dot"></span>`;
     const det = stepDetail(step, p);
-    return `<li class="prog-step ${st}">${icon}<span class="min-w-0 flex-1 truncate">${esc(t('prog_step_' + step))}</span>${det ? `<span class="muted max-w-[45%] truncate font-mono text-[.72rem]">${esc(det)}</span>` : ''}</li>`;
+    return progStepLi(st, t('prog_step_' + step), det);
   }).join('');
   const log = (current.log || []).slice(-60).join('\n');
   // Build the dialog once and only swap its content when something changed:
@@ -155,12 +194,13 @@ function renderProgress() {
     dlg = wrap.firstElementChild;
   }
   const o = !active && p.result ? p.result.outcome : '';
-  const headTone = failed ? 't-red' : active ? 't-accent' : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending' || o === 'unsupported') ? 't-amber' : 't-green');
+  const headTone = failed ? 't-red' : active ? (svc ? 't-amber' : 't-accent') : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending' || o === 'unsupported') ? 't-amber' : 't-green');
+  const headIcon = svc ? uiIcon('power', '') : (failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update);
   const html = `
     <div class="flex items-center gap-3">
-      <span class="app-tile ${headTone}">${failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update}</span>
+      <span class="app-tile ${headTone}">${headIcon}</span>
       <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
-        <p class="muted text-[.74rem]"><span id="progElapsed"></span>${p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
+        <p class="muted text-[.74rem]"><span id="progElapsed"></span>${!svc && p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
       <button onclick="closeProgress()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>
     </div>
     <div class="mt-4 flex items-center gap-3">
@@ -175,7 +215,7 @@ function renderProgress() {
       <button onclick="progShowLog=!progShowLog;renderProgress()" class="btn btn-soft gap-1.5 py-2.5 text-[.84rem]">${uiIcon('terminal', 'h-4 w-4')}${esc(progShowLog ? t('prog_hide_log') : t('prog_show_log'))}</button>
       <button onclick="closeProgress()" class="btn ${active ? 'glass-ctl' : 'btn-accent'} py-2.5 text-[.84rem]">${esc(active ? t('prog_background') : t('close'))}</button>
     </div>
-    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('prog_bg_note'))}</p>` : ''}`;
+    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(svc ? t('prog_bg_note_svc') : t('prog_bg_note'))}</p>` : ''}`;
   if (dlg._html !== html) {
     const oldLog = document.getElementById('progLog');
     const stick = !oldLog || oldLog.scrollTop + oldLog.clientHeight >= oldLog.scrollHeight - 24;

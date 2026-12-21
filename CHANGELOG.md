@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+
 ## 0.8.6
 _Released: 2026-12-21_
 

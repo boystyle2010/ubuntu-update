@@ -355,6 +355,9 @@ func resumeSideJob() {
 	state.Updating = true
 	state.UpdatingPkg = kind
 	state.Progress = &Progress{Active: true, Kind: kind, Stage: "install", Percent: 40, StartedAt: j.Started}
+	if kind == "services" {
+		state.Progress.Stage = "restart"
+	}
 	mu.Unlock()
 	addLog("Reattached to a host job started before the restart (" + j.Unit + ").")
 	go func() {
