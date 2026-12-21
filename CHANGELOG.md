@@ -23,9 +23,23 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Fixed
-- The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
-- Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+## 0.8.6
+_Released: 2026-12-21_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.5` ➡️ **`v0.8.6`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.6` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
 
 ## [v0.8.4] - 2026-12-21
 
