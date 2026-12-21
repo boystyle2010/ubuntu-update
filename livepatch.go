@@ -19,10 +19,13 @@ import (
 // LivepatchInfo is the safe slice of `canonical-livepatch status` shown in
 // the UI. Kernel version, patch state, patch version, check-in. Nothing else.
 type LivepatchInfo struct {
-	PatchState string `json:"patch_state,omitempty"` // applied | none | pending
+	PatchState string `json:"patch_state,omitempty"` // applied | none | pending | available | unsupported
 	Version    string `json:"version,omitempty"`
 	Kernel     string `json:"kernel,omitempty"`
-	Check      string `json:"check,omitempty"` // succeeded | failed
+	Check      string `json:"check,omitempty"`       // succeeded | failed
+	Detail     string `json:"detail,omitempty"`      // patch-state sentence, secrets removed
+	KernelNote string `json:"kernel_note,omitempty"` // kernel-state sentence
+	Checked    string `json:"checked,omitempty"`     // last check, short
 }
 
 const livepatchPath = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
@@ -32,6 +35,7 @@ var (
 	lpVerRe    = regexp.MustCompile(`^[0-9][0-9A-Za-z.+~_-]{0,32}$`)
 	lpSecretRe = regexp.MustCompile(`(?i)(token|secret|password|machine[-_ ]?key|contract|bearer|authorization)`)
 	lpBlobRe   = regexp.MustCompile(`[A-Za-z0-9+/=_-]{40,}`)
+	ansiRe     = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 )
 
 func redactSecrets(line string) string {
@@ -68,6 +72,9 @@ func classifyPatchState(v string) string {
 		strings.Contains(low, "no patch"), strings.Contains(low, "no update"),
 		strings.Contains(low, "not available"):
 		return "none"
+	case strings.Contains(low, "not covered"), strings.Contains(low, "not supported"),
+		strings.Contains(low, "unsupported"), strings.Contains(low, "cannot be"):
+		return "unsupported"
 	case strings.Contains(low, "download"), strings.Contains(low, "not yet inserted"),
 		strings.Contains(low, "unapplied"):
 		return "available"
@@ -82,12 +89,12 @@ func classifyPatchState(v string) string {
 }
 
 func parseLivepatchInfo(raw string) LivepatchInfo {
-	raw = strings.TrimSpace(raw)
+	raw = strings.TrimSpace(ansiRe.ReplaceAllString(raw, ""))
 	if raw == "" {
 		return LivepatchInfo{}
 	}
-	if strings.HasPrefix(raw, "{") {
-		if info, ok := parseLivepatchInfoJSON(raw); ok {
+	if i := strings.IndexByte(raw, '{'); i >= 0 {
+		if info, ok := parseLivepatchInfoJSON(raw[i:]); ok {
 			return info
 		}
 	}
@@ -100,20 +107,32 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 		if !ok {
 			continue
 		}
-		k = strings.ToLower(strings.TrimSpace(k))
-		v = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(v), "✓✔ "))
+		k = strings.Trim(strings.ToLower(strings.TrimSpace(k)), `"'`)
+		v = strings.Trim(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(v), "✓✔✗✘⚠⧗ ")), `"`)
 		switch k {
 		case "kernel":
 			if lpKernelRe.MatchString(v) {
 				info.Kernel = v
 			}
 		case "patch state", "patchstate":
-			info.PatchState = classifyPatchState(v)
+			if s := classifyPatchState(v); info.PatchState != "unsupported" {
+				info.PatchState = s
+			}
+			if strings.Contains(v, " ") {
+				info.Detail = cleanProDetail(v)
+			}
 		case "patch version", "version":
 			if info.Version == "" && lpVerRe.MatchString(v) {
 				info.Version = v
 			}
-		case "server check-in":
+		case "kernel state", "kernelstate":
+			info.KernelNote = cleanProDetail(v)
+			if s := classifyPatchState(v); s == "unsupported" || info.PatchState == "" {
+				info.PatchState = s
+			}
+		case "last check", "last-check":
+			info.Checked = cleanProDetail(v)
+		case "server check-in", "server checkin":
 			low := strings.ToLower(v)
 			switch {
 			case strings.Contains(low, "succeeded"), strings.Contains(low, "success"):
@@ -290,7 +309,11 @@ func handleLivepatch(w http.ResponseWriter, r *http.Request) {
 	if in.Action == "check" {
 		info := parseLivepatchInfo(lpRaw)
 		audit(sessionUser(r), "livepatch_check", info.PatchState, clientIP(r))
-		writeJSON(w, map[string]any{"ok": true, "patch_state": info.PatchState, "version": info.Version, "check": info.Check, "kernel": info.Kernel})
+		writeJSON(w, map[string]any{
+			"ok": true, "patch_state": info.PatchState, "version": info.Version,
+			"check": info.Check, "kernel": info.Kernel, "detail": info.Detail,
+			"kernel_note": info.KernelNote, "checked": info.Checked,
+		})
 		return
 	}
 	if !startUpgrade("livepatch", in.Action, 1) {

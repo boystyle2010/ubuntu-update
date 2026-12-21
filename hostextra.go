@@ -106,6 +106,8 @@ func parseProStatus(raw string) ProStatus {
 			Status   string          `json:"status"`
 			Details  string          `json:"status_details"`
 			DetailsH string          `json:"status-details"`
+			DetailsC string          `json:"statusDetails"`
+			Override string          `json:"description_override"`
 			Warning  json.RawMessage `json:"warning"`
 		}
 		if json.Unmarshal(rawSvc, &s) != nil || !want[s.Name] {
@@ -117,14 +119,14 @@ func parseProStatus(raw string) ProStatus {
 		}
 		svc := ProSvc{Name: s.Name, Status: st}
 		if st == "warning" {
-			msg := s.Details
-			if msg == "" {
-				msg = s.DetailsH
+			best := ""
+			for _, c := range []string{warningText(s.Warning), s.Override, s.Details, s.DetailsH, s.DetailsC} {
+				c = cleanProDetail(c)
+				if len([]rune(c)) > len([]rune(best)) {
+					best = c
+				}
 			}
-			if msg == "" {
-				msg = warningText(s.Warning)
-			}
-			svc.Detail = cleanProDetail(msg)
+			svc.Detail = best
 		}
 		out.Services = append(out.Services, svc)
 	}
@@ -167,7 +169,15 @@ func proStatusRaw() string {
 }
 
 func livepatchRaw() string {
-	return runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v canonical-livepatch >/dev/null 2>&1 && (canonical-livepatch status 2>&1 | head -40) || true"})
+	// JSON when the client supports it, otherwise the human status. A non-zero
+	// exit still has the text we need (kernel not covered exits 1).
+	return runOutput([]string{"sh", "-c", `PATH=$PATH:/snap/bin
+command -v canonical-livepatch >/dev/null 2>&1 || exit 0
+out=$(canonical-livepatch status --format json 2>&1 | head -c 16000 || true)
+case $out in
+*'{'*) printf '%s\n' "$out" ;;
+*) canonical-livepatch status 2>&1 | head -c 8000 || true ;;
+esac`})
 }
 
 func collectNeedrestart() (bool, []string) {

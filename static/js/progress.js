@@ -82,7 +82,7 @@ function progResultHtml(p) {
   const r = p.result || {};
   if (r.ok) {
     const lp = p.kind === 'livepatch';
-    const tone = lp && r.outcome === 'none' ? 't-gray' : lp && (r.outcome === 'available' || r.outcome === 'pending') ? 't-amber' : 't-green';
+    const tone = lp && r.outcome === 'none' ? 't-gray' : lp && (r.outcome === 'available' || r.outcome === 'pending' || r.outcome === 'unsupported') ? 't-amber' : 't-green';
     const icon = tone === 't-amber' ? 'warn' : tone === 't-gray' ? 'info' : 'check';
     const subKey = lp && r.outcome ? 'lp_out_' + r.outcome + '_sub' : '';
     const sub = subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'));
@@ -155,7 +155,7 @@ function renderProgress() {
     dlg = wrap.firstElementChild;
   }
   const o = !active && p.result ? p.result.outcome : '';
-  const headTone = failed ? 't-red' : active ? 't-accent' : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending') ? 't-amber' : 't-green');
+  const headTone = failed ? 't-red' : active ? 't-accent' : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending' || o === 'unsupported') ? 't-amber' : 't-green');
   const html = `
     <div class="flex items-center gap-3">
       <span class="app-tile ${headTone}">${failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update}</span>

@@ -400,7 +400,7 @@ function livepatchActions(b) {
   const attached = !!(b.pro && b.pro.attached);
   if (b.livepatch === 'on') {
     const st = (b.livepatch_info && b.livepatch_info.patch_state) || '';
-    const badge = st ? `<div class="mb-2 flex justify-end"><span class="badge ${st === 'available' || st === 'pending' ? 'b-warn' : st === 'none' ? 'b-gray' : 'b-ok'}">${esc(t('lp_out_' + st))}</span></div>` : '';
+    const badge = st ? `<div class="mb-2 flex justify-end"><span class="badge ${st === 'available' || st === 'pending' || st === 'unsupported' ? 'b-warn' : st === 'none' ? 'b-gray' : 'b-ok'}">${esc(t('lp_out_' + st))}</span></div>` : '';
     return `<div class="px-3 pb-3">${badge}<div class="grid grid-cols-2 gap-2">
       <button onclick="livepatchCheckUI()" class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('lp_check_btn'))}</button>
       <button onclick="livepatchRefreshUI()" class="btn btn-accent py-2.5 text-[.84rem]">${esc(t('lp_refresh_btn'))}</button></div>
