@@ -275,8 +275,12 @@ func TestLivepatchCommandAndStatus(t *testing.T) {
 		t.Fatal("apt should not redact")
 	}
 	none := "patch state: no live kernel patches available for kernel 7.0.0-48-generic\n"
-	if got := parseLivepatchInfo(none); got.PatchState != "none" {
+	if got := parseLivepatchInfo(none); got.PatchState != "none" || !strings.Contains(got.Detail, "no live") {
 		t.Fatalf("no patches: %+v", got)
+	}
+	covered := "kernel: 7.0.0-48-generic\nkernel state: ✗ kernel 7.0.0-48-generic is not covered by Livepatch\npatch state: ✓ no live kernel patches available for kernel 7.0.0-48-generic\nserver check-in: succeeded\nlast check: 2 minutes ago\n"
+	if got := parseLivepatchInfo(covered); got.Kernel != "7.0.0-48-generic" || got.PatchState != "unsupported" || got.Check != "succeeded" || got.Checked != "2 minutes ago" || !strings.Contains(got.KernelNote, "not covered") {
+		t.Fatalf("not covered: %+v", got)
 	}
 	yaml := "patchState: nothing-to-apply\nversion: \"\"\n"
 	if got := parseLivepatchInfo(yaml); got.PatchState != "none" {
