@@ -1,13 +1,14 @@
-/* terminal.js — root shell on the host in the browser (xterm.js, loaded on
-   first open). Output: Server-Sent Events; keys / size: POST. Quick commands are
-   only inserted (never run); the mobile key bar sends Esc, Tab, Ctrl+C, arrows. */
+/* terminal.js — shell on the host in the browser (xterm.js, loaded on first
+   open). The session starts as the machine's normal user. Root is a separate
+   session and asks for the password again. Output: Server-Sent Events; keys /
+   size: POST. Quick commands are only inserted (never run). */
 
-let termState = { info: null, id: '', term: null, fit: null, es: null, seq: 0, ended: false, queue: '', sending: false, size: '' };
+let termState = { info: null, id: '', root: false, login: '', term: null, fit: null, es: null, seq: 0, ended: false, queue: '', sending: false, size: '' };
 
 const TERM_QUICK = [
   { c: 'apt list --upgradable', k: 'tq_upgradable' },
-  { c: 'dpkg --configure -a', k: 'tq_dpkg' },
-  { c: 'apt-get -f install -y', k: 'tq_fix' },
+  { c: 'dpkg --configure -a', k: 'tq_dpkg', root: true },
+  { c: 'apt-get -f install -y', k: 'tq_fix', root: true },
   { c: 'df -h', k: 'tq_df' },
   { c: 'free -h', k: 'tq_free' },
   { c: 'uptime', k: 'tq_uptime' },
@@ -75,10 +76,17 @@ async function openTerminal(insert) {
 
 function termHead() {
   const host = termState.info ? termState.info.host : current.mode_code === 'host';
-  return `<button onclick="closeTerminal()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('back', 'rb-ic')}</button>
+  const root = !!termState.root;
+  const who = root ? 'ROOT' : (termState.login || (termState.info && termState.info.login_user) || t('term_user'));
+  const hostName = host ? (current.host || '').split(/\s+[—–-]\s+/)[0] : t('term_container');
+  const rootBtn = termState.id && termState.info && termState.info.enabled
+    ? `<button onclick="termToggleRoot()" class="btn ${root ? 'btn-soft' : 'btn-warn'} shrink-0 px-2.5 py-2 text-[.74rem]" data-term-root>${esc(root ? t('term_drop_root') : t('term_as_root'))}</button>`
+    : '';
+  return `<button onclick="closeTerminal()" class="round-btn sm shrink-0" aria-label="${esc(t('close'))}">${uiIcon('back', 'rb-ic')}</button>
     <div class="min-w-0 flex-1"><h3 class="truncate text-[1rem] font-bold">${esc(t('term_title'))}</h3>
-      <p class="muted truncate text-[.7rem]"><span class="badge ${host ? 'b-bad' : 'b-warn'} !px-1.5 !py-0 !text-[.6rem]">ROOT</span> ${esc(host ? (current.host || '').split(/\s+[—–-]\s+/)[0] : t('term_container'))}</p></div>
-    ${termState.info && termState.info.enabled ? `<button onclick="termAnalyze()" class="btn btn-soft gap-1.5 px-3 py-2 text-[.78rem]" data-term-fix>${uiIcon('diagnose', 'h-4 w-4')}<span>${esc(t('fix_btn'))}</span></button>` : ''}`;
+      <p class="muted flex items-center gap-1.5 text-[.7rem]"><span class="badge ${root ? 'b-bad' : 'b-ok'} !px-1.5 !py-0 !text-[.6rem]">${esc(who)}</span><span class="truncate">${esc(hostName)}</span></p></div>
+    ${rootBtn}
+    ${termState.info && termState.info.enabled ? `<button onclick="termAnalyze()" class="btn btn-soft shrink-0 gap-1.5 px-2.5 py-2 text-[.78rem]" data-term-fix>${uiIcon('diagnose', 'h-4 w-4')}<span>${esc(t('fix_btn'))}</span></button>` : ''}`;
 }
 
 function renderTerminal() {
@@ -107,6 +115,7 @@ function termOffHtml(i) {
       <div class="min-w-0 flex-1"><b class="block text-[.95rem]">${esc(t('term_off_title'))}</b><small class="muted text-[.74rem]">${esc(t('term_off_sub'))}</small></div></div>
     <ul class="mt-3 space-y-1.5 text-[.8rem] leading-relaxed">
       <li class="flex gap-2"><span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="mt-0.5 h-4 w-4 shrink-0" ')}</span><span>${esc(t('term_warn_1'))}</span></li>
+      <li class="flex gap-2"><span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="mt-0.5 h-4 w-4 shrink-0" ')}</span><span>${esc(t('term_warn_4'))}</span></li>
       <li class="flex gap-2"><span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="mt-0.5 h-4 w-4 shrink-0" ')}</span><span>${esc(t('term_warn_2'))}</span></li>
       <li class="flex gap-2"><span class="text-emerald-500">${uiIcon('check', 'mt-0.5 h-4 w-4 shrink-0')}</span><span>${esc(t('term_warn_3'))}</span></li>
     </ul>
@@ -130,7 +139,8 @@ async function termEnable(on) {
   if (typeof renderSettings === 'function' && isSettingsOpen()) renderSettings();
 }
 
-async function termStart(insert) {
+async function termStart(insert, opts) {
+  opts = opts || {};
   try { await loadXterm(); } catch (e) { showToast(t('term_load_failed')); return; }
   const view = document.getElementById('termView');
   if (!view) return;
@@ -151,18 +161,40 @@ async function termStart(insert) {
   term.onResize(() => termSendSize());
   termState._ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) { /* ignore */ } });
   termState._ro.observe(view);
-  // Reuse this tab's shell after a reload / reopen.
-  let id = sessionStorage.getItem('uu_term_id') || '';
+  // Reuse this tab's shell after a reload / reopen. A new session is the user,
+  // unless this call already asked for root and sent the password.
+  let id = opts.forceNew ? '' : (sessionStorage.getItem('uu_term_id') || '');
   if (id && !(termState.info.sessions || []).some(s => s.id === id)) id = '';
   if (!id) {
-    const r = await apiFetch('/api/terminal/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cols: term.cols, rows: term.rows }) });
-    const j = await r.json().catch(() => ({}));
-    if (!j.ok) { term.writeln('\r\n' + t(j.error === 'too_many' ? 'term_too_many' : 'term_start_failed') + (j.detail ? ' (' + j.detail + ')' : '')); return; }
+    let root = !!opts.root, password = opts.password || '';
+    let j = {};
+    for (;;) {
+      const r = await apiFetch('/api/terminal/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cols: term.cols, rows: term.rows, root, password }) });
+      j = await r.json().catch(() => ({}));
+      if (j.ok) break;
+      if (j.error === 'no_user' && !root) {
+        const pw = await uiPassword({ title: t('term_root_q'), message: t('err_no_user'), confirm: t('term_as_root') });
+        if (!pw) { term.writeln('\r\n' + t('err_no_user')); return; }
+        root = true; password = pw;
+        continue;
+      }
+      toastAuth(j);
+      term.writeln('\r\n' + t(j.error === 'too_many' ? 'term_too_many' : 'term_start_failed') + (j.detail && j.error === 'start_failed' ? ' (' + j.detail + ')' : ''));
+      return;
+    }
     id = j.id;
     sessionStorage.setItem('uu_term_id', id);
     termState.seq = 0;
+    termState.root = !!j.root;
+    termState.login = j.login || '';
+  } else {
+    const s = (termState.info.sessions || []).find(x => x.id === id) || {};
+    termState.root = !!s.root;
+    termState.login = s.login || '';
   }
   termState.id = id;
+  const head = document.querySelector('#termScreen .term-head');
+  if (head) head.innerHTML = termHead();
   termConnect(0);
   termSendSize();
   term.focus();
@@ -199,9 +231,25 @@ function termEnded() {
 async function termRestart() {
   termTeardown(false);
   sessionStorage.removeItem('uu_term_id');
+  termState.root = false;
+  termState.login = '';
   await termLoadInfo();
   renderTerminal();
-  if (termState.info.enabled) await termStart();
+  if (termState.info.enabled) await termStart(null, { forceNew: true });
+}
+
+async function termToggleRoot() {
+  const want = !termState.root;
+  let password = '';
+  if (want) {
+    password = await uiPassword({ title: t('term_root_q'), message: t('term_root_msg'), confirm: t('term_as_root') });
+    if (!password) return;
+  }
+  termTeardown(true);
+  sessionStorage.removeItem('uu_term_id');
+  await termLoadInfo();
+  renderTerminal();
+  if (termState.info && termState.info.enabled) await termStart(null, { root: want, password, forceNew: true });
 }
 
 function termSend(d) {
@@ -231,7 +279,11 @@ function termSendSize() {
 }
 
 function termKey(n) { const k = TERM_KEYS[n]; if (k) termSend(k.s); if (termState.term) termState.term.focus(); }
-function termQuick(n) { const q = TERM_QUICK[n]; if (q) termInsertText(q.c); }
+function termQuick(n) {
+  const q = TERM_QUICK[n];
+  if (!q) return;
+  termInsertText(q.root && !termState.root ? 'sudo ' + q.c : q.c);
+}
 // Insert text at the prompt without Enter: the user checks it and runs it.
 function termInsertText(cmd) {
   if (!termState.term) return;
@@ -267,7 +319,7 @@ function termTeardown(kill) {
     apiFetch('/api/terminal/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: termState.id }) }).catch(() => {});
     sessionStorage.removeItem('uu_term_id');
   }
-  termState.id = ''; termState.size = ''; termState.queue = '';
+  termState.id = ''; termState.size = ''; termState.queue = ''; termState.root = false; termState.login = '';
 }
 
 // Closing keeps the shell running (reopen = same session) — like a tab.

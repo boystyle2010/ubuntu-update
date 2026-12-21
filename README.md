@@ -34,7 +34,7 @@
 - **Host Mode via `nsenter`:** Runs `apt-get` directly on the real Ubuntu Server host from inside a lightweight Go container.
 - **Update progress, schedule & notifications:** Live apt progress panel, scheduled security / full updates with optional restart window, ntfy / Telegram / Gotify / Webhook / Web Push notifications.
 - **Plays well with the host's own apt:** waits for unattended-upgrades instead of failing on the apt lock, stops a hung `apt-get update` after 10 minutes, and respects Ubuntu's phased updates (marked "Phased", skipped by Update All and schedules unless you opt in).
-- **Terminal & fix assistant:** Optional root shell on the host in the browser (off by default, password to enable) with quick commands, plus a free offline assistant that explains common apt / dpkg errors and suggests fixes. One-tap repair of an interrupted dpkg.
+- **Terminal & fix assistant:** Optional shell on the host in the browser (off by default, password to enable). It starts as the machine's normal user; a root session asks for the password again. Quick commands, plus a free offline assistant that explains common apt / dpkg errors and suggests fixes. One-tap repair of an interrupted dpkg.
 - **Services, snaps and a snapshot:** needrestart lists services to restart without a full reboot; pending snaps can be refreshed one or all; an optional snapshot (Timeshift, btrfs or zfs, off by default) runs before an upgrade and stops the upgrade if it fails.
 - **Ubuntu Pro and Livepatch:** esm-infra, esm-apps and Livepatch status are shown. The app never attaches a machine and never accepts an Ubuntu Pro token. If the machine is already attached, Livepatch can be turned on here; if it is already on, pending patches can be applied.
 - **Sample password is locked down:** while `UPDATE_GUI_PASSWORD` is still the public sample, host-changing actions are refused. Changing the password also clears the Home OS link code. Creating a Home OS code or an API token asks for the password again. Notification and Web Push URLs cannot point at link-local addresses (including the cloud metadata address).
@@ -88,7 +88,7 @@ Returns JSON with `updates`, `security`, `held`, `reboot_required`, `last_check`
 Because Host Mode requires `privileged: true` and `pid: host`, anyone authenticated to the Web UI can update or reboot the Ubuntu host.
 - Always set a strong `UPDATE_GUI_PASSWORD`.
 - Expose port `5000` on **LAN or VPN (Tailscale / WireGuard)** only — never directly to the public Internet.
-- The Terminal (Settings → Terminal) is a root shell on the host. Keep it off unless you need it, and turn on 2FA when you use it.
+- The Terminal (Settings → Terminal) starts as the machine's normal user. A root session needs the password again. Keep it off unless you need it, and turn on 2FA when you use it.
 
 ## Project Structure
 
