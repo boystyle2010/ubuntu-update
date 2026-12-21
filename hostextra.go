@@ -290,14 +290,14 @@ func handleRestartServices(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": "busy"})
 		return
 	}
-	markSideRunning()
+	markServiceRestart(units)
 	cmd := append([]string{"systemctl", "restart", "--"}, units...)
 	audit(sessionUser(r), "restart_services", fmt.Sprintf("%d", len(units)), clientIP(r))
 	go finishSideJob("restart_services", fmt.Sprintf("%d", len(units)), cmd)
 	writeJSON(w, map[string]any{"ok": true, "restarted": len(units)})
 }
 
-// markSideRunning moves a snap / service job off the "prepare" step. There is
+// markSideRunning moves a snap job off the "prepare" step. There is
 // no apt status pipe for these commands.
 func markSideRunning() {
 	mu.Lock()
@@ -308,6 +308,22 @@ func markSideRunning() {
 		}
 	}
 	mu.Unlock()
+}
+
+// markServiceRestart records the units systemctl is about to restart.
+// The panel lists those services. It does not pretend to download or install.
+func markServiceRestart(units []string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if p := state.Progress; p != nil {
+		p.Units = append([]string(nil), units...)
+		p.Stage = "restart"
+		p.Total = len(units)
+		p.Count = len(units)
+		if p.Percent < 40 {
+			p.Percent = 40
+		}
+	}
 }
 
 // ---------- snapshot before an upgrade ----------
