@@ -1,11 +1,14 @@
 package main
 
-// Terminal: a root shell on the host in the browser (xterm.js).
+// Terminal: a shell on the host in the browser (xterm.js).
 //
-// Output goes to the browser as Server-Sent Events (works through the Home OS
-// proxy, no WebSocket library needed); keys and resizes come back as POSTs.
-// Off by default; turning it on asks for the password again. Only a signed-in
-// browser session can use it (never an API token), and only when sign-in is on.
+// The shell starts as the machine's normal login user, not root. A root shell
+// is a separate session and starts only after the current password is entered
+// again. Output goes to the browser as Server-Sent Events (works through the
+// Home OS proxy, no WebSocket library needed); keys and resizes come back as
+// POSTs. Off by default; turning it on asks for the password again. Only a
+// signed-in browser session can use it (never an API token), and only when
+// sign-in is on.
 
 import (
 	"encoding/base64"
@@ -16,7 +19,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -31,7 +36,9 @@ const (
 
 type termSession struct {
 	ID      string
-	User    string
+	User    string // Ubuntu Update account that opened it
+	Login   string // Unix account the shell runs as ("root" when elevated)
+	Root    bool
 	Started time.Time
 	ptmx    *os.File
 	cmd     *exec.Cmd
@@ -117,16 +124,120 @@ func setWinsize(f *os.File, cols, rows int) {
 	_ = ioctl(f.Fd(), syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&ws)))
 }
 
-// shellCmd: a login shell as root on the host (host mode), or in this container.
-func shellCmd() []string {
-	sh := []string{"/bin/bash", "-l"}
-	if _, err := os.Stat("/bin/bash"); err != nil && !hostMode {
-		sh = []string{"/bin/sh", "-l"}
-	}
-	return hostCmd(sh)
+var (
+	unixUserRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,31}$`)
+	unixGIDRe  = regexp.MustCompile(`^[0-9]{1,10}$`)
+)
+
+// hostAcct is a human login on the machine (uid 1000–59999, a real shell).
+type hostAcct struct {
+	Name string
+	UID  int
+	GID  string
 }
 
-func startTerminal(user string, cols, rows int) (*termSession, error) {
+// pickLoginUser chooses who a new terminal starts as. A member of sudo or
+// admin wins; otherwise the lowest uid. Root and nologin accounts are ignored.
+func pickLoginUser(passwd, groups string) (hostAcct, bool) {
+	sudoGID := map[string]bool{}
+	sudoName := map[string]bool{}
+	for _, line := range strings.Split(groups, "\n") {
+		p := strings.Split(line, ":")
+		if len(p) < 4 {
+			continue
+		}
+		if p[2] != "" {
+			sudoGID[p[2]] = true
+		}
+		for _, n := range strings.Split(p[3], ",") {
+			n = strings.TrimSpace(n)
+			if unixUserRe.MatchString(n) {
+				sudoName[n] = true
+			}
+		}
+	}
+	var best hostAcct
+	found, bestPriv := false, false
+	for _, line := range strings.Split(passwd, "\n") {
+		p := strings.Split(line, ":")
+		if len(p) < 7 || !unixUserRe.MatchString(p[0]) || !unixGIDRe.MatchString(p[3]) {
+			continue
+		}
+		uid, err := strconv.Atoi(p[2])
+		if err != nil || uid < 1000 || uid > 59999 {
+			continue
+		}
+		shell := p[6]
+		if shell == "" || strings.Contains(shell, "nologin") || strings.HasSuffix(shell, "/false") {
+			continue
+		}
+		priv := sudoName[p[0]] || sudoGID[p[3]]
+		if !found || (priv && !bestPriv) || (priv == bestPriv && uid < best.UID) {
+			best = hostAcct{Name: p[0], UID: uid, GID: p[3]}
+			bestPriv = priv
+			found = true
+		}
+	}
+	return best, found
+}
+
+func lookupLoginUser() (hostAcct, bool) {
+	groups := runOutput([]string{"getent", "group", "sudo"}) + "\n" + runOutput([]string{"getent", "group", "admin"})
+	return pickLoginUser(runOutput([]string{"getent", "passwd"}), groups)
+}
+
+// shellPlan builds the argv for one session. asRoot is the elevated session,
+// which the HTTP handler only requests after the password checked out.
+// Otherwise the shell is the login user with root's capabilities cleared, so
+// the prompt is not root. A bad account name is refused, never interpolated.
+func shellPlan(asRoot bool, acct hostAcct, hasUser bool) (argv []string, login string, root bool, code string) {
+	if asRoot {
+		sh := []string{"/bin/bash", "-l"}
+		if _, err := os.Stat("/bin/bash"); err != nil && !hostMode {
+			sh = []string{"/bin/sh", "-l"}
+		}
+		return hostCmd(sh), "root", true, ""
+	}
+	if !hasUser || !unixUserRe.MatchString(acct.Name) || !unixGIDRe.MatchString(acct.GID) {
+		return nil, "", false, "no_user"
+	}
+	// setpriv drops to that user. --reset-env keeps TERM and sets HOME, USER
+	// and PATH from the account. Capabilities inherited from this process
+	// (the container is privileged) are cleared. sudo still works the way the
+	// machine configured it, and asks for that account's password.
+	return hostCmd([]string{
+		"setpriv",
+		"--reuid=" + acct.Name,
+		"--regid=" + acct.GID,
+		"--init-groups",
+		"--inh-caps=-all",
+		"--ambient-caps=-all",
+		"--reset-env",
+		"--",
+		"/bin/bash", "-l",
+	}), acct.Name, false, ""
+}
+
+func termEnv(root bool) []string {
+	env := []string{
+		"TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8",
+		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin",
+	}
+	if root {
+		env = append(env, "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/bash")
+	}
+	return env
+}
+
+func startTerminal(actor string, cols, rows int, asRoot bool) (*termSession, error) {
+	acct, hasUser := hostAcct{}, false
+	if !asRoot {
+		acct, hasUser = lookupLoginUser()
+	}
+	argv, login, root, code := shellPlan(asRoot, acct, hasUser)
+	if code != "" {
+		return nil, errors.New(code)
+	}
 	termMu.Lock()
 	defer termMu.Unlock()
 	live := 0
@@ -143,10 +254,8 @@ func startTerminal(user string, cols, rows int) (*termSession, error) {
 		return nil, err
 	}
 	setWinsize(ptmx, cols, rows)
-	full := shellCmd()
-	c := exec.Command(full[0], full[1:]...)
-	c.Env = []string{"TERM=xterm-256color", "COLORTERM=truecolor", "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/bash",
-		"LANG=C.UTF-8", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"}
+	c := exec.Command(argv[0], argv[1:]...)
+	c.Env = termEnv(root)
 	c.Dir = "/"
 	c.Stdin, c.Stdout, c.Stderr = tty, tty, tty
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
@@ -156,7 +265,7 @@ func startTerminal(user string, cols, rows int) (*termSession, error) {
 		return nil, err
 	}
 	tty.Close()
-	s := &termSession{ID: randomToken(12), User: user, Started: time.Now(), ptmx: ptmx, cmd: c,
+	s := &termSession{ID: randomToken(12), User: actor, Login: login, Root: root, Started: time.Now(), ptmx: ptmx, cmd: c,
 		subs: map[chan struct{}]bool{}, lastUse: time.Now()}
 	termSessions[s.ID] = s
 	go s.pump()
@@ -266,18 +375,25 @@ func handleTerminalInfo(w http.ResponseWriter, r *http.Request) {
 	type sess struct {
 		ID      string `json:"id"`
 		User    string `json:"user"`
+		Login   string `json:"login"`
+		Root    bool   `json:"root"`
 		Started int64  `json:"started"`
 	}
 	list := []sess{}
 	termMu.Lock()
 	for _, s := range termSessions {
 		if !s.isExited() {
-			list = append(list, sess{s.ID, s.User, s.Started.Unix()})
+			list = append(list, sess{s.ID, s.User, s.Login, s.Root, s.Started.Unix()})
 		}
 	}
 	termMu.Unlock()
+	acct, ok := lookupLoginUser()
+	login := ""
+	if ok {
+		login = acct.Name
+	}
 	writeJSON(w, map[string]any{"ok": true, "enabled": c.Enabled && isAuthEnabled(), "login": isAuthEnabled(),
-		"host": hostMode, "sessions": list, "by": c.By, "at": c.At})
+		"host": hostMode, "login_user": login, "sessions": list, "by": c.By, "at": c.At})
 }
 
 func handleTerminalEnable(w http.ResponseWriter, r *http.Request) {
@@ -331,21 +447,38 @@ func handleTerminalOpen(w http.ResponseWriter, r *http.Request) {
 	if !termAllowed(w) {
 		return
 	}
-	var body struct{ Cols, Rows int }
+	var body struct {
+		Cols     int    `json:"cols"`
+		Rows     int    `json:"rows"`
+		Root     bool   `json:"root"`
+		Password string `json:"password"`
+	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	if body.Root {
+		if rejectIfDefaultPassword(w) {
+			return
+		}
+		if !checkCurrentPassword(w, r, body.Password) {
+			return
+		}
+	}
 	user := sessionUser(r)
-	s, err := startTerminal(user, body.Cols, body.Rows)
+	s, err := startTerminal(user, body.Cols, body.Rows, body.Root)
 	if err != nil {
 		code := "start_failed"
-		if err.Error() == "too_many" {
-			code = "too_many"
+		status := http.StatusConflict
+		if err.Error() == "too_many" || err.Error() == "no_user" {
+			code = err.Error()
 		}
-		w.WriteHeader(http.StatusConflict)
+		if code == "no_user" {
+			status = http.StatusForbidden
+		}
+		w.WriteHeader(status)
 		writeJSON(w, map[string]any{"ok": false, "error": code, "detail": err.Error()})
 		return
 	}
-	audit(user, "terminal_open", s.ID[:6], clientIP(r))
-	writeJSON(w, map[string]any{"ok": true, "id": s.ID})
+	audit(user, "terminal_open", s.Login, clientIP(r))
+	writeJSON(w, map[string]any{"ok": true, "id": s.ID, "root": s.Root, "login": s.Login})
 }
 
 // handleTerminalStream: SSE. "o" events carry base64 output, "x" = shell ended.

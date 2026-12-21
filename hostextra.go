@@ -25,6 +25,7 @@ type SnapPending struct {
 type ProSvc struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"` // pro's own warning text, never a secret
 }
 
 type ProStatus struct {
@@ -91,28 +92,74 @@ func parseProStatus(raw string) ProStatus {
 		return ProStatus{Services: []ProSvc{}}
 	}
 	var pro struct {
-		Attached bool `json:"attached"`
-		Services []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
-		} `json:"services"`
+		Attached bool              `json:"attached"`
+		Services []json.RawMessage `json:"services"`
 	}
 	if json.Unmarshal([]byte(raw), &pro) != nil {
 		return ProStatus{Services: []ProSvc{}}
 	}
 	want := map[string]bool{"esm-infra": true, "esm-apps": true, "livepatch": true}
 	out := ProStatus{Installed: true, Attached: pro.Attached, Services: []ProSvc{}}
-	for _, s := range pro.Services {
-		if !want[s.Name] {
+	for _, rawSvc := range pro.Services {
+		var s struct {
+			Name     string          `json:"name"`
+			Status   string          `json:"status"`
+			Details  string          `json:"status_details"`
+			DetailsH string          `json:"status-details"`
+			Warning  json.RawMessage `json:"warning"`
+		}
+		if json.Unmarshal(rawSvc, &s) != nil || !want[s.Name] {
 			continue
 		}
 		st := s.Status
 		if st == "" {
 			st = "disabled"
 		}
-		out.Services = append(out.Services, ProSvc{Name: s.Name, Status: st})
+		svc := ProSvc{Name: s.Name, Status: st}
+		if st == "warning" {
+			msg := s.Details
+			if msg == "" {
+				msg = s.DetailsH
+			}
+			if msg == "" {
+				msg = warningText(s.Warning)
+			}
+			svc.Detail = cleanProDetail(msg)
+		}
+		out.Services = append(out.Services, svc)
 	}
 	return out
+}
+
+func warningText(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var o struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &o) == nil {
+		return o.Message
+	}
+	return ""
+}
+
+// cleanProDetail keeps a short status sentence. Anything that looks like a
+// token or a machine key is dropped rather than shown in the UI.
+func cleanProDetail(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if s == "" || lpSecretRe.MatchString(s) || lpBlobRe.MatchString(s) {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) > 180 {
+		return string(r[:180]) + "…"
+	}
+	return s
 }
 
 func proStatusRaw() string {

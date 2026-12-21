@@ -404,6 +404,11 @@ function livepatchBits(info) {
   if (info.check) bits.push(t('lp_check_' + info.check));
   return bits.filter(x => x && !x.startsWith('lp_')).join(' · ');
 }
+function livepatchSub(b) {
+  const svc = ((b.pro && b.pro.services) || []).find(s => s.name === 'livepatch');
+  if (svc && svc.status === 'warning') return svc.detail || t('pro_warn_generic');
+  return livepatchBits(b.livepatch_info) || t('sys_livepatch_sub');
+}
 function livepatchActions(b) {
   const attached = !!(b.pro && b.pro.attached);
   if (b.livepatch === 'on') {
@@ -440,7 +445,7 @@ sudo do-release-upgrade</pre>
       ${(b.kernels || []).map(k => `<div class="row !py-2.5"><span class="min-w-0 flex-1 truncate font-mono text-[.8rem]">${esc(k)}</span>
         ${k === b.running ? `<span class="badge b-ok">${esc(t('sys_running'))}</span>` : `<span class="badge b-gray">${esc(t('sys_installed'))}</span>`}</div>`).join('')
         || ''}
-      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(livepatchBits(b.livepatch_info) || t('sys_livepatch_sub'))}</small></span>
+      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(livepatchSub(b))}</small></span>
         <span class="badge ${b.livepatch === 'on' ? 'b-ok' : b.livepatch === 'off' ? 'b-warn' : 'b-gray'}">${esc(b.livepatch === 'on' ? t('on') : b.livepatch === 'off' ? t('off') : t('sys_not_installed'))}</span></div>
       ${livepatchActions(b)}
     </div>
@@ -448,7 +453,7 @@ sudo do-release-upgrade</pre>
 
     <p class="group-label"><span>${esc(t('pro_title'))}</span><span class="val">${esc((b.pro && b.pro.installed) ? (b.pro.attached ? t('pro_attached') : t('pro_not_attached')) : t('sys_not_installed'))}</span></p>
     <div class="glass">
-      ${(b.pro && b.pro.installed && (b.pro.services || []).length) ? b.pro.services.map(s => `<div class="row !py-2.5"><span class="min-w-0 flex-1 font-mono text-[.8rem]">${esc(s.name)}</span>
+      ${(b.pro && b.pro.installed && (b.pro.services || []).length) ? b.pro.services.map(s => `<div class="row !items-start !py-2.5"><span class="min-w-0 flex-1"><b class="truncate font-mono text-[.8rem]">${esc(s.name)}</b>${s.status === 'warning' ? `<small class="text-amber-500">${esc(s.detail || t('pro_warn_generic'))}</small>` : ''}</span>
         <span class="badge ${s.status === 'enabled' ? 'b-ok' : s.status === 'warning' ? 'b-warn' : 'b-gray'}">${esc(proStatusLabel(s.status))}</span></div>`).join('')
         : `<p class="muted px-4 py-3.5 text-[.8rem]">${esc(b.pro && b.pro.installed ? t('pro_no_services') : t('pro_missing'))}</p>`}
     </div>

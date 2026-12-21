@@ -80,6 +80,70 @@ func TestParseProStatus(t *testing.T) {
 	}
 }
 
+func TestParseProWarning(t *testing.T) {
+	raw := `{"attached":true,"services":[
+		{"name":"livepatch","status":"warning","status_details":"The current kernel (7.0.0-48-generic) is not covered by livepatch."},
+		{"name":"esm-infra","status":"enabled","status_details":"should not show"},
+		{"name":"esm-apps","status":"warning","status-details":"Check-in failed"},
+		{"name":"fips","status":"warning","warning":{"message":"ignored"}}
+	]}`
+	p := parseProStatus(raw)
+	if len(p.Services) != 3 {
+		t.Fatalf("%+v", p.Services)
+	}
+	if p.Services[0].Detail != "The current kernel (7.0.0-48-generic) is not covered by livepatch." {
+		t.Fatalf("livepatch detail %q", p.Services[0].Detail)
+	}
+	if p.Services[1].Detail != "" {
+		t.Fatalf("enabled detail leaked %q", p.Services[1].Detail)
+	}
+	if p.Services[2].Detail != "Check-in failed" {
+		t.Fatalf("hyphen detail %q", p.Services[2].Detail)
+	}
+	secret := `{"attached":true,"services":[{"name":"livepatch","status":"warning","warning":{"message":"machine token supersecretvalue1234567890abcdefghij"}}]}`
+	if d := parseProStatus(secret).Services[0].Detail; d != "" {
+		t.Fatalf("secret detail %q", d)
+	}
+}
+
+func TestPickLoginUser(t *testing.T) {
+	passwd := "root:x:0:0:root:/root:/bin/bash\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nubuntu:x:1000:1000:Ubuntu:/home/ubuntu:/bin/bash\nminh:x:1001:1001:Minh:/home/minh:/bin/bash\nguest:x:1002:1002:Guest:/home/guest:/usr/sbin/nologin\n"
+	a, ok := pickLoginUser(passwd, "sudo:x:27:minh\nadmin:x:120:\n")
+	if !ok || a.Name != "minh" || a.GID != "1001" {
+		t.Fatalf("%+v %v", a, ok)
+	}
+	a, ok = pickLoginUser(passwd, "")
+	if !ok || a.Name != "ubuntu" {
+		t.Fatalf("fallback %+v", a)
+	}
+	if _, ok = pickLoginUser("root:x:0:0:root:/root:/bin/bash\n", ""); ok {
+		t.Fatal("root only")
+	}
+}
+
+func TestShellPlan(t *testing.T) {
+	argv, login, root, code := shellPlan(false, hostAcct{Name: "minh", GID: "1001"}, true)
+	joined := strings.Join(argv, " ")
+	if code != "" || root || login != "minh" || !strings.Contains(joined, "setpriv") || !strings.Contains(joined, "--reuid=minh") {
+		t.Fatalf("%v %s root=%v %s", argv, login, root, code)
+	}
+	if strings.Contains(joined, "sh -c") {
+		t.Fatal("shell")
+	}
+	_, _, root, code = shellPlan(false, hostAcct{}, false)
+	if code != "no_user" || root {
+		t.Fatalf("code %s", code)
+	}
+	_, _, _, code = shellPlan(false, hostAcct{Name: "minh;id", GID: "1001"}, true)
+	if code != "no_user" {
+		t.Fatal(code)
+	}
+	argv, login, root, code = shellPlan(true, hostAcct{}, false)
+	if code != "" || !root || login != "root" || strings.Contains(strings.Join(argv, " "), "setpriv") {
+		t.Fatalf("root plan %v %s %v %s", argv, login, root, code)
+	}
+}
+
 func TestValidSnapTarget(t *testing.T) {
 	if !validSnapTarget("/timeshift") || !validSnapTarget("/mnt/btrfs/snaps") {
 		t.Fatal("good paths")
