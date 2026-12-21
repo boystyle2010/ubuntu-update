@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+
 ## [v0.8.4] - 2026-12-21
 
 ### Changed
