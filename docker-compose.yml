@@ -15,7 +15,10 @@
 #   Plain Docker Compose ignores the x-casaos block.
 #
 # IMPORTANT: change UPDATE_GUI_PASSWORD before real use.
-#   Web login: admin / this password. Only open port 5000 on LAN/VPN.
+# While it is still the sample value below, the app refuses host changes
+# (updates, reboot, cleanup, snaps, service restarts, the terminal).
+# Sign-in and changing the password still work.
+# Web login: admin / this password. Only open port 5000 on LAN/VPN.
 name: ubuntu-update
 
 services:
@@ -39,7 +42,8 @@ services:
       - update-data:/app/data
     environment:
       - HOST_MODE=1
-      # Set the web UI login password. MUST change before real use.
+      # Web UI login password. Change this before real use.
+      # The sample value is public: the app blocks host changes until you change it.
       # Example: - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
       - UPDATE_GUI_PASSWORD=doi-mat-khau-nay-di
     labels:

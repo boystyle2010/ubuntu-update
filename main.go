@@ -113,6 +113,7 @@ func main() {
 	mu.Unlock()
 	refreshDefaultPasswordFlag()
 	resumeAptJob()
+	resumeSideJob()
 
 	if !isAuthEnabled() {
 		log.Println("WARNING: UPDATE_GUI_PASSWORD is empty! Web UI has NO login protection.")
@@ -251,6 +252,9 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		if rejectIfDefaultPassword(w) {
+			return
+		}
 		names := upgradeNames("all", "")
 		if !startUpgrade("all", "", len(names)) {
 			w.WriteHeader(http.StatusConflict)
@@ -265,6 +269,9 @@ func main() {
 	mux.HandleFunc("/api/dpkg-repair", requireAPIAuth(sessionOnly(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if rejectIfDefaultPassword(w) {
 			return
 		}
 		if !startUpgrade("repair", "", 0) {
@@ -288,6 +295,9 @@ func main() {
 			writeJSON(w, map[string]any{"ok": false, "error": "invalid_package"})
 			return
 		}
+		if rejectIfDefaultPassword(w) {
+			return
+		}
 		if !startUpgrade("one", pkg, 1) {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
@@ -308,6 +318,9 @@ func main() {
 			http.Error(w, "Invalid package", http.StatusBadRequest)
 			return
 		}
+		if rejectIfDefaultPassword(w) {
+			return
+		}
 		aptMu.Lock()
 		rc := runCmd([]string{"apt-mark", "hold", "--", pkg})
 		aptMu.Unlock()
@@ -326,6 +339,9 @@ func main() {
 			http.Error(w, "Invalid package", http.StatusBadRequest)
 			return
 		}
+		if rejectIfDefaultPassword(w) {
+			return
+		}
 		aptMu.Lock()
 		rc := runCmd([]string{"apt-mark", "unhold", "--", pkg})
 		aptMu.Unlock()
@@ -337,6 +353,9 @@ func main() {
 	mux.HandleFunc("/api/reboot", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if rejectIfDefaultPassword(w) {
 			return
 		}
 		mu.Lock()
@@ -383,6 +402,10 @@ func main() {
 			"app_checked_at":   checked,
 		})
 	}))
+
+	mux.HandleFunc("/api/snap/refresh", requireAPIAuth(sessionOnly(handleSnapRefresh)))
+	mux.HandleFunc("/api/services/restart", requireAPIAuth(sessionOnly(handleRestartServices)))
+	mux.HandleFunc("/api/livepatch", requireAPIAuth(sessionOnly(handleLivepatch)))
 
 	// Cleaner APIs
 	mux.HandleFunc("/api/cleaner/scan", requireAPIAuth(handleCleanerScan))

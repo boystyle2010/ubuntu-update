@@ -86,6 +86,60 @@ function uiConfirm(o) {
   });
 }
 
+/* uiPassword({title, message, confirm, cancel}) → Promise<string|null>.
+   The field is read before the dialog is removed (uiConfirm drops the DOM
+   before resolve, so a password inside it would already be gone). */
+function uiPassword(o) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'dlg-overlay';
+    wrap.innerHTML = `<div class="dlg glass" role="dialog" aria-modal="true" aria-labelledby="pwDlgT">
+      <div class="dlg-icon" style="background:var(--accent-soft);color:var(--accent-ink)">${DLG_ICONS.lock}</div>
+      <h3 id="pwDlgT" class="text-center text-[1.06rem] font-bold leading-snug">${esc(o.title || (typeof t === 'function' ? t('cur_pass') : 'Password'))}</h3>
+      ${o.message ? `<p class="muted mt-1.5 text-center text-[.84rem] leading-relaxed">${esc(o.message)}</p>` : ''}
+      <input data-pw type="password" autocomplete="current-password" class="field mt-4" placeholder="${esc(o.placeholder || (typeof t === 'function' ? t('cur_pass') : ''))}">
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button data-act="no" class="btn btn-soft py-3 text-[.9rem]">${esc(o.cancel || (typeof t === 'function' ? t('cancel') : 'Cancel'))}</button>
+        <button data-act="yes" class="btn btn-accent py-3 text-[.9rem]">${esc(o.confirm || 'OK')}</button>
+      </div>
+    </div>`;
+    const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const yes = () => {
+      const inp = wrap.querySelector('[data-pw]');
+      const v = (inp && inp.value) || '';
+      if (!v) {
+        showToast(typeof t === 'function' ? t('err_need_cur_pass') : 'Password required');
+        if (inp) inp.focus();
+        return;
+      }
+      done(v);
+    };
+    const onKey = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); done(null); }
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); yes(); }
+    };
+    wrap.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]');
+      if (a) { if (a.dataset.act === 'yes') yes(); else done(null); }
+      else if (e.target === wrap) done(null);
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(wrap);
+    setTimeout(() => { const i = wrap.querySelector('[data-pw]'); if (i) i.focus(); }, 30);
+  });
+}
+
+function toastAuth(d) {
+  const err = d && d.error;
+  if (err === 'wrong_password') showToast(t('err_wrong_pass'));
+  else if (err === 'locked') showToast(tf('err_locked', { s: d.retry_after || 300 }));
+  else if (err === 'default_password') showToast(t('err_default_pw'));
+  else if (err === 'blocked_host' || err === 'bad_endpoint') showToast(t('err_blocked_host'));
+  else if (err === 'busy') showToast(t('busy_updating'));
+  else if (err && t('err_' + err) !== 'err_' + err) showToast(t('err_' + err));
+  else showToast(t('action_failed'));
+}
+
 /* otpInput(el, {onComplete}) renders 6 cells in el. Typing moves to the next
    cell, Backspace goes back, pasting "123 456" fills all cells, iOS "one-time
    code" autofill lands in the first cell and is spread out. Returns

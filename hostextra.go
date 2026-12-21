@@ -1,0 +1,328 @@
+package main
+
+// Host extras that are not apt upgrades:
+//   - services needrestart says should be restarted (no full reboot)
+//   - pending snap refreshes
+//   - Ubuntu Pro service status (esm-infra, esm-apps, livepatch)
+//   - an optional snapshot before an upgrade (timeshift / btrfs / zfs)
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type SnapPending struct {
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Rev       string `json:"rev"`
+	Publisher string `json:"publisher,omitempty"`
+}
+
+type ProSvc struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+type ProStatus struct {
+	Installed bool     `json:"installed"`
+	Attached  bool     `json:"attached"`
+	Services  []ProSvc `json:"services"`
+}
+
+var (
+	unitRe     = regexp.MustCompile(`^[a-zA-Z0-9:_@.-]{1,128}$`)
+	zfsNameRe  = regexp.MustCompile(`^[A-Za-z0-9_.:/-]{1,200}$`)
+	snapPathRe = regexp.MustCompile(`^/[A-Za-z0-9._+/-]{1,180}$`)
+)
+
+func parseNeedrestart(out string) (installed bool, units []string) {
+	units = []string{}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "NEEDRESTART-VER:") {
+			installed = true
+			continue
+		}
+		const p = "NEEDRESTART-SVC:"
+		if !strings.HasPrefix(line, p) {
+			continue
+		}
+		u := strings.TrimSpace(line[len(p):])
+		if !unitRe.MatchString(u) || seen[u] {
+			continue
+		}
+		seen[u] = true
+		installed = true
+		units = append(units, u)
+	}
+	return installed, units
+}
+
+func parseSnapRefreshList(out string) []SnapPending {
+	var res []SnapPending
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 || strings.EqualFold(f[0], "Name") || strings.EqualFold(f[0], "All") {
+			continue
+		}
+		if !snapNameRe.MatchString(f[0]) || !snapRevRe.MatchString(f[2]) {
+			continue
+		}
+		p := SnapPending{Name: f[0], Version: f[1], Rev: f[2]}
+		if len(f) >= 5 {
+			p.Publisher = strings.TrimRight(f[4], "*")
+		}
+		res = append(res, p)
+	}
+	if res == nil {
+		res = []SnapPending{}
+	}
+	return res
+}
+
+func parseProStatus(raw string) ProStatus {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "{") {
+		return ProStatus{Services: []ProSvc{}}
+	}
+	var pro struct {
+		Attached bool `json:"attached"`
+		Services []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+		} `json:"services"`
+	}
+	if json.Unmarshal([]byte(raw), &pro) != nil {
+		return ProStatus{Services: []ProSvc{}}
+	}
+	want := map[string]bool{"esm-infra": true, "esm-apps": true, "livepatch": true}
+	out := ProStatus{Installed: true, Attached: pro.Attached, Services: []ProSvc{}}
+	for _, s := range pro.Services {
+		if !want[s.Name] {
+			continue
+		}
+		st := s.Status
+		if st == "" {
+			st = "disabled"
+		}
+		out.Services = append(out.Services, ProSvc{Name: s.Name, Status: st})
+	}
+	return out
+}
+
+func proStatusRaw() string {
+	return runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null || true"})
+}
+
+func livepatchRaw() string {
+	return runOutput([]string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v canonical-livepatch >/dev/null 2>&1 && (canonical-livepatch status 2>&1 | head -40) || true"})
+}
+
+func collectNeedrestart() (bool, []string) {
+	out, _ := outputFor(25*time.Second, []string{"sh", "-c", "command -v needrestart >/dev/null 2>&1 && needrestart -b -r l || true"})
+	return parseNeedrestart(string(out))
+}
+
+func collectSnaps() []SnapPending {
+	out, _ := outputFor(20*time.Second, []string{"sh", "-c", "PATH=$PATH:/snap/bin; command -v snap >/dev/null 2>&1 && snap refresh --list || true"})
+	return parseSnapRefreshList(string(out))
+}
+
+// finishSideJob runs cmd on the host (systemd-run when possible) and clears
+// the upgrade flag startUpgrade already set.
+func finishSideJob(kind, history string, cmd []string) {
+	aptMu.Lock()
+	rc := runHostSurviving(cmd, strings.Join(cmd, " "))
+	aptMu.Unlock()
+
+	mu.Lock()
+	if p := state.Progress; p != nil {
+		p.Active = false
+		p.FinishedAt = time.Now().Unix()
+		if rc == 0 {
+			p.Stage, p.Percent = "done", 100
+			p.Result = &UpgradeResult{OK: true, Failed: []string{}}
+		} else {
+			p.Stage = "failed"
+			p.Result = &UpgradeResult{OK: false, ErrorCode: "generic", Failed: []string{}}
+		}
+	}
+	state.Updating = false
+	state.UpdatingPkg = ""
+	mu.Unlock()
+	code := "ok"
+	if rc != 0 {
+		code = "failed"
+	}
+	addHistory(kind, history, code, nil)
+	saveState()
+	go getSystemInfo()
+}
+
+func handleSnapRefresh(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if rejectIfDefaultPassword(w) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	var in struct {
+		Name string `json:"name"`
+	}
+	if r.ContentLength > 0 {
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+			return
+		}
+	}
+	name := strings.TrimSpace(in.Name)
+	cmd := []string{"env", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin", "snap", "refresh"}
+	label := "all snaps"
+	if name != "" {
+		if !snapNameRe.MatchString(name) {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]any{"ok": false, "error": "invalid_package"})
+			return
+		}
+		cmd = append(cmd, name)
+		label = name
+	}
+	if !startUpgrade("snaps", label, 1) {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"ok": false, "error": "busy"})
+		return
+	}
+	markSideRunning()
+	audit(sessionUser(r), "snap_refresh", label, clientIP(r))
+	go finishSideJob("snap_refresh", label, cmd)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func handleRestartServices(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if rejectIfDefaultPassword(w) {
+		return
+	}
+	_, units := collectNeedrestart()
+	if len(units) == 0 {
+		writeJSON(w, map[string]any{"ok": true, "restarted": 0})
+		return
+	}
+	if !startUpgrade("services", "services", len(units)) {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"ok": false, "error": "busy"})
+		return
+	}
+	markSideRunning()
+	cmd := append([]string{"systemctl", "restart", "--"}, units...)
+	audit(sessionUser(r), "restart_services", fmt.Sprintf("%d", len(units)), clientIP(r))
+	go finishSideJob("restart_services", fmt.Sprintf("%d", len(units)), cmd)
+	writeJSON(w, map[string]any{"ok": true, "restarted": len(units)})
+}
+
+// markSideRunning moves a snap / service job off the "prepare" step. There is
+// no apt status pipe for these commands.
+func markSideRunning() {
+	mu.Lock()
+	if p := state.Progress; p != nil {
+		p.Stage = "install"
+		if p.Percent < 35 {
+			p.Percent = 35
+		}
+	}
+	mu.Unlock()
+}
+
+// ---------- snapshot before an upgrade ----------
+
+func validSnapTarget(p string) bool {
+	if strings.Contains(p, "..") || strings.Contains(p, "//") {
+		return false
+	}
+	return snapPathRe.MatchString(p)
+}
+
+func normalizeSnapshot(s *Snapshot) {
+	switch s.Method {
+	case "timeshift", "btrfs", "zfs", "auto":
+	default:
+		s.Method = "auto"
+	}
+	s.Target = strings.TrimSpace(s.Target)
+	if s.Target != "" && !validSnapTarget(s.Target) {
+		s.Target = ""
+	}
+}
+
+func detectSnapshotMethod() string {
+	if runOutput([]string{"sh", "-c", "command -v timeshift >/dev/null && echo yes"}) == "yes" {
+		return "timeshift"
+	}
+	switch runOutput([]string{"findmnt", "-n", "-o", "FSTYPE", "/"}) {
+	case "btrfs":
+		return "btrfs"
+	case "zfs":
+		return "zfs"
+	}
+	return ""
+}
+
+// createSnapshot runs the configured pre-upgrade snapshot.
+// A disabled setting is a no-op. A failure is returned so the upgrade does not
+// continue without the snapshot the user asked for.
+func createSnapshot() error {
+	mu.Lock()
+	s := state.Settings.Snapshot
+	mu.Unlock()
+	if !s.Enabled {
+		return nil
+	}
+	method := s.Method
+	if method == "" || method == "auto" {
+		method = detectSnapshotMethod()
+	}
+	ts := time.Now().Format("20060102-150405")
+	var cmd []string
+	switch method {
+	case "timeshift":
+		if runOutput([]string{"sh", "-c", "command -v timeshift >/dev/null && echo yes"}) != "yes" {
+			return fmt.Errorf("timeshift is not installed")
+		}
+		cmd = []string{"timeshift", "--create", "--scripted", "--comments", "ubuntu-update", "--tags", "D"}
+	case "btrfs":
+		if !validSnapTarget(s.Target) {
+			return fmt.Errorf("set a btrfs snapshot directory in Settings")
+		}
+		dest := strings.TrimRight(s.Target, "/") + "/uu-" + ts
+		cmd = []string{"btrfs", "subvolume", "snapshot", "-r", "/", dest}
+	case "zfs":
+		src := runOutput([]string{"findmnt", "-n", "-o", "SOURCE", "/"})
+		if i := strings.IndexByte(src, ' '); i >= 0 {
+			src = src[:i]
+		}
+		src = strings.TrimSpace(src)
+		if !zfsNameRe.MatchString(src) || strings.Contains(src, "@") {
+			return fmt.Errorf("could not find the zfs dataset for /")
+		}
+		cmd = []string{"zfs", "snapshot", src + "@uu-" + ts}
+	default:
+		return fmt.Errorf("no snapshot tool found (timeshift, btrfs or zfs)")
+	}
+	addLog("Creating a snapshot before the update (" + method + ")...")
+	if rc := runHostSurviving(cmd, strings.Join(cmd, " ")); rc != 0 {
+		return fmt.Errorf("%s snapshot failed (exit %d)", method, rc)
+	}
+	addLog("Snapshot created.")
+	return nil
+}

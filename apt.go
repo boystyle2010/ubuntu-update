@@ -171,7 +171,7 @@ func doCheck() {
 	if rc == 0 {
 		notifyAfterCheck(pkgs)
 	}
-	if autoSec && sec > 0 && sinceFail > 12*time.Hour {
+	if autoSec && sec > 0 && sinceFail > 12*time.Hour && !usingDefaultPassword() {
 		names := upgradeNames("security", "")
 		if len(names) > 0 && startUpgrade("security", "", len(names)) {
 			addLog(fmt.Sprintf("Auto-installing %d security patches...", len(names)))

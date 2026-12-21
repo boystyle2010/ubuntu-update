@@ -80,6 +80,10 @@ function formatHistoryAction(e) {
   if (e.action_code === 'reboot') return t('hist_reboot');
   if (e.action_code === 'dpkg_repair') return t('hist_dpkg_repair');
   if (e.action_code === 'cleanup') return tf('hist_cleanup', { size: e.target || '' });
+  if (e.action_code === 'snap_refresh') return e.target && e.target !== 'all snaps' ? tf('hist_snap_one', { name: e.target }) : t('hist_snap_refresh');
+  if (e.action_code === 'restart_services') return tf('hist_restart_services', { n: e.target || '' });
+  if (e.action_code === 'livepatch_refresh') return t('hist_lp_refresh');
+  if (e.action_code === 'livepatch_enable') return t('hist_lp_enable');
   return e.action || '';
 }
 function formatHistoryResult(e) {
@@ -88,7 +92,7 @@ function formatHistoryResult(e) {
   return e.result || '';
 }
 function historyIcon(e) {
-  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'], dpkg_repair: ['warn', 't-amber'] };
+  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'], dpkg_repair: ['warn', 't-amber'], snap_refresh: ['update', 't-purple'], restart_services: ['power', 't-amber'], livepatch_refresh: ['shield', 't-indigo'], livepatch_enable: ['shield', 't-indigo'] };
   const [ic, cls] = map[e.action_code] || ['info', 't-gray'];
   const svg = ic === 'shield' ? uiIcon('shield', '') : (DLG_ICONS[ic] || DLG_ICONS.info);
   return `<span class="app-tile ${cls}">${svg}</span>`;
@@ -151,6 +155,21 @@ function render() {
   document.getElementById('rebootBanner').classList.toggle('hidden', !showReboot);
   const rd = document.getElementById('rebootDesc');
   if (rd) rd.textContent = (s.reboot_pkgs && s.reboot_pkgs.length) ? tf('reboot_desc_pkgs', { pkgs: s.reboot_pkgs.slice(0, 3).join(', ') + (s.reboot_pkgs.length > 3 ? '…' : '') }) : t('reboot_desc');
+
+  const svcB = document.getElementById('servicesBanner');
+  if (svcB) {
+    const units = s.services || [];
+    svcB.classList.toggle('hidden', !units.length);
+    const sd = document.getElementById('servicesDesc');
+    if (sd && units.length) sd.textContent = tf('svc_banner_desc', { n: units.length, list: units.slice(0, 3).join(', ') + (units.length > 3 ? '…' : '') });
+  }
+  const snapB = document.getElementById('snapsBanner');
+  if (snapB) {
+    const snaps = s.snaps || [];
+    snapB.classList.toggle('hidden', !snaps.length);
+    const sd = document.getElementById('snapsDesc');
+    if (sd && snaps.length) sd.textContent = tf('snaps_banner_desc', { n: snaps.length, list: snaps.slice(0, 3).map(x => x.name).join(', ') + (snaps.length > 3 ? '…' : '') });
+  }
 
   const pw = document.getElementById('pwBanner');
   const noAuth = loadedOnce && s.auth_enabled === false;
@@ -337,13 +356,23 @@ async function upgradeAll() {
   await startUpgradeUI('/api/upgrade-all');
 }
 
-async function startUpgradeUI(url) {
-  const r = await apiFetch(url, { method: 'POST' });
-  if (r.status === 409) { showToast(t('busy_updating')); }
+async function startUpgradeUI(url, body) {
+  const r = await apiFetch(url, {
+    method: 'POST',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body || undefined
+  });
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 409 || d.error === 'busy') showToast(t('busy_updating'));
+    else toastAuth(d);
+    return false;
+  }
   progDismissed = 0;
   progOpen = true;
   await refresh();
   if (current.progress) renderProgress();
+  return true;
 }
 
 async function repairDpkg() {
@@ -380,7 +409,8 @@ async function holdPkg(pkg) {
   });
   if (!ok) return;
   const r = await apiFetch('/api/hold/' + encodeURIComponent(pkg), { method: 'POST' });
-  showToast(r.ok ? tf('toast_held', { pkg }) : t('action_failed'));
+  if (!r.ok) { toastAuth(await r.json().catch(() => ({}))); return; }
+  showToast(tf('toast_held', { pkg }));
   setTimeout(refresh, 800);
 }
 
@@ -393,7 +423,8 @@ async function unholdPkg(pkg) {
   });
   if (!ok) return;
   const r = await apiFetch('/api/unhold/' + encodeURIComponent(pkg), { method: 'POST' });
-  showToast(r.ok ? tf('toast_unheld', { pkg }) : t('action_failed'));
+  if (!r.ok) { toastAuth(await r.json().catch(() => ({}))); return; }
+  showToast(tf('toast_unheld', { pkg }));
   await refresh();
   if (isSettingsOpen()) renderSettings();
 }
@@ -409,7 +440,13 @@ async function rebootHost() {
   });
   if (!ok) return;
   const r = await apiFetch('/api/reboot', { method: 'POST' });
-  showToast(r.status === 409 ? t('busy_updating') : t('reboot_wait'));
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 409) showToast(t('busy_updating'));
+    else toastAuth(d);
+    return;
+  }
+  showToast(t('reboot_wait'));
 }
 
 async function logout() {
@@ -417,6 +454,61 @@ async function logout() {
   if (!ok) return;
   await apiFetch('/api/logout', { method: 'POST' });
   window.location.replace('/login');
+}
+
+async function restartServicesUI() {
+  if (current.updating) { openProgress(); return; }
+  const units = current.services || [];
+  if (!units.length) { showToast(t('svc_none')); return; }
+  const ok = await uiConfirm({
+    icon: 'power', tone: 'warn',
+    title: tf('svc_restart_q', { n: units.length }),
+    will: [tf('svc_restart_will', { n: units.length, list: units.slice(0, 4).join(', ') }), t('svc_restart_will_2')],
+    confirm: t('svc_restart_btn')
+  });
+  if (!ok) return;
+  await startUpgradeUI('/api/services/restart');
+}
+
+async function refreshSnapsUI(name) {
+  if (current.updating) { openProgress(); return; }
+  const one = typeof name === 'string' && name;
+  const ok = await uiConfirm({
+    icon: 'update', tone: 'accent',
+    title: one ? tf('snaps_one_q', { name }) : t('snaps_all_q'),
+    will: [one ? tf('snaps_one_will', { name }) : t('snaps_all_will'), t('will_may_restart_services')],
+    confirm: t('snaps_refresh_btn')
+  });
+  if (!ok) return;
+  await startUpgradeUI('/api/snap/refresh', one ? JSON.stringify({ name }) : '{}');
+}
+
+async function livepatchRefreshUI() {
+  if (current.updating) { openProgress(); return; }
+  const ok = await uiConfirm({
+    icon: 'shield', tone: 'accent',
+    title: t('lp_refresh_q'),
+    message: t('lp_refresh_note'),
+    will: [t('lp_refresh_will_1'), t('lp_refresh_will_2')],
+    confirm: t('lp_refresh_btn')
+  });
+  if (!ok) return;
+  const started = await startUpgradeUI('/api/livepatch', JSON.stringify({ action: 'refresh' }));
+  if (started === false) return;
+}
+
+async function livepatchEnableUI() {
+  if (current.updating) { openProgress(); return; }
+  const ok = await uiConfirm({
+    icon: 'shield', tone: 'warn',
+    title: t('lp_enable_q'),
+    message: t('lp_enable_note'),
+    will: [t('lp_enable_will_1'), t('lp_enable_will_2')],
+    confirm: t('lp_enable_btn')
+  });
+  if (!ok) return;
+  const started = await startUpgradeUI('/api/livepatch', JSON.stringify({ action: 'enable' }));
+  if (started === false) return;
 }
 
 async function loadJunkHint() {

@@ -255,8 +255,8 @@ func scanCleaner() CleanerReport {
 		{ID: "apt_cache", Bytes: aptCache, Risk: "safe"},
 		{ID: "apt_autoremove", Bytes: autoBytes, Count: autoCount, Details: autoNames, Risk: "review"},
 		{ID: "journal", Bytes: journal, Risk: "safe"},
-		{ID: "old_logs", Bytes: oldLogs, Risk: "safe"},
-		{ID: "tmp_files", Bytes: tmp, Risk: "safe"},
+		{ID: "old_logs", Bytes: oldLogs, Risk: "review"},
+		{ID: "tmp_files", Bytes: tmp, Risk: "review"},
 		{ID: "crash_reports", Bytes: crash, Count: crashN, Risk: "safe"},
 		{ID: "snap_old", Bytes: snapBytes, Count: snapCount, Details: snapNames, Risk: "safe"},
 	}
@@ -277,21 +277,21 @@ func scanCleaner() CleanerReport {
 func cleanItem(id string) int {
 	switch id {
 	case "apt_cache":
-		return runCmd([]string{"apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "clean"})
+		return runHostSurviving([]string{"apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "clean"}, "apt-get clean")
 	case "apt_autoremove":
-		return runCmd([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "autoremove", "--purge", "-y"})
+		return runHostSurviving([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "autoremove", "--purge", "-y"}, "apt-get autoremove --purge")
 	case "journal":
-		return runCmd([]string{"journalctl", "--vacuum-size=50M"})
+		return runHostSurviving([]string{"journalctl", "--vacuum-size=50M"}, "journalctl --vacuum-size=50M")
 	case "old_logs":
-		return runCmd([]string{"sh", "-c", `find /var/log -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -delete 2>/dev/null; true`})
+		return runHostSurviving([]string{"sh", "-c", `find /var/log -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -delete`}, "find /var/log … -delete")
 	case "tmp_files":
-		return runCmd([]string{"sh", "-c", `find /tmp /var/tmp -xdev -type f -mtime +3 -delete 2>/dev/null; true`})
+		return runHostSurviving([]string{"sh", "-c", `find /tmp /var/tmp -xdev -type f -mtime +3 -delete`}, "find /tmp /var/tmp … -delete")
 	case "crash_reports":
-		return runCmd([]string{"sh", "-c", `find /var/crash -maxdepth 1 -type f -name '*.crash' -delete 2>/dev/null; true`})
+		return runHostSurviving([]string{"sh", "-c", `find /var/crash -maxdepth 1 -type f -name '*.crash' -delete`}, "find /var/crash … -delete")
 	case "snap_old":
 		rc := 0
 		for _, r := range disabledSnaps() {
-			if c := runCmd([]string{"snap", "remove", r.Name, "--revision=" + r.Rev}); c != 0 {
+			if c := runHostSurviving([]string{"snap", "remove", r.Name, "--revision=" + r.Rev}, "snap remove "+r.Name+" --revision="+r.Rev); c != 0 {
 				rc = c
 			}
 		}
@@ -355,6 +355,9 @@ func handleCleanerRun(w http.ResponseWriter, r *http.Request) {
 	if len(ids) == 0 {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "empty_selection"})
+		return
+	}
+	if rejectIfDefaultPassword(w) {
 		return
 	}
 

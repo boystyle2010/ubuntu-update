@@ -120,7 +120,7 @@ async function termEnable(on) {
   const pw = document.getElementById('termPw');
   const r = await apiFetch('/api/terminal/enable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: on, password: pw ? pw.value : '' }) });
   const j = await r.json().catch(() => ({}));
-  if (!j.ok) { showToast(j.error === 'locked' ? tf('err_locked', { s: j.retry_after || 60 }) : j.error === 'wrong_password' ? t('err_wrong_pass') : t('save_failed')); return; }
+  if (!j.ok) { toastAuth(j); return; }
   showToast(t(on ? 'term_enabled_toast' : 'term_disabled_toast'));
   await termLoadInfo();
   if (document.getElementById('termScreen') && document.getElementById('termScreen').classList.contains('open')) {

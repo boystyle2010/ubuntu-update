@@ -187,7 +187,11 @@ func webPushSendAll(title, body string) error {
 			lastErr = err
 			continue
 		}
-		req, _ := http.NewRequest(http.MethodPost, s.Endpoint, bytes.NewReader(enc))
+		req, err := http.NewRequest(http.MethodPost, s.Endpoint, bytes.NewReader(enc))
+		if err != nil || req.URL == nil || hostIsLinkLocal(req.URL.Host) {
+			lastErr = fmt.Errorf("blocked link-local address")
+			continue
+		}
 		req.Header.Set("Authorization", auth)
 		req.Header.Set("Content-Encoding", "aes128gcm")
 		req.Header.Set("Content-Type", "application/octet-stream")
@@ -253,7 +257,7 @@ func handleWebPushSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := url.Parse(in.Endpoint)
-	if err != nil || u.Scheme != "https" || u.Host == "" || len(in.Endpoint) > 1024 {
+	if err != nil || u.Scheme != "https" || u.Host == "" || len(in.Endpoint) > 1024 || hostIsLinkLocal(u.Host) {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_endpoint"})
 		return

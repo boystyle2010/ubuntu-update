@@ -242,7 +242,9 @@ async function togglePush() {
       if ((await Notification.requestPermission()) !== 'granted') { showToast(t('push_denied')); return; }
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(notifyState.vapid) });
       const r = await apiFetch('/api/notify/webpush', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
-      showToast(r.ok ? t('push_on_done') : t('action_failed'));
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) showToast(t('push_on_done'));
+      else toastAuth(d);
     }
   } catch (e) { showToast(t('push_failed')); }
   EXTRA_ENTER.notify();
@@ -262,7 +264,7 @@ EXTRA_ENTER.homeos = async function () {
 async function homeosPost(body) {
   const r = await apiFetch('/api/homeos-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (r.ok && d.ok) Object.assign(homeosState, d); else showToast(t('action_failed'));
+  if (r.ok && d.ok) Object.assign(homeosState, d); else toastAuth(d);
   renderSettings();
 }
 async function homeosNewCode() {
@@ -270,7 +272,13 @@ async function homeosNewCode() {
     const ok = await uiConfirm({ icon: 'key', tone: 'warn', title: t('homeos_new_q'), will: [t('homeos_new_will_1'), t('homeos_new_will_2')], confirm: t('homeos_new_btn') });
     if (!ok) return;
   }
-  homeosPost({ action: 'new_secret' });
+  const pass = await uiPassword({
+    title: t('ask_password'),
+    message: t('homeos_pass_msg'),
+    confirm: homeosState.has_secret ? t('homeos_new_btn') : t('homeos_create_btn')
+  });
+  if (!pass) return;
+  homeosPost({ action: 'new_secret', current_password: pass });
 }
 EXTRA_PAGES.homeos = function () {
   const s = homeosState;
@@ -311,9 +319,11 @@ async function tokenCreate() {
   const inp = document.getElementById('tokName');
   const name = (inp && inp.value.trim()) || '';
   if (!name) { showToast(t('tok_need_name')); return; }
-  const r = await apiFetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', name }) });
+  const pass = await uiPassword({ title: t('ask_password'), message: t('tok_pass_msg'), confirm: t('tok_create') });
+  if (!pass) return;
+  const r = await apiFetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', name, current_password: pass }) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { showToast(t('action_failed')); return; }
+  if (!r.ok || !d.ok) { toastAuth(d); return; }
   tokenState.list = d.tokens; tokenState.fresh = d.token;
   renderSettings();
 }
@@ -359,7 +369,7 @@ EXTRA_ENTER.audit = async function () {
   auditState.loading = false;
   if (settingsPage === 'audit') renderSettings();
 };
-const AUDIT_TONE = { login_failed: 't-red', homeos_sso_failed: 't-red', reboot: 't-red', auto_reboot: 't-red', otp_disable: 't-amber', password_change: 't-amber', upgrade_all: 't-green', upgrade_one: 't-green' };
+const AUDIT_TONE = { login_failed: 't-red', homeos_sso_failed: 't-red', reboot: 't-red', auto_reboot: 't-red', otp_disable: 't-amber', password_change: 't-amber', upgrade_all: 't-green', upgrade_one: 't-green', snap_refresh: 't-purple', restart_services: 't-amber' };
 function auditLabel(e) {
   const k = 'au_' + e.action;
   const s = t(k);
@@ -380,7 +390,35 @@ EXTRA_PAGES.audit = function () {
     </div>`;
 };
 
-/* ---------- system: kernel, /boot, Livepatch, new Ubuntu release ---------- */
+/* ---------- system: kernel, /boot, services, snaps, Ubuntu Pro ---------- */
+function proStatusLabel(st) {
+  const k = 'pro_st_' + String(st || 'unknown').replace(/[^a-z0-9]+/gi, '_');
+  const s = t(k);
+  return s === k ? (st || '—') : s;
+}
+function livepatchBits(info) {
+  info = info || {};
+  const bits = [];
+  if (info.patch_state) bits.push(t('lp_state_' + info.patch_state));
+  if (info.version) bits.push(info.version);
+  if (info.check) bits.push(t('lp_check_' + info.check));
+  return bits.filter(x => x && !x.startsWith('lp_')).join(' · ');
+}
+function livepatchActions(b) {
+  const attached = !!(b.pro && b.pro.attached);
+  if (b.livepatch === 'on') {
+    return `<div class="px-3 pb-3"><button onclick="livepatchRefreshUI()" class="btn btn-accent w-full py-2.5 text-[.84rem]">${esc(t('lp_refresh_btn'))}</button>
+      <p class="faint mt-2 text-[.72rem] leading-relaxed">${esc(t('lp_refresh_note'))}</p></div>`;
+  }
+  if (b.livepatch === 'off' && attached) {
+    return `<div class="px-3 pb-3"><button onclick="livepatchEnableUI()" class="btn btn-warn w-full py-2.5 text-[.84rem]">${esc(t('lp_enable_btn'))}</button>
+      <p class="faint mt-2 text-[.72rem] leading-relaxed">${esc(t('lp_enable_note'))}</p></div>`;
+  }
+  if (b.livepatch === 'off') {
+    return `<p class="faint px-4 pb-3 text-[.72rem] leading-relaxed">${esc(t('lp_need_host'))}</p>`;
+  }
+  return '';
+}
 EXTRA_PAGES.system = function () {
   const b = current.boot || {};
   const pct = Math.min(100, b.boot_percent || 0);
@@ -402,10 +440,34 @@ sudo do-release-upgrade</pre>
       ${(b.kernels || []).map(k => `<div class="row !py-2.5"><span class="min-w-0 flex-1 truncate font-mono text-[.8rem]">${esc(k)}</span>
         ${k === b.running ? `<span class="badge b-ok">${esc(t('sys_running'))}</span>` : `<span class="badge b-gray">${esc(t('sys_installed'))}</span>`}</div>`).join('')
         || ''}
-      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(t('sys_livepatch_sub'))}</small></span>
+      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(livepatchBits(b.livepatch_info) || t('sys_livepatch_sub'))}</small></span>
         <span class="badge ${b.livepatch === 'on' ? 'b-ok' : b.livepatch === 'off' ? 'b-warn' : 'b-gray'}">${esc(b.livepatch === 'on' ? t('on') : b.livepatch === 'off' ? t('off') : t('sys_not_installed'))}</span></div>
+      ${livepatchActions(b)}
     </div>
     ${(b.kernels || []).length > 2 ? `<p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('sys_old_kernels'))}</p>` : ''}
+
+    <p class="group-label"><span>${esc(t('pro_title'))}</span><span class="val">${esc((b.pro && b.pro.installed) ? (b.pro.attached ? t('pro_attached') : t('pro_not_attached')) : t('sys_not_installed'))}</span></p>
+    <div class="glass">
+      ${(b.pro && b.pro.installed && (b.pro.services || []).length) ? b.pro.services.map(s => `<div class="row !py-2.5"><span class="min-w-0 flex-1 font-mono text-[.8rem]">${esc(s.name)}</span>
+        <span class="badge ${s.status === 'enabled' ? 'b-ok' : s.status === 'warning' ? 'b-warn' : 'b-gray'}">${esc(proStatusLabel(s.status))}</span></div>`).join('')
+        : `<p class="muted px-4 py-3.5 text-[.8rem]">${esc(b.pro && b.pro.installed ? t('pro_no_services') : t('pro_missing'))}</p>`}
+    </div>
+    <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('pro_no_attach'))}</p>
+
+    <p class="group-label"><span>${esc(t('svc_title'))}</span><span class="val">${(current.services || []).length ? esc(String(current.services.length)) : ''}</span></p>
+    <div class="glass">
+      ${(current.services || []).length ? current.services.map(u => `<div class="row !py-2.5"><span class="min-w-0 flex-1 truncate font-mono text-[.8rem]">${esc(u)}</span></div>`).join('')
+        + `<div class="p-3"><button onclick="restartServicesUI()" class="btn btn-warn w-full py-2.5 text-[.84rem]">${esc(t('svc_restart_btn'))}</button></div>`
+        : `<p class="muted px-4 py-3.5 text-[.8rem]">${esc(current.needrestart ? t('svc_none') : t('svc_no_tool'))}</p>`}
+    </div>
+
+    <p class="group-label"><span>${esc(t('snaps_title'))}</span><span class="val">${(current.snaps || []).length ? esc(String(current.snaps.length)) : ''}</span></p>
+    <div class="glass">
+      ${(current.snaps || []).length ? current.snaps.map(s => `<div class="row !py-2.5"><span class="min-w-0 flex-1"><b class="truncate font-mono text-[.8rem]">${esc(s.name)}</b><small class="truncate">${esc((s.version || '') + (s.rev ? ' · r' + s.rev : ''))}</small></span>
+        <button onclick="refreshSnapsUI('${esc(s.name)}')" class="btn btn-soft px-3 py-1.5 text-[.74rem]">${esc(t('snaps_one_btn'))}</button></div>`).join('')
+        + `<div class="p-3"><button onclick="refreshSnapsUI()" class="btn btn-accent w-full py-2.5 text-[.84rem]">${esc(t('snaps_all_btn'))}</button></div>`
+        : `<p class="muted px-4 py-3.5 text-[.8rem]">${esc(t('snaps_none'))}</p>`}
+    </div>
 
     <p class="group-label"><span>/boot</span><span class="val">${b.boot_own && b.boot_total ? esc(fmtBytesJS(b.boot_free) + ' ' + t('disk_free_suffix')) : ''}</span></p>
     <div class="glass p-4">

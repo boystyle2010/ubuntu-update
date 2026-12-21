@@ -114,7 +114,7 @@ func TestFollowDetachedJob(t *testing.T) {
 	}()
 	p := &Progress{Active: true}
 	tr := newTracker(p)
-	rc := followJob(j, tr)
+	rc := followJob(j, tr.take)
 	if rc != 0 {
 		t.Fatalf("rc = %d", rc)
 	}
