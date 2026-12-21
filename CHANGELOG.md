@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Livepatch has a Check button. It shows whether a new patch is ready, a patch is being applied, or there is nothing to apply.
+
+### Fixed
+- Applying Livepatch when the client reports nothing to apply no longer says the update completed. The result names the real state.
+
 ## [v0.8.1] - 2026-12-21
 
 ### Changed

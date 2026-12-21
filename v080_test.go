@@ -274,4 +274,39 @@ func TestLivepatchCommandAndStatus(t *testing.T) {
 	if cmdNeedsRedact([]string{"apt-get", "upgrade"}) {
 		t.Fatal("apt should not redact")
 	}
+	none := "patch state: no live kernel patches available for kernel 7.0.0-48-generic\n"
+	if got := parseLivepatchInfo(none); got.PatchState != "none" {
+		t.Fatalf("no patches: %+v", got)
+	}
+	yaml := "patchState: nothing-to-apply\nversion: \"\"\n"
+	if got := parseLivepatchInfo(yaml); got.PatchState != "none" {
+		t.Fatalf("patchState: %+v", got)
+	}
+	wait := "patch state: live kernel patches are downloaded, but the kernel module is not yet inserted\n"
+	if got := parseLivepatchInfo(wait); got.PatchState != "available" {
+		t.Fatalf("downloaded: %+v", got)
+	}
+	js2 := `{"status":[{"kernel":"7.0.0-48-generic","livepatch":{"patchState":"nothing-to-apply","checkState":"checked","version":""}}]}`
+	if got := parseLivepatchInfo(js2); got.PatchState != "none" || got.Check != "succeeded" || got.Kernel != "7.0.0-48-generic" {
+		t.Fatalf("patchState json: %+v", got)
+	}
+	idle := "[10:00:00] Before refresh:\nfully-patched: true\nversion: \"\"\n[10:00:01] After refresh:\nfully-patched: true\nversion: \"\"\n"
+	if got := classifyRefreshOutput(idle); got != "none" {
+		t.Fatalf("idle refresh: %s", got)
+	}
+	applied := "Before refresh:\nfully-patched: false\nversion: \"\"\nAfter refresh:\nfully-patched: true\nversion: \"113.1\"\n"
+	if got := classifyRefreshOutput(applied); got != "applied" {
+		t.Fatalf("applied refresh: %s", got)
+	}
+	ready := "After refresh:\npatch state: live kernel patches are downloaded, but the kernel module is not yet inserted\n"
+	if got := classifyRefreshOutput(ready); got != "available" {
+		t.Fatalf("ready refresh: %s", got)
+	}
+	chk, errc := livepatchCommand("check", true, "on")
+	if errc != "" || len(chk) != 4 || chk[3] != "status" {
+		t.Fatalf("check: %v %s", chk, errc)
+	}
+	if _, errc = livepatchCommand("check", true, "off"); errc != "livepatch_off" {
+		t.Fatalf("check off: %s", errc)
+	}
 }

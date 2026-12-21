@@ -363,6 +363,17 @@ func addLog(line string) {
 	}
 }
 
+func recentLogText() string {
+	mu.Lock()
+	defer mu.Unlock()
+	n := len(state.Log)
+	start := n - 40
+	if start < 0 {
+		start = 0
+	}
+	return strings.Join(state.Log[start:], "\n")
+}
+
 func addHistory(actionCode, target, resultCode string, pkgs []string) {
 	actionLabel := actionCode
 	switch actionCode {

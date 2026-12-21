@@ -37,6 +37,7 @@ type UpgradeResult struct {
 	ErrorCode string   `json:"error_code,omitempty"`
 	ErrorLine string   `json:"error_line,omitempty"`
 	Reboot    bool     `json:"reboot"`
+	Outcome   string   `json:"outcome,omitempty"` // livepatch: none | available | pending | applied
 }
 
 var (
