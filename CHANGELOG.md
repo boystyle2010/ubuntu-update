@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Services that need a restart (`needrestart -b -r l`) are listed, with a button to restart them without rebooting the machine.
 - Pending snap refreshes (`snap refresh --list`), with refresh all or one snap.
 - Optional snapshot before an upgrade (off by default): Timeshift, or a read-only btrfs / zfs snapshot. If the snapshot fails, the upgrade does not start.
-- Ubuntu Pro status for esm-infra, esm-apps and Livepatch. Display only — the app never attaches a machine.
+- Ubuntu Pro status for esm-infra, esm-apps and Livepatch. The app never attaches a machine and never accepts an Ubuntu Pro token. If the machine is already attached, Livepatch can be turned on here; if it is already on, pending patches can be applied (`canonical-livepatch refresh`).
 
 ### Changed
 - New passwords are hashed with PBKDF2-SHA256 at 600,000 iterations. Existing hashes keep the iteration count they were stored with.
@@ -21,7 +21,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Creating a Home OS link code or an API token asks for the current password.
 - Session and CSRF cookies are `SameSite=Strict`.
 - ntfy, Gotify, webhook and Web Push URLs that point at a link-local address (including `169.254.169.254`) are rejected. Private LAN addresses stay allowed.
-- While the public sample password from `docker-compose.yml` is still in use, host-changing actions are refused (upgrade, dpkg repair, hold, reboot, cleanup, terminal, snap refresh, service restart, scheduled updates). Sign-in and changing the password still work.
+- While the public sample password from `docker-compose.yml` is still in use, host-changing actions are refused (upgrade, dpkg repair, hold, reboot, cleanup, terminal, snap refresh, service restart, Livepatch, scheduled updates). Sign-in and changing the password still work.
+- Livepatch output is not written to the log when a line looks like a token or other secret. The API accepts only `refresh` or `enable`.
 
 ## [v0.7.6] - 2026-12-18
 

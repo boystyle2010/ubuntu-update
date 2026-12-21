@@ -396,6 +396,29 @@ function proStatusLabel(st) {
   const s = t(k);
   return s === k ? (st || '—') : s;
 }
+function livepatchBits(info) {
+  info = info || {};
+  const bits = [];
+  if (info.patch_state) bits.push(t('lp_state_' + info.patch_state));
+  if (info.version) bits.push(info.version);
+  if (info.check) bits.push(t('lp_check_' + info.check));
+  return bits.filter(x => x && !x.startsWith('lp_')).join(' · ');
+}
+function livepatchActions(b) {
+  const attached = !!(b.pro && b.pro.attached);
+  if (b.livepatch === 'on') {
+    return `<div class="px-3 pb-3"><button onclick="livepatchRefreshUI()" class="btn btn-accent w-full py-2.5 text-[.84rem]">${esc(t('lp_refresh_btn'))}</button>
+      <p class="faint mt-2 text-[.72rem] leading-relaxed">${esc(t('lp_refresh_note'))}</p></div>`;
+  }
+  if (b.livepatch === 'off' && attached) {
+    return `<div class="px-3 pb-3"><button onclick="livepatchEnableUI()" class="btn btn-warn w-full py-2.5 text-[.84rem]">${esc(t('lp_enable_btn'))}</button>
+      <p class="faint mt-2 text-[.72rem] leading-relaxed">${esc(t('lp_enable_note'))}</p></div>`;
+  }
+  if (b.livepatch === 'off') {
+    return `<p class="faint px-4 pb-3 text-[.72rem] leading-relaxed">${esc(t('lp_need_host'))}</p>`;
+  }
+  return '';
+}
 EXTRA_PAGES.system = function () {
   const b = current.boot || {};
   const pct = Math.min(100, b.boot_percent || 0);
@@ -417,8 +440,9 @@ sudo do-release-upgrade</pre>
       ${(b.kernels || []).map(k => `<div class="row !py-2.5"><span class="min-w-0 flex-1 truncate font-mono text-[.8rem]">${esc(k)}</span>
         ${k === b.running ? `<span class="badge b-ok">${esc(t('sys_running'))}</span>` : `<span class="badge b-gray">${esc(t('sys_installed'))}</span>`}</div>`).join('')
         || ''}
-      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(t('sys_livepatch_sub'))}</small></span>
+      <div class="row"><span class="min-w-0 flex-1"><b>Livepatch</b><small>${esc(livepatchBits(b.livepatch_info) || t('sys_livepatch_sub'))}</small></span>
         <span class="badge ${b.livepatch === 'on' ? 'b-ok' : b.livepatch === 'off' ? 'b-warn' : 'b-gray'}">${esc(b.livepatch === 'on' ? t('on') : b.livepatch === 'off' ? t('off') : t('sys_not_installed'))}</span></div>
+      ${livepatchActions(b)}
     </div>
     ${(b.kernels || []).length > 2 ? `<p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('sys_old_kernels'))}</p>` : ''}
 

@@ -405,6 +405,7 @@ func main() {
 
 	mux.HandleFunc("/api/snap/refresh", requireAPIAuth(sessionOnly(handleSnapRefresh)))
 	mux.HandleFunc("/api/services/restart", requireAPIAuth(sessionOnly(handleRestartServices)))
+	mux.HandleFunc("/api/livepatch", requireAPIAuth(sessionOnly(handleLivepatch)))
 
 	// Cleaner APIs
 	mux.HandleFunc("/api/cleaner/scan", requireAPIAuth(handleCleanerScan))

@@ -136,6 +136,7 @@ function toastAuth(d) {
   else if (err === 'default_password') showToast(t('err_default_pw'));
   else if (err === 'blocked_host' || err === 'bad_endpoint') showToast(t('err_blocked_host'));
   else if (err === 'busy') showToast(t('busy_updating'));
+  else if (err && t('err_' + err) !== 'err_' + err) showToast(t('err_' + err));
   else showToast(t('action_failed'));
 }
 

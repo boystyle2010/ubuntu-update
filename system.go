@@ -15,15 +15,16 @@ import (
 
 // BootInfo: kernels, /boot space and Livepatch (plan v0.6.0 item 10).
 type BootInfo struct {
-	RootTotal   int64     `json:"root_total"`
-	BootFree    int64     `json:"boot_free"`
-	BootTotal   int64     `json:"boot_total"`
-	BootPercent float64   `json:"boot_percent"` // used %
-	BootOwn     bool      `json:"boot_own"`     // /boot is a separate partition
-	Kernels     []string  `json:"kernels"`      // installed linux-image packages (versions)
-	Running     string    `json:"running"`
-	Livepatch   string    `json:"livepatch"` // "" (not installed) | on | off
-	Pro         ProStatus `json:"pro"`
+	RootTotal     int64         `json:"root_total"`
+	BootFree      int64         `json:"boot_free"`
+	BootTotal     int64         `json:"boot_total"`
+	BootPercent   float64       `json:"boot_percent"` // used %
+	BootOwn       bool          `json:"boot_own"`     // /boot is a separate partition
+	Kernels       []string      `json:"kernels"`      // installed linux-image packages (versions)
+	Running       string        `json:"running"`
+	Livepatch     string        `json:"livepatch"` // "" (not installed) | on | off
+	LivepatchInfo LivepatchInfo `json:"livepatch_info,omitempty"`
+	Pro           ProStatus     `json:"pro"`
 }
 
 var tzNameRe = regexp.MustCompile(`^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$`)
@@ -72,7 +73,9 @@ func getBootInfo() BootInfo {
 	}
 	b.Running = runOutput([]string{"uname", "-r"})
 	proJSON := proStatusRaw()
-	b.Livepatch = parseLivepatch(proJSON, livepatchRaw())
+	lpRaw := livepatchRaw()
+	b.Livepatch = parseLivepatch(proJSON, lpRaw)
+	b.LivepatchInfo = parseLivepatchInfo(lpRaw)
 	b.Pro = parseProStatus(proJSON)
 	return b
 }
@@ -166,12 +169,11 @@ func getSystemInfo() {
 
 func runCmd(cmd []string) int { return runCmdFor(0, cmd) }
 
-// runCmdFor runs cmd on the host and writes its output to the Terminal Log.
-// With d > 0 the command runs under coreutils timeout(1) on the host (TERM
-// after d, KILL 30 s later), so a dead mirror or a stuck lock cannot keep aptMu
-// (and "Checking…") busy forever; the app also gives up waiting a minute after
-// that. A stopped command returns 124 or 137 (see timedOut).
-func runCmdFor(d time.Duration, cmd []string) int {
+func runCmdFor(d time.Duration, cmd []string) int { return runCmdLogged(d, cmd, nil) }
+
+// runCmdLogged is runCmdFor. filter rewrites each output line before it is
+// logged (nil keeps the line). Used to drop Livepatch secrets.
+func runCmdLogged(d time.Duration, cmd []string, filter func(string) string) int {
 	addLog("$ " + strings.Join(cmd, " "))
 	full := hostCmd(withTimeout(d, cmd))
 	ctx, cancel := backstop(d)
@@ -191,7 +193,11 @@ func runCmdFor(d time.Duration, cmd []string) int {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1024*64), 1024*1024)
 	for sc.Scan() {
-		addLog(sc.Text())
+		line := sc.Text()
+		if filter != nil {
+			line = filter(line)
+		}
+		addLog(line)
 	}
 	if err := c.Wait(); err != nil {
 		if ctx.Err() != nil {

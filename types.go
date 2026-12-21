@@ -384,6 +384,10 @@ func addHistory(actionCode, target, resultCode string, pkgs []string) {
 		actionLabel = "Làm mới snap"
 	case "restart_services":
 		actionLabel = "Khởi động lại dịch vụ"
+	case "livepatch_refresh":
+		actionLabel = "Áp bản vá Livepatch"
+	case "livepatch_enable":
+		actionLabel = "Bật Livepatch"
 	}
 	resLabel := "Xong"
 	if resultCode != "ok" {

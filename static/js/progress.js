@@ -42,7 +42,7 @@ function onProgressStatus(s) {
   if (active && !progOpen && progDismissed !== p.started_at) progOpen = true;
   if (!active && progWasActive && !progOpen && p && p.result) {
     showToast(p.result.ok
-      ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : tf('prog_toast_ok', { n: p.result.upgraded }))
+      ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'livepatch' ? t('prog_lp_done') : tf('prog_toast_ok', { n: p.result.upgraded }))
       : t('prog_toast_failed'));
   }
   progWasActive = active;
@@ -77,7 +77,7 @@ function progResultHtml(p) {
   if (r.ok) {
     return `<div class="tile mt-4 p-3.5">
       <div class="flex items-center gap-3"><span class="app-tile t-green">${uiIcon('check', '')}</span>
-        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
+        <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'livepatch' ? t('prog_lp_done') : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
         <small class="muted block text-[.76rem]">${esc(r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors'))}</small></div></div>
       ${r.reboot ? `<div class="mt-3 flex items-center gap-2.5 r-tile p-2.5" style="background:rgba(251,191,36,.14)">
         <span class="text-amber-500">${DLG_ICONS.warn.replace('<svg ', '<svg class="h-5 w-5 shrink-0" ')}</span>
@@ -121,6 +121,7 @@ function renderProgress() {
       : p.kind === 'auto' ? t('prog_title_auto')
       : p.kind === 'snaps' ? (p.target && p.target !== 'all snaps' ? tf('prog_title_snap', { name: p.target }) : t('prog_title_snaps'))
       : p.kind === 'services' ? t('prog_title_services')
+      : p.kind === 'livepatch' ? (p.target === 'enable' ? t('prog_title_lp_enable') : t('prog_title_lp_refresh'))
       : tf('prog_title_all', { n: p.count || 0 }))
     : (failed ? t('prog_title_failed') : t('prog_title_done'));
   const elapsed = (p.finished_at || progNow()) - p.started_at;

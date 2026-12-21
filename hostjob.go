@@ -38,6 +38,7 @@ type aptJob struct {
 	Names   []string `json:"names"`
 	Started int64    `json:"started"`
 	Count   int      `json:"count"`
+	Redact  bool     `json:"redact,omitempty"` // drop secret-looking lines (Livepatch)
 }
 
 func aptJobFile() string { return filepath.Join("data", "apt-job.json") }
@@ -279,16 +280,20 @@ func loadSideJob() *aptJob {
 // left alone.
 func runHostSurviving(cmd []string, label string) int {
 	addLog("$ " + label)
+	redact := cmdNeedsRedact(cmd)
 	if canDetach() {
-		if rc, ok := runDetachedSide(cmd); ok {
+		if rc, ok := runDetachedSide(cmd, redact); ok {
 			return rc
 		}
 		addLog("systemd-run failed — running the command directly")
 	}
+	if redact {
+		return runCmdLogged(0, cmd, redactSecrets)
+	}
 	return runCmd(cmd)
 }
 
-func runDetachedSide(cmd []string) (int, bool) {
+func runDetachedSide(cmd []string, redact bool) (int, bool) {
 	id := strconv.FormatInt(time.Now().UnixNano(), 36)
 	j := aptJob{
 		Unit:    "ubuntu-update-side-" + id,
@@ -296,6 +301,7 @@ func runDetachedSide(cmd []string) (int, bool) {
 		RC:      hostJobDir + "/" + id + ".rc",
 		Kind:    "side",
 		Started: time.Now().Unix(),
+		Redact:  redact,
 	}
 	if out, err := runHost([]string{"mkdir", "-p", "-m", "0700", hostJobDir}); err != nil {
 		addLog("Error: " + strings.TrimSpace(out))
@@ -308,10 +314,17 @@ func runDetachedSide(cmd []string) (int, bool) {
 	saveSideJob(&j)
 	if out, err := runHost(start); err != nil {
 		clearSideJob()
-		addLog("Error: " + strings.TrimSpace(out))
+		msg := strings.TrimSpace(out)
+		if redact {
+			msg = redactSecrets(msg)
+		}
+		addLog("Error: " + msg)
 		return 0, false
 	}
 	rc := followJob(&j, func(line string) {
+		if redact {
+			line = redactSecrets(line)
+		}
 		if strings.TrimSpace(line) != "" {
 			addLog(line)
 		}
@@ -335,13 +348,20 @@ func resumeSideJob() {
 		mu.Unlock()
 		return
 	}
+	kind := "services"
+	if j.Redact {
+		kind = "livepatch"
+	}
 	state.Updating = true
-	state.UpdatingPkg = "services"
-	state.Progress = &Progress{Active: true, Kind: "services", Stage: "install", Percent: 40, StartedAt: j.Started}
+	state.UpdatingPkg = kind
+	state.Progress = &Progress{Active: true, Kind: kind, Stage: "install", Percent: 40, StartedAt: j.Started}
 	mu.Unlock()
 	addLog("Reattached to a host job started before the restart (" + j.Unit + ").")
 	go func() {
 		rc := followJob(j, func(line string) {
+			if j.Redact {
+				line = redactSecrets(line)
+			}
 			if strings.TrimSpace(line) != "" {
 				addLog(line)
 			}

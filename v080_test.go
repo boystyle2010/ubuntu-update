@@ -154,3 +154,60 @@ func TestPBKDF2Iterations(t *testing.T) {
 		t.Fatalf("iterations %d", pbkdf2Iterations)
 	}
 }
+
+func TestLivepatchCommandAndStatus(t *testing.T) {
+	cmd, errc := livepatchCommand("refresh", true, "on")
+	if errc != "" || len(cmd) != 4 || cmd[2] != "canonical-livepatch" || cmd[3] != "refresh" {
+		t.Fatalf("refresh: %v %s", cmd, errc)
+	}
+	if _, errc = livepatchCommand("refresh", false, "off"); errc != "livepatch_off" {
+		t.Fatalf("refresh off: %s", errc)
+	}
+	if _, errc = livepatchCommand("enable", false, "off"); errc != "not_attached" {
+		t.Fatalf("enable detached: %s", errc)
+	}
+	if _, errc = livepatchCommand("enable", true, ""); errc != "not_installed" {
+		t.Fatalf("enable missing: %s", errc)
+	}
+	if _, errc = livepatchCommand("enable", true, "on"); errc != "already_on" {
+		t.Fatalf("enable on: %s", errc)
+	}
+	cmd, errc = livepatchCommand("enable", true, "off")
+	if errc != "" || len(cmd) != 6 || cmd[2] != "pro" || cmd[3] != "enable" || cmd[4] != "--assume-yes" || cmd[5] != "livepatch" {
+		t.Fatalf("enable: %v %s", cmd, errc)
+	}
+	if _, errc = livepatchCommand("attach", true, "off"); errc != "bad_action" {
+		t.Fatalf("attach: %s", errc)
+	}
+	for _, c := range cmd {
+		if strings.Contains(strings.ToLower(c), "token") {
+			t.Fatalf("token in argv: %q", c)
+		}
+	}
+
+	text := "kernel: 6.8.0-50.51-generic\nmachine-token: supersecretvalue1234567890\npatch state: all applicable livepatch modules inserted\nserver check-in: succeeded\npatch version: 87.1\n"
+	info := parseLivepatchInfo(text)
+	if info.Kernel != "6.8.0-50.51-generic" || info.PatchState != "applied" || info.Version != "87.1" || info.Check != "succeeded" {
+		t.Fatalf("text info: %+v", info)
+	}
+	if strings.Contains(info.Kernel+info.Version+info.PatchState, "secret") {
+		t.Fatal("secret leaked into info")
+	}
+	js := `{"status":[{"kernel":"6.8.0-50-generic","livepatch":{"state":"nothing-to-apply","version":"88.2"},"machineToken":"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd"}]}`
+	info = parseLivepatchInfo(js)
+	if info.Kernel != "6.8.0-50-generic" || info.PatchState != "none" || info.Version != "88.2" {
+		t.Fatalf("json info: %+v", info)
+	}
+	if redactSecrets("patch state: applied") != "patch state: applied" {
+		t.Fatal("clean line redacted")
+	}
+	if redactSecrets("machine token: abc") != "[redacted]" {
+		t.Fatal("token line kept")
+	}
+	if !cmdNeedsRedact([]string{"env", livepatchPath, "canonical-livepatch", "refresh"}) {
+		t.Fatal("refresh should redact")
+	}
+	if cmdNeedsRedact([]string{"apt-get", "upgrade"}) {
+		t.Fatal("apt should not redact")
+	}
+}

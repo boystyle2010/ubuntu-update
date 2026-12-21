@@ -82,6 +82,8 @@ function formatHistoryAction(e) {
   if (e.action_code === 'cleanup') return tf('hist_cleanup', { size: e.target || '' });
   if (e.action_code === 'snap_refresh') return e.target && e.target !== 'all snaps' ? tf('hist_snap_one', { name: e.target }) : t('hist_snap_refresh');
   if (e.action_code === 'restart_services') return tf('hist_restart_services', { n: e.target || '' });
+  if (e.action_code === 'livepatch_refresh') return t('hist_lp_refresh');
+  if (e.action_code === 'livepatch_enable') return t('hist_lp_enable');
   return e.action || '';
 }
 function formatHistoryResult(e) {
@@ -90,7 +92,7 @@ function formatHistoryResult(e) {
   return e.result || '';
 }
 function historyIcon(e) {
-  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'], dpkg_repair: ['warn', 't-amber'], snap_refresh: ['update', 't-purple'], restart_services: ['power', 't-amber'] };
+  const map = { upgrade_all: ['update', 't-green'], upgrade_one: ['update', 't-blue'], auto_security: ['shield', 't-indigo'], auto_update: ['update', 't-indigo'], cleanup: ['trash', 't-amber'], reboot: ['power', 't-red'], auto_reboot: ['power', 't-red'], dpkg_repair: ['warn', 't-amber'], snap_refresh: ['update', 't-purple'], restart_services: ['power', 't-amber'], livepatch_refresh: ['shield', 't-indigo'], livepatch_enable: ['shield', 't-indigo'] };
   const [ic, cls] = map[e.action_code] || ['info', 't-gray'];
   const svg = ic === 'shield' ? uiIcon('shield', '') : (DLG_ICONS[ic] || DLG_ICONS.info);
   return `<span class="app-tile ${cls}">${svg}</span>`;
@@ -479,6 +481,34 @@ async function refreshSnapsUI(name) {
   });
   if (!ok) return;
   await startUpgradeUI('/api/snap/refresh', one ? JSON.stringify({ name }) : '{}');
+}
+
+async function livepatchRefreshUI() {
+  if (current.updating) { openProgress(); return; }
+  const ok = await uiConfirm({
+    icon: 'shield', tone: 'accent',
+    title: t('lp_refresh_q'),
+    message: t('lp_refresh_note'),
+    will: [t('lp_refresh_will_1'), t('lp_refresh_will_2')],
+    confirm: t('lp_refresh_btn')
+  });
+  if (!ok) return;
+  const started = await startUpgradeUI('/api/livepatch', JSON.stringify({ action: 'refresh' }));
+  if (started === false) return;
+}
+
+async function livepatchEnableUI() {
+  if (current.updating) { openProgress(); return; }
+  const ok = await uiConfirm({
+    icon: 'shield', tone: 'warn',
+    title: t('lp_enable_q'),
+    message: t('lp_enable_note'),
+    will: [t('lp_enable_will_1'), t('lp_enable_will_2')],
+    confirm: t('lp_enable_btn')
+  });
+  if (!ok) return;
+  const started = await startUpgradeUI('/api/livepatch', JSON.stringify({ action: 'enable' }));
+  if (started === false) return;
 }
 
 async function loadJunkHint() {
