@@ -125,7 +125,7 @@ function render() {
   const up = shortUptime(s.uptime).split(' · ');
   setTile('uptime', up[0], up.slice(1).join(' '), s.uptime);
   setTile('disk', s.disk_free, s.disk_free ? t('disk_free_suffix') : '', '');
-  document.getElementById('lastCheck').textContent = s.last_check || t('never');
+  document.getElementById('lastCheck').textContent = (s.last_check_unix || s.last_check) ? (formatWhen(s.last_check_unix, s.last_check) || t('never')) : t('never');
 
   let stateText = t('ready');
   if (s.updating) {
@@ -221,7 +221,7 @@ function render() {
             <span class="badge ${ok ? 'b-ok' : 'b-bad'}">${esc(formatHistoryResult(e))}</span></div>
           ${pkgsStr ? `<p class="muted mt-0.5 truncate font-mono text-[.7rem]">${esc(pkgsStr)}</p>` : ''}
         </div>
-        <span class="faint shrink-0 font-mono text-[.68rem]">${esc(e.time)}</span>
+        <span class="faint shrink-0 font-mono text-[.68rem]">${esc(formatStamp(e.time))}</span>
       </div>`;
     }).join('');
   }
@@ -318,10 +318,78 @@ function renderList() {
 
 /* ---------- Actions ---------- */
 async function check() {
-  showToast(t('toast_checking'));
-  await apiFetch('/api/check', { method: 'POST' });
-  refresh();
+  if (current.updating) { openProgress(); return; }
+  if (checkPopup) return;
+  const before = current.last_check_unix || 0;
+  checkPopup = uiSheet(checkPopupBody(true), 'hostcard');
+  const sheet = checkPopup;
+  const obs = new MutationObserver(() => {
+    if (!sheet.el.isConnected) { if (checkPopup === sheet) checkPopup = null; obs.disconnect(); }
+  });
+  obs.observe(document.body, { childList: true });
+  let r;
+  try { r = await apiFetch('/api/check', { method: 'POST' }); }
+  catch (e) { sheet.close(); return; }
+  if (!r.ok) { sheet.close(); return; }
+  const deadline = Date.now() + 11 * 60 * 1000;
+  let saw = false;
+  while (checkPopup === sheet && Date.now() < deadline) {
+    await refresh();
+    if (current.updating) { sheet.close(); openProgress(); return; }
+    if (current.checking || current.message_code === 'checking_host') saw = true;
+    const done = (saw && !current.checking) || (!current.checking && (current.last_check_unix || 0) > before);
+    paintCheck(sheet, !done);
+    if (done) break;
+    await new Promise(res => setTimeout(res, 700));
+  }
+  if (checkPopup === sheet) paintCheck(sheet, false);
 }
+
+function paintCheck(sheet, loading) {
+  const dlg = sheet.el && sheet.el.querySelector('.dlg');
+  if (!dlg) return;
+  const html = checkPopupBody(loading);
+  if (dlg._html !== html) { dlg.innerHTML = html; dlg._html = html; }
+}
+
+function checkPopupBody(loading) {
+  const s = current || {};
+  const n = (s.packages || []).length;
+  const sec = s.security_count || 0;
+  const failed = !loading && s.message_code === 'check_failed';
+  const found = !loading && !failed && n > 0;
+  const title = loading ? t('check_pop_title') : failed ? t('check_pop_failed') : found ? tf('check_pop_found', { n }) : t('check_pop_ok');
+  const tile = loading ? 't-accent' : failed ? 't-red' : found ? 't-amber' : 't-green';
+  const head = loading ? spinner().replace('h-4 w-4', 'h-6 w-6')
+    : failed ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-6 w-6" ')
+    : found ? (DLG_ICONS.update || uiIcon('update', 'h-6 w-6')).replace('<svg ', '<svg class="h-6 w-6" ')
+    : uiIcon('check', 'h-6 w-6');
+  const sentence = loading ? t('check_pop_working') : failed ? t('msg_check_failed') : found ? tf('msg_found_n', { n, sec }) : t('msg_uptodate');
+  const when = loading ? '—' : (formatWhen(s.last_check_unix, s.last_check) || '—');
+  const mark = loading
+    ? `<span class="grid h-6 w-6 shrink-0 place-items-center">${spinner()}</span>`
+    : `<span class="grid h-6 w-6 shrink-0 place-items-center rounded-full" style="background:${failed ? 'rgba(251,113,133,.16)' : found ? 'rgba(251,191,36,.18)' : 'rgba(52,211,153,.16)'};color:${failed ? '#f43f5e' : found ? '#d97706' : '#10b981'}">${failed ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-3.5 w-3.5" ') : found ? uiIcon('update', 'h-3.5 w-3.5') : uiIcon('check', 'h-3.5 w-3.5')}</span>`;
+  return `<div class="flex items-center gap-3.5">
+      <div class="r-icon flex h-12 w-12 shrink-0 items-center justify-center text-white ${tile}" style="box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 22px -10px var(--accent-glow)">${head}</div>
+      <div class="min-w-0 flex-1">
+        <h3 class="truncate text-[1.22rem] font-bold leading-tight tracking-tight">${esc(title)}</h3>
+        <p class="mt-0.5 truncate text-[.84rem] font-semibold opacity-85">${esc(loading ? t('check_pop_sub') : ((s.host || '').split(/\s+[—–-]\s+/)[0] || 'HOST'))}</p>
+        <p class="faint mt-0.5 truncate text-[.72rem]">${esc(t('mode_host'))}</p>
+      </div>
+    </div>
+    <div class="mt-4 grid grid-cols-3 gap-2">
+      ${lpTile(t('check_pop_updates'), loading ? '—' : String(n), '\u00a0')}
+      ${lpTile(t('check_pop_security'), loading ? '—' : String(sec), '\u00a0')}
+      ${lpTile(t('check_pop_when'), when, '\u00a0')}
+    </div>
+    <div class="mt-3 flex items-center gap-2.5 border-t pt-3" style="border-color:var(--divider)">
+      ${mark}
+      <p class="min-w-0 flex-1 text-[.82rem] font-medium leading-snug">${esc(sentence)}</p>
+    </div>
+    <button data-close class="btn glass-ctl mt-3 h-12 w-full gap-2 text-[.86rem]">${LP_CLOSE}<span>${esc(t('close'))}</span></button>`;
+}
+
+let checkPopup = null;
 
 async function simulate() {
   const box = document.getElementById('simulateBox');

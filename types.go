@@ -152,6 +152,7 @@ type State struct {
 	MessageSec      int            `json:"message_sec"`
 	Host            string         `json:"host"`
 	LastCheck       string         `json:"last_check"`
+	LastCheckUnix   int64          `json:"last_check_unix"` // unix seconds; the page formats this for the UI language
 	LastCheckOK     bool           `json:"last_check_ok"`
 	Packages        []Package      `json:"packages"`
 	SecurityCount   int            `json:"security_count"`

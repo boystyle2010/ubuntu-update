@@ -528,7 +528,7 @@ function aboutPage() {
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
           <p class="text-[.9rem] font-bold">${esc(t('installed'))} <span class="font-mono">${esc(cur)}</span></p>
-          <p class="muted mt-0.5 text-[.74rem]">${esc(t('latest'))} <span class="font-mono">${esc(latest || '—')}</span>${current.latest_published ? ' · ' + esc(current.latest_published) : ''}</p>
+          <p class="muted mt-0.5 text-[.74rem]">${esc(t('latest'))} <span class="font-mono">${esc(latest || '—')}</span>${current.latest_published ? ' · ' + esc(formatStamp(current.latest_published)) : ''}</p>
         </div>
         ${status}
       </div>
@@ -544,7 +544,7 @@ function aboutPage() {
         <a href="${esc(relUrl)}" target="_blank" rel="noopener noreferrer" class="btn ${avail ? 'btn-accent' : 'btn-soft'} py-2.5 text-[.8rem]">${esc(t('app_view_release'))}</a>
       </div>
       ${homeosUpdateCard()}
-      <p class="faint mt-2 text-center text-[.68rem]">${current.app_checked_at ? esc(tf('last_checked_at', { t: current.app_checked_at })) : ''}</p>
+      <p class="faint mt-2 text-center text-[.68rem]">${current.app_checked_at ? esc(tf('last_checked_at', { t: formatStamp(current.app_checked_at) })) : ''}</p>
     </div>
 
     <p class="group-label">${esc(t('this_server'))}</p>

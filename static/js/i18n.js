@@ -420,6 +420,10 @@ Object.assign(I18N.vi, {
   app_update_title: 'Cập nhật ứng dụng', installed: 'Đang dùng', latest: 'Mới nhất', app_not_checked: 'Chưa kiểm tra',
   how_to_update: 'Cách cập nhật Ubuntu Update:', how_casaos: 'CasaOS / AppManager Pro: bấm Cập nhật trên thẻ app.', how_appmanager: 'Hoặc tạo lại container với image :latest.',
   release_notes_of: 'Ghi chú phát hành {v}', last_checked_at: 'Kiểm tra lúc {t}',
+  check_pop_title: 'Đang kiểm tra cập nhật', check_pop_sub: 'Hỏi apt trên máy host',
+  check_pop_working: 'Đang đọc danh sách gói…', check_pop_ok: 'Đã cập nhật mới nhất',
+  check_pop_found: 'Có {n} bản cập nhật', check_pop_failed: 'Không kiểm tra được',
+  check_pop_updates: 'Cập nhật', check_pop_security: 'Bảo mật', check_pop_when: 'Lần kiểm tra',
   this_server: 'Máy chủ này', host: 'Máy host', display: 'Hiển thị', display_pwa: 'App màn hình chính', display_browser: 'Trình duyệt', links: 'Liên kết',
   junk_crash_reports: 'Báo cáo lỗi (crash)', junk_crash_reports_sub: '{n} file .crash trong /var/crash',
   junk_snap_old: 'Bản Snap cũ', junk_snap_old_sub: '{n} bản snap đã tắt (giữ lại sau khi cập nhật)',
@@ -468,6 +472,10 @@ Object.assign(I18N.en, {
   app_update_title: 'App update', installed: 'Installed', latest: 'Latest', app_not_checked: 'Not checked',
   how_to_update: 'How to update Ubuntu Update:', how_casaos: 'CasaOS / AppManager Pro: press Update on the app card.', how_appmanager: 'Or recreate the container with the :latest image.',
   release_notes_of: 'Release notes {v}', last_checked_at: 'Checked {t}',
+  check_pop_title: 'Checking for updates', check_pop_sub: 'Asking apt on this host',
+  check_pop_working: 'Reading the package lists…', check_pop_ok: 'Up to date',
+  check_pop_found: '{n} updates', check_pop_failed: 'Check failed',
+  check_pop_updates: 'Updates', check_pop_security: 'Security', check_pop_when: 'Last check',
   this_server: 'This server', host: 'Host', display: 'Display', display_pwa: 'Home Screen app', display_browser: 'Browser', links: 'Links',
   junk_crash_reports: 'Crash reports', junk_crash_reports_sub: '{n} .crash files in /var/crash',
   junk_snap_old: 'Old snap revisions', junk_snap_old_sub: '{n} disabled snap revisions kept after updates',
@@ -963,6 +971,50 @@ function tf(key, vars) {
     for (const k in vars) s = s.split('{' + k + '}').join(String(vars[k]));
   }
   return s;
+}
+
+function formatWhen(unix, fallback) {
+  const vi = currentLang() === 'vi';
+  let d = null;
+  if (unix) d = new Date(unix * 1000);
+  if ((!d || isNaN(+d)) && fallback) d = parseStamp(fallback);
+  if (!d || isNaN(+d)) return fallback || '';
+  const p = n => String(n).padStart(2, '0');
+  if (vi) return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  let h = d.getHours();
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return p(d.getMonth() + 1) + '/' + p(d.getDate()) + '/' + d.getFullYear() + ' ' + h + ':' + p(d.getMinutes()) + ' ' + ap;
+}
+
+function parseStamp(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (m) {
+    let h = (+m[4]) % 12;
+    if (/pm/i.test(m[6])) h += 12;
+    return new Date(+m[3], +m[1] - 1, +m[2], h, +m[5]);
+  }
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0));
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+  return null;
+}
+
+function formatStamp(s) {
+  if (!s) return '';
+  const raw = String(s).trim();
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const d = parseStamp(raw);
+  if (!d || isNaN(+d)) return s;
+  const p = n => String(n).padStart(2, '0');
+  if (dateOnly) {
+    return currentLang() === 'vi'
+      ? p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear()
+      : p(d.getMonth() + 1) + '/' + p(d.getDate()) + '/' + d.getFullYear();
+  }
+  return formatWhen(Math.floor(d.getTime() / 1000), s);
 }
 
 function applyLanguage(lang) {

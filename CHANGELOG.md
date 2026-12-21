@@ -23,6 +23,10 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Changed
+- Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+
 ## 0.8.7
 _Released: 2026-12-21_
 
