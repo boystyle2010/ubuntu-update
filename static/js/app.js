@@ -506,18 +506,21 @@ function lpPopupBody(d) {
   const loading = !!d.loading;
   const boot = current.boot || {};
   const st = d.patch_state || '';
+  const pro = ((boot.pro && boot.pro.services) || []).find(s => s.name === 'livepatch');
+  const proNote = pro && pro.status === 'warning' ? (pro.detail || t('pro_warn_generic')) : '';
   const named = st && t('lp_out_' + st) !== 'lp_out_' + st;
   const title = loading ? 'Livepatch' : (named ? t('lp_out_' + st) : t('lp_check_title'));
-  const tone = loading ? 'info' : lpTone(st);
+  const tone = loading ? 'info' : (st ? lpTone(st) : (proNote ? 'warn' : 'info'));
   const tile = tone === 'warn' ? 't-amber' : tone === 'ok' ? 't-green' : 't-accent';
   const badge = loading ? 'b-gray' : tone === 'warn' ? 'b-warn' : tone === 'ok' ? 'b-ok' : 'b-gray';
-  const badgeText = loading ? t('checking') : (named ? t('lp_out_' + st) : t('lp_check_title'));
+  const badgeText = loading ? t('checking') : (named ? t('lp_out_' + st) : '');
   const note = d.kernel_note || d.detail || '';
   const subKey = st ? 'lp_out_' + st + '_sub' : '';
-  const sentence = loading ? t('lp_checking') : (note || (subKey && t(subKey) !== subKey ? t(subKey) : t('lp_out_unknown')));
+  const sentence = loading ? t('lp_checking') : (note || proNote || (subKey && t(subKey) !== subKey ? t(subKey) : t('lp_out_unknown')));
   const kern = lpKernelBits(loading ? '' : (d.kernel || boot.running || ''));
   const ver = loading ? ['—', '\u00a0'] : [d.version || (st ? t('lp_out_' + st) : '—'), d.version ? t('lp_field_version') : '\u00a0'];
-  const when = loading ? ['—', '\u00a0'] : [d.checked || '—', t('lp_field_when')];
+  const whenSub = !loading && d.checked ? (d.check && t('lp_check_' + d.check) !== 'lp_check_' + d.check ? t('lp_check_' + d.check) : '\u00a0') : '\u00a0';
+  const when = loading ? ['—', '\u00a0'] : [d.checked || '—', whenSub];
   const mark = loading
     ? `<span class="grid h-6 w-6 shrink-0 place-items-center">${spinner().replace('h-4 w-4', 'h-4 w-4')}</span>`
     : `<span class="grid h-6 w-6 shrink-0 place-items-center rounded-full" style="background:${tone === 'warn' ? 'rgba(251,191,36,.18)' : tone === 'ok' ? 'rgba(52,211,153,.16)' : 'var(--accent-soft)'};color:${tone === 'warn' ? '#f59e0b' : tone === 'ok' ? '#10b981' : 'var(--accent-ink)'}">${tone === 'warn' ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-3.5 w-3.5" ') : uiIcon(tone === 'ok' ? 'check' : 'info', 'h-3.5 w-3.5')}</span>`;
@@ -530,7 +533,7 @@ function lpPopupBody(d) {
       <div class="min-w-0 flex-1">
         <div class="flex items-center justify-between gap-2">
           <h3 class="truncate text-[1.22rem] font-bold leading-tight tracking-tight">${esc(title)}</h3>
-          <span class="badge ${badge}">${esc(badgeText)}</span>
+          ${badgeText ? `<span class="badge ${badge}">${esc(badgeText)}</span>` : ''}
         </div>
         <p class="mt-0.5 truncate text-[.84rem] font-semibold opacity-85">${esc(loading ? t('lp_checking_sub') : (d.kernel || boot.running || 'Livepatch'))}</p>
         <p class="faint mt-0.5 truncate text-[.72rem]">${esc(t('lp_card_sub'))}</p>

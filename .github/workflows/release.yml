@@ -65,7 +65,7 @@ jobs:
 
       - name: Update CHANGELOG ([Unreleased] -> Version)
         run: |
-          go run scripts/update-changelog.go --version "$VERSION"
+          go run scripts/update-changelog.go --version "$VERSION" --image "ghcr.io/$REPO_LOWER"
           head -60 CHANGELOG.md
 
       - name: Create Verified commit via GitHub GraphQL API
@@ -148,17 +148,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IS_PRERELEASE: ${{ inputs.prerelease }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          go run scripts/update-changelog.go --extract "$VERSION" > RELEASE_NOTES.md
-          PREV_TAG=$(git describe --tags --abbrev=0 "$RELEASE_SHA^" 2>/dev/null || true)
-          if [ -n "$PREV_TAG" ]; then
-            printf '\n\n**Full changelog:** https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$PREV_TAG" "$VERSION" >> RELEASE_NOTES.md
-          fi
+          go run scripts/update-changelog.go --extract "$VERSION" --digest "${DIGEST:-sha256:pending}" --image "ghcr.io/$REPO_LOWER" > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
           if [ "$IS_PRERELEASE" = "true" ]; then
-            gh release create "$VERSION" --target "$RELEASE_SHA" --title "$VERSION" --notes-file RELEASE_NOTES.md --prerelease
+            gh release create "$VERSION" --target "$RELEASE_SHA" --title "Ubuntu Update $VERSION" --notes-file RELEASE_NOTES.md --prerelease
           else
-            gh release create "$VERSION" --target "$RELEASE_SHA" --title "$VERSION" --notes-file RELEASE_NOTES.md
+            gh release create "$VERSION" --target "$RELEASE_SHA" --title "Ubuntu Update $VERSION" --notes-file RELEASE_NOTES.md
           fi
 
       - name: Write Release Summary

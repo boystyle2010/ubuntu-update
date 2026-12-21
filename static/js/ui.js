@@ -201,6 +201,7 @@ function uiSheet(html, cls) {
   const wrap = document.createElement('div');
   wrap.className = 'dlg-overlay';
   const card = cls === 'hostcard';
+  if (card) wrap.classList.add('soft');
   wrap.innerHTML = card
     ? `<div class="dlg hostcard glass-card" role="dialog" aria-modal="true">${html}</div>`
     : `<div class="dlg glass ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`;

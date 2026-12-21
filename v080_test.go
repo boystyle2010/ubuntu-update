@@ -319,6 +319,14 @@ func TestLivepatchCommandAndStatus(t *testing.T) {
 	if p := parseProStatus(codeOnly); len(p.Services) != 1 || !strings.Contains(p.Services[0].Detail, "not covered") {
 		t.Fatalf("warning code: %+v", p.Services)
 	}
+	both := "last check: 2 minutes ago\nkernel: 7.0.0-48-generic\nkernel state: ✗ kernel is not covered by Livepatch\npatch state: ✓ no live kernel patches available for kernel 7.0.0-48-generic\n---UU-JSON---\n{\"status\":[{\"kernel\":\"7.0.0-48-generic\",\"supported\":\"unsupported\",\"livepatch\":{\"state\":\"nothing-to-apply\",\"checkState\":\"checked\"}}]}\n"
+	if got := parseLivepatchInfo(both); got.PatchState != "unsupported" || got.Kernel != "7.0.0-48-generic" || got.Checked != "2 minutes ago" || !strings.Contains(got.KernelNote, "not covered") || !strings.Contains(got.Detail, "no live") {
+		t.Fatalf("humane+json: %+v", got)
+	}
+	bare := "Livepatch is not available for kernel 7.0.0-48-generic\n"
+	if got := parseLivepatchInfo(bare); got.Detail == "" || got.PatchState != "none" {
+		t.Fatalf("excerpt: %+v", got)
+	}
 	quoted := "\"kernel\": \"7.0.0-48-generic\"\n\"patchState\": \"nothing-to-apply\"\n"
 	if got := parseLivepatchInfo(quoted); got.Kernel != "7.0.0-48-generic" || got.PatchState != "none" {
 		t.Fatalf("quoted json lines: %+v", got)

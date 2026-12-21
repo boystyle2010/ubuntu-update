@@ -93,21 +93,75 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 	if raw == "" {
 		return LivepatchInfo{}
 	}
-	if i := strings.IndexByte(raw, '{'); i >= 0 {
-		if info, ok := parseLivepatchInfoJSON(raw[i:]); ok {
-			return info
+	humane, js := raw, ""
+	if i := strings.Index(raw, "---UU-JSON---"); i >= 0 {
+		humane, js = raw[:i], raw[i+len("---UU-JSON---"):]
+	}
+	info := parseLivepatchHumane(humane)
+	if i := strings.IndexByte(js, '{'); i >= 0 {
+		if fromJSON, ok := parseLivepatchInfoJSON(js[i:]); ok {
+			info = mergeLivepatch(info, fromJSON)
+		}
+	} else if i := strings.IndexByte(humane, '{'); i >= 0 {
+		if fromJSON, ok := parseLivepatchInfoJSON(humane[i:]); ok {
+			info = mergeLivepatch(info, fromJSON)
 		}
 	}
+	if info.Detail == "" && info.KernelNote == "" {
+		if s := statusExcerpt(humane); s != "" {
+			info.Detail = s
+			if info.PatchState == "" {
+				info.PatchState = classifyPatchState(s)
+			}
+		}
+	}
+	return info
+}
+
+func mergeLivepatch(text, js LivepatchInfo) LivepatchInfo {
+	if text.Kernel == "" {
+		text.Kernel = js.Kernel
+	}
+	if text.PatchState == "" || (text.PatchState == "none" && js.PatchState == "unsupported") {
+		text.PatchState = js.PatchState
+	}
+	if text.Version == "" {
+		text.Version = js.Version
+	}
+	if text.Check == "" {
+		text.Check = js.Check
+	}
+	if text.KernelNote == "" {
+		text.KernelNote = js.KernelNote
+	}
+	if text.Detail == "" {
+		text.Detail = js.Detail
+	}
+	if text.Checked == "" {
+		text.Checked = js.Checked
+	}
+	return text
+}
+
+func parseLivepatchHumane(raw string) LivepatchInfo {
 	var info LivepatchInfo
 	for _, line := range strings.Split(raw, "\n") {
-		if redactSecrets(line) != strings.TrimSpace(line) {
-			continue // a secret line is not a status field
+		line = strings.TrimSpace(line)
+		if line == "" || redactSecrets(line) != line {
+			continue
 		}
 		k, v, ok := strings.Cut(line, ":")
 		if !ok {
+			if info.PatchState == "" {
+				info.PatchState = classifyPatchState(line)
+			}
+			if info.KernelNote == "" && strings.Contains(strings.ToLower(line), "not covered") {
+				info.KernelNote = cleanProDetail(line)
+			}
 			continue
 		}
 		k = strings.Trim(strings.ToLower(strings.TrimSpace(k)), `"'`)
+		k = strings.TrimLeft(k, "-*• \t")
 		v = strings.Trim(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(v), "✓✔✗✘⚠⧗ ")), `"`)
 		switch k {
 		case "kernel":
@@ -124,6 +178,14 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 		case "patch version", "version":
 			if info.Version == "" && lpVerRe.MatchString(v) {
 				info.Version = v
+			}
+		case "fully-patched", "fully patched":
+			if info.PatchState == "" {
+				if v == "true" {
+					info.PatchState = "none"
+				} else if v == "false" {
+					info.PatchState = "pending"
+				}
 			}
 		case "kernel state", "kernelstate":
 			info.KernelNote = cleanProDetail(v)
@@ -143,6 +205,27 @@ func parseLivepatchInfo(raw string) LivepatchInfo {
 		}
 	}
 	return info
+}
+
+func statusExcerpt(raw string) string {
+	var keep []string
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(ansiRe.ReplaceAllString(line, ""))
+		if line == "" || strings.HasPrefix(line, "{") || strings.HasPrefix(line, "}") || strings.HasPrefix(line, "---") {
+			continue
+		}
+		low := strings.ToLower(line)
+		if strings.Contains(low, "machine id") || strings.Contains(low, "machine-id") || redactSecrets(line) != line {
+			continue
+		}
+		if s := cleanProDetail(strings.Trim(line, `",`)); s != "" {
+			keep = append(keep, s)
+		}
+		if len(keep) == 3 {
+			break
+		}
+	}
+	return cleanProDetail(strings.Join(keep, " · "))
 }
 
 func parseLivepatchInfoJSON(raw string) (LivepatchInfo, bool) {

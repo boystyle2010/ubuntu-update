@@ -440,8 +440,25 @@ html.scroll-locked body { position: fixed; left: 0; right: 0; width: 100%; overf
 .dlg-overlay .dlg { touch-action: pan-y; }
 .dlg.glass { background-color: rgba(28, 33, 48, .78); }
 html.light .dlg.glass { background-color: rgba(255,255,255,.88); }
-/* Livepatch status uses the same card as the host panel, not the dark confirm dialog. */
+/* Livepatch status uses the host card. In light mode that card must stay
+   opaque: the dimmer behind a dialog is dark, and a see-through glass card
+   turns gray. The host card looks white because it sits on a light page. */
 .dlg.hostcard { max-width: 440px; padding: 1rem; border-radius: var(--r-card); }
+html.light .dlg-overlay.soft { background: rgba(255, 255, 255, .42); }
+html.light .dlg.hostcard {
+  background-color: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0) 46%),
+    linear-gradient(0deg, rgba(148,163,184,.10), rgba(148,163,184,0) 42%);
+  box-shadow:
+    inset 0 1.5px 0 0 #fff,
+    inset 0 0 0 1px rgba(255,255,255,.75),
+    inset 0 -10px 22px -14px rgba(15,23,42,.08),
+    0 0 0 .5px rgba(15,23,42,.08),
+    0 18px 36px -20px rgba(15,23,42,.22);
+}
 @media (min-width: 640px) { .dlg.hostcard { padding: 1.25rem; } }
 .dlg-icon { width: 52px; height: 52px; margin: 0 auto .8rem; border-radius: 50%; display: grid; place-items: center; }
 html[data-corner="squircle"] .dlg-icon { border-radius: 16px; } html[data-corner="sharp"] .dlg-icon { border-radius: 6px; }

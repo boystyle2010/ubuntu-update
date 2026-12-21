@@ -1,16 +1,31 @@
 # Changelog
 
-All notable changes to this project are documented here.
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+## 0.8.5
+_Released: 2026-12-21_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.4` ➡️ **`v0.8.5`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.5` (`sha256:bcc7ba60abedc3a61c865f44c9fd36bec28c43baca60705e9c24e265f549a83e`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** Livepatch Check opens at once, then fills in the client's own status: kernel coverage, patch state, version and last check. It no longer waits on Ubuntu Pro or shows only a generic sentence.
+- **Fixed:** The last update check on the main page uses a US date (MM/DD/YYYY).
+- **Fixed:** The Livepatch check opens in a host-style card. Check and Close match the Dry Run button, and the card shows a loading line while the client is queried.
+
+---
 
 ## [Unreleased]
 
-## [v0.8.5] - 2026-12-21
-
 ### Fixed
-- Livepatch Check opens at once, then fills in the client's own status: kernel coverage, patch state, version and last check. It no longer waits on Ubuntu Pro or shows only a generic sentence.
-- The last update check on the main page uses a US date (MM/DD/YYYY).
-- The Livepatch check opens in a host-style card. Check and Close match the Dry Run button, and the card shows a loading line while the client is queried.
+- The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
 
 ## [v0.8.4] - 2026-12-21
 
