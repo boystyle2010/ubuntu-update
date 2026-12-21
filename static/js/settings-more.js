@@ -71,7 +71,7 @@ EXTRA_PAGES.autoupdate = function () {
     <div class="glass mt-2">
       ${toggleRow(t('sched_enable'), t('sched_enable_sub'), !!s.enabled, "setSched('enabled', !sched().enabled)")}
     </div>
-    ${s.enabled && current.next_auto_run ? `<p class="faint mt-2 px-2 text-[.74rem]">${esc(tf('sched_next', { t: current.next_auto_run }))}</p>` : ''}
+    ${s.enabled && current.next_auto_run ? `<p class="faint mt-2 px-2 text-[.74rem]">${esc(tf('sched_next', { t: formatStamp(current.next_auto_run) }))}</p>` : ''}
 
     <p class="group-label">${esc(t('sched_what'))}</p>
     <div class="seg">
@@ -386,7 +386,7 @@ EXTRA_PAGES.audit = function () {
         <span class="app-tile ${AUDIT_TONE[e.action] || 't-gray'} mt-0.5">${uiIcon(e.action.startsWith('login') || e.action.startsWith('logout') ? 'lock' : e.action.includes('upgrade') ? 'cube' : 'info', '')}</span>
         <span class="min-w-0 flex-1"><b class="truncate">${esc(auditLabel(e))}${e.target ? ` <span class="muted font-normal">· ${esc(e.target)}</span>` : ''}</b>
           <small class="truncate">${esc(e.user || '—')}${e.ip ? ' · ' + esc(e.ip) : ''}</small></span>
-        <span class="faint shrink-0 font-mono text-[.66rem]">${esc(e.time)}</span></div>`).join('')}
+        <span class="faint shrink-0 font-mono text-[.66rem]">${esc(formatStamp(e.time))}</span></div>`).join('')}
     </div>`;
 };
 
