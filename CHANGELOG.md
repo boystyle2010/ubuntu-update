@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - Livepatch Check opens at once, then fills in the client's own status: kernel coverage, patch state, version and last check. It no longer waits on Ubuntu Pro or shows only a generic sentence.
 - The last update check on the main page uses a US date (MM/DD/YYYY).
+- The Livepatch check opens in a host-style card. Check and Close match the Dry Run button, and the card shows a loading line while the client is queried.
 
 ## [v0.8.4] - 2026-12-21
 
