@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.8.1] - 2026-12-21
+
 ### Changed
 - The Terminal opens as the machine's normal user, not root. Press Root and enter the Ubuntu Update password again for a root session. Commands that need root are inserted with `sudo`, which asks for the machine account's password.
 - Ubuntu Pro shows the warning sentence from `pro status` next to a service in the Warning state, instead of only the word Warning.
