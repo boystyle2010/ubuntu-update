@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Added
+- The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
+
 ## 0.8.9
 _Released: 2026-12-21_
 

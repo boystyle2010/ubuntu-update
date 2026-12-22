@@ -728,6 +728,8 @@ Object.assign(I18N.en, {
 /* v0.7.0: Terminal, fix assistant, dpkg repair */
 Object.assign(I18N.vi, {
   term_title: 'Terminal', term_row_sub: 'Chạy lệnh trên máy host', term_container: 'Trong container (không phải HOST)',
+  term_paste: 'Dán', term_paste_title: 'Dán vào terminal', term_paste_hint: 'iPhone không cho trang web đọc clipboard. Nhấn giữ ô dưới và chọn Dán, rồi đưa vào terminal. Lệnh không tự chạy.',
+  term_paste_ph: 'Dán lệnh vào đây', term_paste_go: 'Đưa vào', term_paste_empty: 'Chưa có gì để dán',
   term_open: 'Mở Terminal', term_toggle: 'Cho phép Terminal', term_on_by: 'Bật bởi {by} lúc {at}',
   term_off_title: 'Terminal đang tắt', term_off_sub: 'Mở shell bằng tài khoản thường trên máy host. Root chỉ khi bạn yêu cầu và nhập lại mật khẩu.',
   term_warn_1: 'Vào Terminal là tài khoản thường, không phải root.',
@@ -759,6 +761,8 @@ Object.assign(I18N.vi, {
 });
 Object.assign(I18N.en, {
   term_title: 'Terminal', term_row_sub: 'Run commands on the host', term_container: 'In the container (not the HOST)',
+  term_paste: 'Paste', term_paste_title: 'Paste into the terminal', term_paste_hint: 'This browser will not let the page read the clipboard. Long-press the box and choose Paste, then insert it. The command does not run by itself.',
+  term_paste_ph: 'Paste a command here', term_paste_go: 'Insert', term_paste_empty: 'Nothing to paste',
   term_open: 'Open Terminal', term_toggle: 'Allow Terminal', term_on_by: 'Turned on by {by} at {at}',
   term_off_title: 'Terminal is off', term_off_sub: 'Opens a normal user shell on the host. Root only after you ask and enter the password again.',
   term_warn_1: 'The Terminal starts as a normal user, not root.',

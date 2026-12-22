@@ -100,7 +100,7 @@ function renderTerminal() {
     <div class="term-wrap"><div id="termView" class="term-view"></div>
       <div id="termEnded" class="term-ended hidden"><p>${esc(t('term_ended'))}</p><button class="btn btn-accent px-4 py-2 text-[.84rem]" onclick="termRestart()">${esc(t('term_new'))}</button></div></div>
     <div id="termSuggest" class="term-suggest hidden" data-term-suggest></div>
-    <div class="term-keys" data-term-keys>${TERM_KEYS.map((k, n) => `<button class="term-key" onpointerdown="event.preventDefault()" onclick="termKey(${n})" aria-label="${esc(k.a || k.l)}">${esc(k.l)}</button>`).join('')}</div>`;
+    <div class="term-keys" data-term-keys><button class="term-key" onpointerdown="event.preventDefault()" onclick="termPaste()" aria-label="${esc(t('term_paste'))}">${esc(t('term_paste'))}</button>${TERM_KEYS.map((k, n) => `<button class="term-key" onpointerdown="event.preventDefault()" onclick="termKey(${n})" aria-label="${esc(k.a || k.l)}">${esc(k.l)}</button>`).join('')}</div>`;
 }
 
 function termOffHtml(i) {
@@ -279,6 +279,37 @@ function termSendSize() {
 }
 
 function termKey(n) { const k = TERM_KEYS[n]; if (k) termSend(k.s); if (termState.term) termState.term.focus(); }
+
+function termApplyPaste(text) {
+  text = String(text || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+  if (!text || !termState.term || termState.ended) return;
+  if (typeof termState.term.paste === 'function') termState.term.paste(text);
+  else termSend(text);
+  termState.term.focus();
+}
+
+async function termPaste() {
+  if (!termState.term || termState.ended) return;
+  let text = '';
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
+  } catch (e) { text = ''; }
+  if (text && text.trim()) { termApplyPaste(text); return; }
+  const sheet = uiSheet(`<h3 class="text-[1.05rem] font-bold">${esc(t('term_paste_title'))}</h3>
+    <p class="muted mt-1.5 text-[.78rem] leading-relaxed">${esc(t('term_paste_hint'))}</p>
+    <textarea id="termPasteBox" class="field mt-3 w-full font-mono text-[.8rem]" rows="4" placeholder="${esc(t('term_paste_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button id="termPasteGo" class="btn btn-accent mt-3 h-12 w-full text-[.86rem]">${esc(t('term_paste_go'))}</button>`, 'hostcard');
+  const box = sheet.el.querySelector('#termPasteBox');
+  const go = sheet.el.querySelector('#termPasteGo');
+  if (go) go.onclick = () => {
+    const v = box ? box.value : '';
+    if (!v.trim()) { showToast(t('term_paste_empty')); return; }
+    sheet.close();
+    termApplyPaste(v);
+  };
+  if (box) setTimeout(() => box.focus(), 60);
+}
+
 function termQuick(n) {
   const q = TERM_QUICK[n];
   if (!q) return;
