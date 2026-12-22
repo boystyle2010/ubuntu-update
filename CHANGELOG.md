@@ -23,11 +23,25 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Fixed
-- An empty allow list is no longer assumed when the host uses `Origins-Pattern`, or when the list could not be read. Packages are labeled only when the list is known.
-- A `/* */` comment in apt.conf.d is ignored, so a commented-out `Allowed-Origins` block is not treated as live.
-- The reboot wait is counted from the first time that reboot flag was seen. A later package touching the file no longer resets the clock. After a reboot the new file starts a new count.
-- A release note lists only that release. Later versions were repeating every 0.8 change.
+## 0.8.16
+_Released: 2026-12-22_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.15` ➡️ **`v0.8.16`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.16` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** An empty allow list is no longer assumed when the host uses `Origins-Pattern`, or when the list could not be read. Packages are labeled only when the list is known.
+- **Fixed:** A `/* */` comment in apt.conf.d is ignored, so a commented-out `Allowed-Origins` block is not treated as live.
+- **Fixed:** The reboot wait is counted from the first time that reboot flag was seen. A later package touching the file no longer resets the clock. After a reboot the new file starts a new count.
+- **Fixed:** A release note lists only that release. Later versions were repeating every 0.8 change.
 
 ## 0.8.15
 _Released: 2026-12-22_
