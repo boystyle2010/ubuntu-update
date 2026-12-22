@@ -23,6 +23,10 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Added
+- The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
+- If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
+
 ## 0.8.11
 _Released: 2026-12-22_
 

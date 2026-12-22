@@ -48,10 +48,11 @@ type notifyStore struct {
 	VAPIDKey string    `json:"vapid_key,omitempty"` // PKCS#8 / raw private key, base64url
 	Subs     []PushSub `json:"subs"`
 	// What was already announced (no repeats)
-	SentSecurity []string `json:"sent_security"`
-	SentReboot   bool     `json:"sent_reboot"`
-	SentDiskLow  bool     `json:"sent_disk_low"`
-	SentAppVer   string   `json:"sent_app_version"`
+	SentSecurity    []string `json:"sent_security"`
+	SentReboot      bool     `json:"sent_reboot"`
+	SentRebootStale bool     `json:"sent_reboot_stale"`
+	SentDiskLow     bool     `json:"sent_disk_low"`
+	SentAppVer      string   `json:"sent_app_version"`
 }
 
 var (
@@ -105,6 +106,7 @@ var notifyText = map[string]map[string][2]string{ // lang -> event -> {title, bo
 		"upgrade_done":    {"Cập nhật xong", "Đã cập nhật {n} gói trên {host}."},
 		"upgrade_failed":  {"Cập nhật lỗi", "Cập nhật trên {host} bị lỗi: {error}"},
 		"reboot_required": {"Cần khởi động lại", "{host} cần khởi động lại để áp dụng bản cập nhật ({pkgs})."},
+		"reboot_stale":    {"Cần khởi động lại — đã chờ lâu", "{host} cần khởi động lại từ {days} ngày trước ({pkgs}). Kernel cũ vẫn đang chạy."},
 		"disk_low":        {"Ổ đĩa sắp đầy", "Ổ đĩa gốc của {host} chỉ còn {free} trống."},
 		"app_update":      {"Có Ubuntu Update mới", "Đã có Ubuntu Update {version} (đang dùng {current})."},
 		"reboot_auto":     {"Tự khởi động lại", "{host} đang tự khởi động lại trong khung giờ cho phép."},
@@ -115,6 +117,7 @@ var notifyText = map[string]map[string][2]string{ // lang -> event -> {title, bo
 		"upgrade_done":    {"Update finished", "Updated {n} package(s) on {host}."},
 		"upgrade_failed":  {"Update failed", "The update on {host} failed: {error}"},
 		"reboot_required": {"Reboot required", "{host} needs a reboot to apply updates ({pkgs})."},
+		"reboot_stale":    {"Reboot still waiting", "{host} has needed a reboot for {days} days ({pkgs}). The old kernel is still running."},
 		"disk_low":        {"Disk almost full", "The root disk of {host} has only {free} free."},
 		"app_update":      {"New Ubuntu Update version", "Ubuntu Update {version} is available (running {current})."},
 		"reboot_auto":     {"Automatic reboot", "{host} is rebooting inside the allowed window."},
@@ -174,7 +177,7 @@ func channelWants(c NotifyChannel, event string) bool {
 		return false
 	}
 	for _, e := range c.Events {
-		if e == event {
+		if e == event || (event == "reboot_stale" && e == "reboot_required") {
 			return true
 		}
 	}
@@ -214,7 +217,7 @@ func sendChannel(c NotifyChannel, event, title, body string) error {
 		}
 		req.Header.Set("Title", full)
 		req.Header.Set("Tags", "package")
-		if event == "security_new" || event == "upgrade_failed" || event == "disk_low" {
+		if event == "security_new" || event == "upgrade_failed" || event == "disk_low" || event == "reboot_stale" {
 			req.Header.Set("Priority", "high")
 		}
 		if f["token"] != "" {
@@ -333,6 +336,7 @@ func notifySystemState() {
 	loadNotify()
 	mu.Lock()
 	reboot, rpkgs := state.RebootRequired, append([]string(nil), state.RebootPkgs...)
+	since, now := state.RebootSince, state.Now
 	free := state.DiskFreeBytes
 	freeStr := state.DiskFree
 	total := state.Boot.RootTotal
@@ -340,12 +344,29 @@ func notifySystemState() {
 	mu.Unlock()
 	low := free > 0 && (free < 2e9 || (total > 0 && float64(free)/float64(total) < 0.08))
 
+	if now == 0 {
+		now = time.Now().Unix()
+	}
+	stale := rebootIsStale(reboot, since, now)
+	days := 0
+	if since > 0 && now > since {
+		days = int((now - since) / 86400)
+	}
+	pkgs := shortList(rpkgs, 3)
+	if pkgs == "" {
+		pkgs = "—"
+	}
+
 	var events []func()
 	ntMu.Lock()
-	if reboot && !nt.SentReboot {
-		events = append(events, func() { notifyEvent("reboot_required", map[string]string{"pkgs": shortList(rpkgs, 3)}) })
+	if reboot && !nt.SentReboot && !stale {
+		events = append(events, func() { notifyEvent("reboot_required", map[string]string{"pkgs": pkgs}) })
 	}
 	nt.SentReboot = reboot
+	if stale && !nt.SentRebootStale {
+		events = append(events, func() { notifyEvent("reboot_stale", map[string]string{"pkgs": pkgs, "days": fmt.Sprint(days)}) })
+	}
+	nt.SentRebootStale = stale
 	if low && !nt.SentDiskLow {
 		events = append(events, func() { notifyEvent("disk_low", map[string]string{"free": freeStr}) })
 	}

@@ -823,6 +823,10 @@ Object.assign(I18N.vi, {
   hostauto_note_security: 'Kho updates thường và Docker không nằm trong danh sách trên, nên host không tự cài.',
   hostauto_note_updates: 'Kho updates có trong danh sách, host sẽ tự cài gói từ kho đó.',
   hostauto_readonly: 'App chỉ đọc, không sửa file apt.',
+  hostauto_reboot: 'Tự khởi động lại máy',
+  hostauto_reboot_on: 'Host sẽ tự khởi động lại',
+  hostauto_reboot_off: 'Host không tự khởi động lại',
+  hostauto_risky: 'Kho {list} không tôn trọng phased của Ubuntu. App không chặn được việc host cài sớm.',
 });
 Object.assign(I18N.en, {
   phased_badge: 'Phased',
@@ -850,6 +854,10 @@ Object.assign(I18N.en, {
   hostauto_note_security: 'The updates pocket and Docker are not in the list above, so the host will not auto-install them.',
   hostauto_note_updates: 'The updates pocket is in the list, so the host will auto-install packages from it.',
   hostauto_readonly: 'The app only reads this. It does not change apt files.',
+  hostauto_reboot: 'Reboots by itself',
+  hostauto_reboot_on: 'The host will reboot by itself',
+  hostauto_reboot_off: 'The host will not reboot by itself',
+  hostauto_risky: '{list} does not respect Ubuntu phasing. This app cannot stop the host installing those early.',
 });
 
 // Services, snaps, snapshot, Ubuntu Pro, and the sample-password lock.
