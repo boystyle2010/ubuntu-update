@@ -23,24 +23,22 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Added
-- The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
-
-## 0.8.9
-_Released: 2026-12-21_
+## 0.8.10
+_Released: 2026-12-22_
 
 ### 📦 Component & Version Matrix
-- **Docker Image Release:** Bumped from `v0.8.8` ➡️ **`v0.8.9`**
+- **Docker Image Release:** Bumped from `v0.8.9` ➡️ **`v0.8.10`**
 - **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
 - **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
 - **Ubuntu Runtime:** `ubuntu:26.04`
 - **Go Modules:** none *(standard library only)*
 
 ### 🔐 Package Integrity (GHCR Multi-Arch)
-- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.9` (`sha256:pending`)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.10` (`sha256:pending`)
 - **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
 
 ### 🚀 What's Changed
+- **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
 - **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
 - **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
 - **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
