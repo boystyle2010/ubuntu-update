@@ -23,25 +23,23 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Added
-- The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
-- If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
-
-## 0.8.11
+## 0.8.12
 _Released: 2026-12-22_
 
 ### 📦 Component & Version Matrix
-- **Docker Image Release:** Bumped from `v0.8.10` ➡️ **`v0.8.11`**
+- **Docker Image Release:** Bumped from `v0.8.11` ➡️ **`v0.8.12`**
 - **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
 - **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
 - **Ubuntu Runtime:** `ubuntu:26.04`
 - **Go Modules:** none *(standard library only)*
 
 ### 🔐 Package Integrity (GHCR Multi-Arch)
-- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.11` (`sha256:pending`)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.12` (`sha256:pending`)
 - **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
 
 ### 🚀 What's Changed
+- **Added:** The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
+- **Added:** If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
 - **Added:** Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
 - **Added:** Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
 - **Added:** A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
