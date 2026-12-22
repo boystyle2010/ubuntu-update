@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Changed
+- The host-skip warning sits on the package name, inside a small button with a crisp amber border. The explanation in the popup is in a frame, with each allowed pocket on its own line.
+
 ## 0.8.13
 _Released: 2026-12-22_
 
