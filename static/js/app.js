@@ -22,6 +22,13 @@ function bulkPkgs() {
   const withPhased = !!(current.settings && current.settings.include_phased);
   return (current.packages || []).filter(p => !heldSet.has(p.name) && (withPhased || !p.phased));
 }
+function restartsDocker(name) {
+  return /^(docker(-ce|-ce-cli|-ce-rootless-extras|-buildx-plugin|-compose-plugin|-model-plugin)?|docker\.io|containerd(\.io)?)$/.test(name || '');
+}
+function dockerWill(pkgs) {
+  const names = (pkgs || []).map(p => p.name || p).filter(restartsDocker);
+  return names.length ? [tf('will_docker_restart', { pkgs: names.join(', ') })] : [];
+}
 function phasedBadge(p) {
   return p.phased ? `<span class="badge b-warn" title="${esc(t('phased_hint'))}">${esc(t('phased_badge'))}</span>` : '';
 }
@@ -409,13 +416,14 @@ async function upgradeAll() {
   if (current.settings.confirm_before_upgrade !== false) {
     const sec = pk.filter(p => p.security).length;
     const ok = await uiConfirm(Object.assign(changelogMany(pk), {
-      icon: 'update', tone: 'ok',
+      icon: dockerWill(pk).length ? 'warn' : 'update', tone: dockerWill(pk).length ? 'warn' : 'ok',
       title: tf('confirm_all', { n: pk.length }),
       will: [
         tf('will_install_n', { n: pk.length, sec }),
         t('will_only_upgrade'),
         current.settings.exclude && current.settings.exclude.length ? tf('will_skip_excluded', { n: current.settings.exclude.length }) : t('will_may_restart_services'),
         ...(phasedSkipped ? [tf('will_skip_phased', { n: phasedSkipped })] : []),
+        ...dockerWill(pk),
       ],
       confirm: t('update_all')
     }));
@@ -458,9 +466,9 @@ async function upgradeOne(pkg) {
   if (current.updating) { openProgress(); return; }
   if (current.settings.confirm_before_upgrade !== false) {
     const ok = await uiConfirm(Object.assign(changelogOne(pkg), {
-      icon: 'update', tone: 'accent',
+      icon: restartsDocker(pkg) ? 'warn' : 'update', tone: restartsDocker(pkg) ? 'warn' : 'accent',
       title: tf('confirm_one', { pkg }),
-      will: [tf('will_install_one', { pkg, from: p.current || '?', to: p.new || '?' }), t('will_only_upgrade')],
+      will: [tf('will_install_one', { pkg, from: p.current || '?', to: p.new || '?' }), t('will_only_upgrade'), ...dockerWill([pkg])],
       confirm: t('update')
     }));
     if (!ok) return;

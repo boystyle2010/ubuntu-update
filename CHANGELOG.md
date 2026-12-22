@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Added
+- Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+
 ## 0.8.10
 _Released: 2026-12-22_
 

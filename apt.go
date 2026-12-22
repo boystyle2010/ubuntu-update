@@ -177,6 +177,9 @@ func doCheck() {
 		names := upgradeNames("security", "")
 		if len(names) > 0 && startUpgrade("security", "", len(names)) {
 			addLog(fmt.Sprintf("Auto-installing %d security patches...", len(names)))
+			if left := dockerLeftOut("security"); len(left) > 0 {
+				addLog("Left for a manual update, because it restarts Docker and this app drops off: " + strings.Join(left, ", "))
+			}
 			go runUpgrade("security", "", names)
 		}
 	}
