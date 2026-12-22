@@ -23,28 +23,26 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Added
-- Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
-- Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
-- A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
-- The reboot banner says how long the machine has been waiting.
-- The phased-updates switch says it only changes apt inside this app.
-
-## 0.8.10
+## 0.8.11
 _Released: 2026-12-22_
 
 ### 📦 Component & Version Matrix
-- **Docker Image Release:** Bumped from `v0.8.9` ➡️ **`v0.8.10`**
+- **Docker Image Release:** Bumped from `v0.8.10` ➡️ **`v0.8.11`**
 - **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
 - **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
 - **Ubuntu Runtime:** `ubuntu:26.04`
 - **Go Modules:** none *(standard library only)*
 
 ### 🔐 Package Integrity (GHCR Multi-Arch)
-- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.10` (`sha256:pending`)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.11` (`sha256:pending`)
 - **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
 
 ### 🚀 What's Changed
+- **Added:** Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+- **Added:** Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
+- **Added:** A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
+- **Added:** The reboot banner says how long the machine has been waiting.
+- **Added:** The phased-updates switch says it only changes apt inside this app.
 - **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
 - **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
 - **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
