@@ -23,24 +23,22 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Changed
-- The host-skip warning sits on the package name, inside a small button with a crisp amber border. The explanation in the popup is in a frame, with each allowed pocket on its own line.
-
-## 0.8.13
+## 0.8.14
 _Released: 2026-12-22_
 
 ### 📦 Component & Version Matrix
-- **Docker Image Release:** Bumped from `v0.8.12` ➡️ **`v0.8.13`**
+- **Docker Image Release:** Bumped from `v0.8.13` ➡️ **`v0.8.14`**
 - **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
 - **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
 - **Ubuntu Runtime:** `ubuntu:26.04`
 - **Go Modules:** none *(standard library only)*
 
 ### 🔐 Package Integrity (GHCR Multi-Arch)
-- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.13` (`sha256:pending`)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.14` (`sha256:pending`)
 - **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
 
 ### 🚀 What's Changed
+- **Changed:** The host-skip warning sits on the package name, inside a small button with a crisp amber border. The explanation in the popup is in a frame, with each allowed pocket on its own line.
 - **Changed:** "Host will not auto-install" is a yellow warning triangle on the package row. Tap it for the reason. The long label no longer crowds the name.
 - **Added:** The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
 - **Added:** If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
