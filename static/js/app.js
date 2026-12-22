@@ -35,7 +35,8 @@ function hostSkipBadge(p) {
 }
 function hostSkipInfo(name) {
   const a = current.host_auto || {};
-  const origins = (a.origins || []).map(o => `<span class="wb-o">${esc(o)}</span>`).join('');
+  const lines = [].concat(a.origins || [], a.patterns || []);
+  const origins = lines.map(o => `<span class="wb-o">${esc(o)}</span>`).join('');
   uiSheet(`<div class="p-4">
     <div class="flex items-center gap-3">
       <span class="warn-mark lg">${WARN_TRI}</span>

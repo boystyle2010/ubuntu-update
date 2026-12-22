@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseHostAutoStock(t *testing.T) {
 	files := map[string]string{
@@ -26,6 +29,9 @@ Unattended-Upgrade::Package-Blacklist {
 	}
 	if len(a.Origins) != 4 || a.Origins[1] != "Ubuntu:resolute-security" {
 		t.Fatalf("origins: %v", a.Origins)
+	}
+	if !a.OriginsKnown {
+		t.Fatal("stock Allowed-Origins should be known")
 	}
 	if a.AutoReboot || len(a.Risky) != 0 {
 		t.Fatalf("stock should not reboot or bypass phasing: %+v", a)
@@ -115,5 +121,95 @@ func TestParseUULogTime(t *testing.T) {
 	tail := "noise\n2026-12-22 06:15:01,123 INFO Starting\n2026-12-22 06:16:02,9 INFO done\n"
 	if parseUULogTime(tail) == 0 {
 		t.Fatal("expected a timestamp")
+	}
+}
+
+func TestBlockCommentIsNotAnOrigin(t *testing.T) {
+	files := map[string]string{
+		"20auto-upgrades": `APT::Periodic::Unattended-Upgrade "1";`,
+		"50unattended-upgrades": `
+/*
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}-security";
+};
+*/
+`,
+	}
+	a := parseHostAuto(files, "Ubuntu", "resolute")
+	if a.OriginsKnown || len(a.Origins) != 0 {
+		t.Fatalf("commented block was read as live: %+v", a)
+	}
+	pkgs := []Package{{Name: "openssl", Origin: "resolute-security", Security: true}}
+	markHostSkip(pkgs, "Inst openssl [1] (2 Ubuntu:resolute-security [amd64])\n", a)
+	if pkgs[0].HostSkip {
+		t.Fatal("unknown allow list must not be labeled")
+	}
+}
+
+func TestOriginsPattern(t *testing.T) {
+	files := map[string]string{
+		"20auto-upgrades": `APT::Periodic::Unattended-Upgrade "1";`,
+		"50unattended-upgrades": `
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Ubuntu,archive=${distro_codename}-security";
+    "origin=Docker,codename=${distro_codename}";
+};
+`,
+	}
+	a := parseHostAuto(files, "Ubuntu", "resolute")
+	if !a.OriginsKnown || len(a.Origins) != 0 || len(a.Patterns) != 2 {
+		t.Fatalf("patterns: %+v", a)
+	}
+	if a.CoversUpdates {
+		t.Fatal("these patterns do not cover -updates")
+	}
+	if len(a.Risky) != 1 || !strings.Contains(a.Risky[0], "Docker") {
+		t.Fatalf("risky: %v", a.Risky)
+	}
+	if !patternAllows("Ubuntu:26.04/resolute-security", a.Patterns) || patternAllows("Ubuntu:resolute-updates", a.Patterns) {
+		t.Fatal("pattern match")
+	}
+	pkgs := []Package{
+		{Name: "openssl", Origin: "resolute-security"},
+		{Name: "docker-ce", Origin: "resolute"},
+		{Name: "vim", Origin: "resolute-updates"},
+	}
+	sim := "Inst openssl [1] (2 Ubuntu:resolute-security [amd64])\n" +
+		"Inst docker-ce [1] (2 Docker:resolute [amd64])\n" +
+		"Inst vim [1] (2 Ubuntu:resolute-updates [amd64])\n"
+	markHostSkip(pkgs, sim, a)
+	if pkgs[0].HostSkip || pkgs[1].HostSkip || !pkgs[2].HostSkip {
+		t.Fatalf("skip: %+v", pkgs)
+	}
+}
+
+func TestEmptyAllowedOriginsStillLabels(t *testing.T) {
+	files := map[string]string{
+		"20auto-upgrades":       `APT::Periodic::Unattended-Upgrade "1";`,
+		"50unattended-upgrades": "Unattended-Upgrade::Allowed-Origins {\n};\n",
+	}
+	a := parseHostAuto(files, "Ubuntu", "resolute")
+	if !a.OriginsKnown || len(a.Origins) != 0 {
+		t.Fatalf("empty block is known: %+v", a)
+	}
+	pkgs := []Package{{Name: "openssl", Origin: "resolute-security"}}
+	markHostSkip(pkgs, "Inst openssl [1] (2 Ubuntu:resolute-security [amd64])\n", a)
+	if !pkgs[0].HostSkip {
+		t.Fatal("an empty allow list installs nothing")
+	}
+}
+
+func TestPickRebootSince(t *testing.T) {
+	if got := pickRebootSince(500, 7, 100, 7); got != 100 {
+		t.Fatalf("same file keeps the first sighting, got %d", got)
+	}
+	if got := pickRebootSince(500, 9, 100, 7); got != 500 {
+		t.Fatalf("new inode starts over, got %d", got)
+	}
+	if got := pickRebootSince(500, 7, 0, 0); got != 500 {
+		t.Fatalf("first sighting uses the file time, got %d", got)
+	}
+	if got := pickRebootSince(80, 7, 100, 7); got != 80 {
+		t.Fatalf("stored time after the file is a new cycle, got %d", got)
 	}
 }

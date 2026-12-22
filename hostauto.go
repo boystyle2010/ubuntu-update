@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -18,6 +19,8 @@ type HostAuto struct {
 	Enabled       bool     `json:"enabled"`
 	Lists         bool     `json:"lists"`
 	Origins       []string `json:"origins"`
+	Patterns      []string `json:"patterns"`      // Origins-Pattern lines, expanded
+	OriginsKnown  bool     `json:"origins_known"` // false: allow list was not read, do not label packages
 	CoversUpdates bool     `json:"covers_updates"`
 	Blacklist     int      `json:"blacklist"`
 	LastUnix      int64    `json:"last_unix"`
@@ -61,7 +64,7 @@ func distroFacts() (id, codename string) {
 }
 
 func parseHostAuto(files map[string]string, distroID, codename string) HostAuto {
-	auto := HostAuto{Origins: []string{}, Risky: []string{}, Codename: codename}
+	auto := HostAuto{Origins: []string{}, Patterns: []string{}, Risky: []string{}, Codename: codename}
 	if len(files) == 0 {
 		return auto
 	}
@@ -84,8 +87,24 @@ func parseHostAuto(files map[string]string, distroID, codename string) HostAuto 
 	}
 	if items, ok := lastBlock(text, "Unattended-Upgrade::Allowed-Origins"); ok {
 		auto.Present = true
+		auto.OriginsKnown = true
 		for _, it := range items {
 			auto.Origins = append(auto.Origins, expandOrigin(it, distroID, codename))
+		}
+	}
+	if items, ok := lastBlock(text, "Unattended-Upgrade::Origins-Pattern"); ok {
+		auto.Present = true
+		parsed := 0
+		for _, it := range items {
+			exp := expandOrigin(it, distroID, codename)
+			if _, ok := compileOriginPat(exp); !ok {
+				continue
+			}
+			auto.Patterns = append(auto.Patterns, exp)
+			parsed++
+		}
+		if parsed > 0 {
+			auto.OriginsKnown = true
 		}
 	}
 	if items, ok := lastBlock(text, "Unattended-Upgrade::Package-Blacklist"); ok {
@@ -99,8 +118,17 @@ func parseHostAuto(files map[string]string, distroID, codename string) HostAuto 
 	if v, ok := lastQuoted(text, "Unattended-Upgrade::Automatic-Reboot-Time"); ok {
 		auto.RebootTime = v
 	}
-	auto.CoversUpdates = coversUpdates(auto.Origins)
+	auto.CoversUpdates = coversUpdates(auto.Origins) || patternsCoverUpdates(auto.Patterns)
 	auto.Risky = riskyOrigins(auto.Origins)
+	for _, raw := range auto.Patterns {
+		p, ok := compileOriginPat(raw)
+		if ok && patternIsRisky(p) {
+			auto.Risky = append(auto.Risky, raw)
+		}
+	}
+	if auto.Risky == nil {
+		auto.Risky = []string{}
+	}
 	return auto
 }
 
@@ -112,15 +140,34 @@ func expandOrigin(s, id, codename string) string {
 
 func stripAptComments(s string) string {
 	var b strings.Builder
+	inBlock := false
 	for _, line := range strings.Split(s, "\n") {
-		t := strings.TrimSpace(line)
-		if t == "" || strings.HasPrefix(t, "//") || strings.HasPrefix(t, "#") {
+		var out strings.Builder
+		for i := 0; i < len(line); {
+			if inBlock {
+				if j := strings.Index(line[i:], "*/"); j >= 0 {
+					inBlock = false
+					i += j + 2
+					continue
+				}
+				break
+			}
+			if strings.HasPrefix(line[i:], "/*") {
+				inBlock = true
+				i += 2
+				continue
+			}
+			if strings.HasPrefix(line[i:], "//") {
+				break
+			}
+			out.WriteByte(line[i])
+			i++
+		}
+		t := strings.TrimSpace(out.String())
+		if t == "" || strings.HasPrefix(t, "#") {
 			continue
 		}
-		if i := strings.Index(line, "//"); i >= 0 {
-			line = line[:i]
-		}
-		b.WriteString(line)
+		b.WriteString(out.String())
 		b.WriteByte('\n')
 	}
 	return b.String()
@@ -188,6 +235,92 @@ func coversUpdates(origins []string) bool {
 		}
 	}
 	return false
+}
+
+// originPat is one Origins-Pattern entry. Unattended-upgrades matches each
+// key as a Python regex. Keys we cannot see on an apt line (label, site) are
+// ignored, so a match here can only fail open.
+type originPat struct {
+	originRe   *regexp.Regexp
+	archiveRe  *regexp.Regexp
+	originRaw  string
+	archiveRaw string
+}
+
+func compileOriginPat(s string) (originPat, bool) {
+	var p originPat
+	got := false
+	for _, part := range strings.Split(s, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			continue
+		}
+		k = strings.ToLower(strings.TrimSpace(k))
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		re, err := regexp.Compile(`(?i)\A(?:` + v + `)\z`)
+		if err != nil {
+			return originPat{}, false
+		}
+		switch k {
+		case "origin", "o":
+			p.originRe, p.originRaw, got = re, v, true
+		case "archive", "a":
+			p.archiveRe, p.archiveRaw, got = re, v, true
+		case "codename", "n":
+			if p.archiveRaw == "" {
+				p.archiveRe, p.archiveRaw, got = re, v, true
+			}
+		}
+	}
+	if !got {
+		return originPat{}, false
+	}
+	return p, true
+}
+
+func patternAllows(have string, patterns []string) bool {
+	ho, ha, ok := splitOrigin(have)
+	if !ok {
+		return false
+	}
+	if i := strings.LastIndex(ha, "/"); i >= 0 {
+		ha = ha[i+1:]
+	}
+	for _, raw := range patterns {
+		p, ok := compileOriginPat(raw)
+		if !ok {
+			continue
+		}
+		if p.originRe != nil && !p.originRe.MatchString(ho) {
+			continue
+		}
+		if p.archiveRe != nil && !p.archiveRe.MatchString(ha) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func patternsCoverUpdates(patterns []string) bool {
+	for _, raw := range patterns {
+		p, ok := compileOriginPat(raw)
+		if ok && (p.archiveRaw == "" || strings.Contains(strings.ToLower(p.archiveRaw), "updates")) {
+			return true
+		}
+	}
+	return false
+}
+
+func patternIsRisky(p originPat) bool {
+	if p.archiveRaw == "" || strings.Contains(strings.ToLower(p.archiveRaw), "updates") {
+		return true
+	}
+	o := strings.ToLower(p.originRaw)
+	return o != "" && o != "ubuntu" && o != "ubuntuesm" && o != "ubuntuesmapps"
 }
 
 // riskyOrigins are pockets the host may install earlier than this app would:
@@ -268,14 +401,18 @@ func markHostSkip(pkgs []Package, sim string, auto HostAuto) {
 	if !auto.Present {
 		return
 	}
+	known := auto.OriginsKnown || len(auto.Origins) > 0 || len(auto.Patterns) > 0
 	got := parseInstOrigins(sim)
 	for i := range pkgs {
 		if !auto.Enabled {
 			pkgs[i].HostSkip = true
 			continue
 		}
+		if !known {
+			continue
+		}
 		if oa, ok := got[pkgs[i].Name]; ok {
-			pkgs[i].HostSkip = !originAllowed(oa, auto.Origins)
+			pkgs[i].HostSkip = !originAllowed(oa, auto.Origins) && !patternAllows(oa, auto.Patterns)
 			continue
 		}
 		if restartsDocker(pkgs[i].Name) {
@@ -284,13 +421,29 @@ func markHostSkip(pkgs []Package, sim string, auto HostAuto) {
 		}
 		suite := strings.ToLower(pkgs[i].Origin)
 		if strings.Contains(suite, "security") {
-			pkgs[i].HostSkip = !hasSecurityOrigin(auto.Origins)
+			pkgs[i].HostSkip = !securityAllowed(auto)
 			continue
 		}
 		if strings.Contains(suite, "-updates") && !auto.CoversUpdates {
 			pkgs[i].HostSkip = true
 		}
 	}
+}
+
+func securityAllowed(auto HostAuto) bool {
+	if hasSecurityOrigin(auto.Origins) {
+		return true
+	}
+	for _, raw := range auto.Patterns {
+		p, ok := compileOriginPat(raw)
+		if !ok {
+			continue
+		}
+		if strings.Contains(strings.ToLower(p.archiveRaw), "security") || p.archiveRaw == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func hasSecurityOrigin(origins []string) bool {
@@ -319,8 +472,53 @@ func parseUULogTime(tail string) int64 {
 	return last
 }
 
+// rebootSinceUnix is the first moment this reboot request started, not the
+// last time a package touched the flag. The inode tells a new file (after a
+// reboot, /var/run is empty) apart from a later touch of the same file.
 func rebootSinceUnix() int64 {
-	var n int64
-	fmt.Sscanf(strings.TrimSpace(runOutput([]string{"stat", "-c", "%Y", "/var/run/reboot-required"})), "%d", &n)
-	return n
+	mtime, inode, ok := rebootFileStat()
+	if !ok {
+		_ = os.Remove("data/reboot-since")
+		return 0
+	}
+	stored, storedInode := readRebootSince()
+	since := pickRebootSince(mtime, inode, stored, storedInode)
+	if since != stored || inode != storedInode {
+		writeRebootSince(since, inode)
+	}
+	return since
+}
+
+func rebootFileStat() (int64, uint64, bool) {
+	out := strings.TrimSpace(runOutput([]string{"stat", "-c", "%Y %i", "/var/run/reboot-required"}))
+	var mtime, inode uint64
+	if _, err := fmt.Sscanf(out, "%d %d", &mtime, &inode); err != nil || mtime == 0 {
+		return 0, 0, false
+	}
+	return int64(mtime), inode, true
+}
+
+func pickRebootSince(mtime int64, inode uint64, storedSince int64, storedInode uint64) int64 {
+	if mtime <= 0 {
+		return 0
+	}
+	if storedSince > 0 && storedInode == inode && storedSince <= mtime {
+		return storedSince
+	}
+	return mtime
+}
+
+func readRebootSince() (int64, uint64) {
+	b, err := os.ReadFile("data/reboot-since")
+	if err != nil {
+		return 0, 0
+	}
+	var since, inode uint64
+	fmt.Sscanf(string(b), "%d %d", &since, &inode)
+	return int64(since), inode
+}
+
+func writeRebootSince(since int64, inode uint64) {
+	_ = os.MkdirAll("data", 0700)
+	_ = os.WriteFile("data/reboot-since", []byte(fmt.Sprintf("%d %d\n", since, inode)), 0600)
 }

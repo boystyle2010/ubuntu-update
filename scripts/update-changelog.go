@@ -45,7 +45,7 @@ func sectionBody(text, header string) (body string, start, end int, found bool) 
 			line = text[off : off+lineEnd]
 			next = off + lineEnd + 1
 		}
-		if strings.HasPrefix(line, "## [") {
+		if strings.HasPrefix(line, "## ") {
 			if off > bodyStart {
 				end = off - 1
 			} else {

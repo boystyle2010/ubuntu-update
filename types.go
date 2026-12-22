@@ -169,7 +169,7 @@ type State struct {
 	DiskFree        string         `json:"disk_free"`
 	DiskFreeBytes   int64          `json:"disk_free_bytes"`
 	RebootRequired  bool           `json:"reboot_required"`
-	RebootSince     int64          `json:"reboot_since"` // unix mtime of /var/run/reboot-required, 0 if none
+	RebootSince     int64          `json:"reboot_since"` // unix time the reboot flag was first seen, 0 if none
 	RebootPkgs      []string       `json:"reboot_pkgs"`
 	Held            []string       `json:"held"`
 	History         []HistoryEntry `json:"history"`

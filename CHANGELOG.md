@@ -23,6 +23,12 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- An empty allow list is no longer assumed when the host uses `Origins-Pattern`, or when the list could not be read. Packages are labeled only when the list is known.
+- A `/* */` comment in apt.conf.d is ignored, so a commented-out `Allowed-Origins` block is not treated as live.
+- The reboot wait is counted from the first time that reboot flag was seen. A later package touching the file no longer resets the clock. After a reboot the new file starts a new count.
+- A release note lists only that release. Later versions were repeating every 0.8 change.
+
 ## 0.8.15
 _Released: 2026-12-22_
 
