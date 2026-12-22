@@ -27,6 +27,43 @@ Unattended-Upgrade::Package-Blacklist {
 	if len(a.Origins) != 4 || a.Origins[1] != "Ubuntu:resolute-security" {
 		t.Fatalf("origins: %v", a.Origins)
 	}
+	if a.AutoReboot || len(a.Risky) != 0 {
+		t.Fatalf("stock should not reboot or bypass phasing: %+v", a)
+	}
+}
+
+func TestRiskyOriginsAndAutoReboot(t *testing.T) {
+	files := map[string]string{
+		"50unattended-upgrades": `
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}-security";
+    "${distro_id}:${distro_codename}-updates";
+    "Docker:stable";
+};
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "03:00";
+`,
+	}
+	a := parseHostAuto(files, "Ubuntu", "resolute")
+	if !a.AutoReboot || a.RebootTime != "03:00" {
+		t.Fatalf("reboot: %+v", a)
+	}
+	if len(a.Risky) != 2 || a.Risky[0] != "Ubuntu:resolute-updates" || a.Risky[1] != "Docker:stable" {
+		t.Fatalf("risky: %v", a.Risky)
+	}
+}
+
+func TestRebootIsStale(t *testing.T) {
+	const day = int64(24 * 3600)
+	if rebootIsStale(true, 100, 100+6*day) {
+		t.Fatal("6 days is not stale")
+	}
+	if !rebootIsStale(true, 100, 100+7*day) {
+		t.Fatal("7 days is stale")
+	}
+	if rebootIsStale(false, 100, 100+14*day) {
+		t.Fatal("no flag")
+	}
 }
 
 func TestParseHostAutoLaterFileWins(t *testing.T) {
