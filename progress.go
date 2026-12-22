@@ -283,6 +283,9 @@ func upgradeNames(kind, target string) []string {
 		if p.Phased && !state.Settings.IncludePhased {
 			continue // Ubuntu holds this update back for now (phased rollout)
 		}
+		if (kind == "security" || kind == "auto") && restartsDocker(p.Name) {
+			continue // a Docker upgrade restarts the daemon and drops this app; do it by hand
+		}
 		if kind == "security" && !p.Security {
 			continue
 		}
@@ -292,6 +295,34 @@ func upgradeNames(kind, target string) []string {
 		names = append(names, p.Name)
 	}
 	return names
+}
+
+// restartsDocker is true for the packages whose upgrade restarts the Docker
+// daemon and therefore stops this container. Manual Update still installs them.
+func restartsDocker(name string) bool {
+	switch name {
+	case "docker-ce", "docker-ce-cli", "docker-ce-rootless-extras", "docker.io",
+		"docker-buildx-plugin", "docker-compose-plugin", "docker-model-plugin",
+		"containerd", "containerd.io":
+		return true
+	}
+	return false
+}
+
+// dockerLeftOut lists those packages when an automatic run will skip them.
+func dockerLeftOut(kind string) []string {
+	if kind != "security" && kind != "auto" {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	var out []string
+	for _, p := range state.Packages {
+		if restartsDocker(p.Name) {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
 
 // runUpgrade installs the packages, then records the result. startUpgrade must

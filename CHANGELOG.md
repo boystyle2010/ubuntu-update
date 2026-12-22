@@ -23,6 +23,13 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Added
+- Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+- Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
+- A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
+- The reboot banner says how long the machine has been waiting.
+- The phased-updates switch says it only changes apt inside this app.
+
 ## 0.8.10
 _Released: 2026-12-22_
 

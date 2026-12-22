@@ -22,6 +22,24 @@ function bulkPkgs() {
   const withPhased = !!(current.settings && current.settings.include_phased);
   return (current.packages || []).filter(p => !heldSet.has(p.name) && (withPhased || !p.phased));
 }
+function restartsDocker(name) {
+  return /^(docker(-ce|-ce-cli|-ce-rootless-extras|-buildx-plugin|-compose-plugin|-model-plugin)?|docker\.io|containerd(\.io)?)$/.test(name || '');
+}
+function dockerWill(pkgs) {
+  const names = (pkgs || []).map(p => p.name || p).filter(restartsDocker);
+  return names.length ? [tf('will_docker_restart', { pkgs: names.join(', ') })] : [];
+}
+function hostSkipBadge(p) {
+  return p.host_skip ? `<span class="badge b-warn" title="${esc(t('host_skip_hint'))}">${esc(t('host_skip'))}</span>` : '';
+}
+function rebootWait(since, now) {
+  if (!since) return '';
+  const sec = Math.max(0, (now || Math.floor(Date.now() / 1000)) - since);
+  const h = Math.floor(sec / 3600);
+  if (h < 1) return t('reboot_wait_soon');
+  if (h < 48) return tf('reboot_wait_h', { n: h });
+  return tf('reboot_wait_d', { n: Math.floor(h / 24) });
+}
 function phasedBadge(p) {
   return p.phased ? `<span class="badge b-warn" title="${esc(t('phased_hint'))}">${esc(t('phased_badge'))}</span>` : '';
 }
@@ -154,7 +172,12 @@ function render() {
   const showReboot = !!(s.reboot_required && s.settings && s.settings.notify_reboot !== false);
   document.getElementById('rebootBanner').classList.toggle('hidden', !showReboot);
   const rd = document.getElementById('rebootDesc');
-  if (rd) rd.textContent = (s.reboot_pkgs && s.reboot_pkgs.length) ? tf('reboot_desc_pkgs', { pkgs: s.reboot_pkgs.slice(0, 3).join(', ') + (s.reboot_pkgs.length > 3 ? '…' : '') }) : t('reboot_desc');
+  if (rd) {
+    let text = (s.reboot_pkgs && s.reboot_pkgs.length) ? tf('reboot_desc_pkgs', { pkgs: s.reboot_pkgs.slice(0, 3).join(', ') + (s.reboot_pkgs.length > 3 ? '…' : '') }) : t('reboot_desc');
+    const wait = rebootWait(s.reboot_since, s.now);
+    if (wait) text += ' ' + wait;
+    rd.textContent = text;
+  }
 
   const svcB = document.getElementById('servicesBanner');
   if (svcB) {
@@ -300,7 +323,7 @@ function renderList() {
           ${iconHtml}
           <span class="block min-w-0 flex-1">
             <span class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
-              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}</span>
+              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}${hostSkipBadge(p)}</span>
             <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-mono text-[.7rem]">
               <span class="muted truncate">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new truncate">${esc(p.new)}</span>
             </span>
@@ -409,13 +432,14 @@ async function upgradeAll() {
   if (current.settings.confirm_before_upgrade !== false) {
     const sec = pk.filter(p => p.security).length;
     const ok = await uiConfirm(Object.assign(changelogMany(pk), {
-      icon: 'update', tone: 'ok',
+      icon: dockerWill(pk).length ? 'warn' : 'update', tone: dockerWill(pk).length ? 'warn' : 'ok',
       title: tf('confirm_all', { n: pk.length }),
       will: [
         tf('will_install_n', { n: pk.length, sec }),
         t('will_only_upgrade'),
         current.settings.exclude && current.settings.exclude.length ? tf('will_skip_excluded', { n: current.settings.exclude.length }) : t('will_may_restart_services'),
         ...(phasedSkipped ? [tf('will_skip_phased', { n: phasedSkipped })] : []),
+        ...dockerWill(pk),
       ],
       confirm: t('update_all')
     }));
@@ -458,9 +482,9 @@ async function upgradeOne(pkg) {
   if (current.updating) { openProgress(); return; }
   if (current.settings.confirm_before_upgrade !== false) {
     const ok = await uiConfirm(Object.assign(changelogOne(pkg), {
-      icon: 'update', tone: 'accent',
+      icon: restartsDocker(pkg) ? 'warn' : 'update', tone: restartsDocker(pkg) ? 'warn' : 'accent',
       title: tf('confirm_one', { pkg }),
-      will: [tf('will_install_one', { pkg, from: p.current || '?', to: p.new || '?' }), t('will_only_upgrade')],
+      will: [tf('will_install_one', { pkg, from: p.current || '?', to: p.new || '?' }), t('will_only_upgrade'), ...dockerWill([pkg])],
       confirm: t('update')
     }));
     if (!ok) return;

@@ -62,6 +62,33 @@ func TestUpgradeNamesSkipsPhased(t *testing.T) {
 	}
 }
 
+func TestUpgradeNamesLeavesDockerForManual(t *testing.T) {
+	mu.Lock()
+	saved := state
+	state.Packages = []Package{{Name: "curl", Security: true}, {Name: "docker-ce"}, {Name: "vim"}}
+	state.Held = nil
+	state.Settings.IncludePhased = false
+	state.Settings.Schedule.SecurityOnly = false
+	mu.Unlock()
+	defer func() { mu.Lock(); state = saved; mu.Unlock() }()
+
+	if got := upgradeNames("all", ""); !reflect.DeepEqual(got, []string{"curl", "docker-ce", "vim"}) {
+		t.Fatalf("manual still installs docker: %v", got)
+	}
+	if got := upgradeNames("one", "docker-ce"); !reflect.DeepEqual(got, []string{"docker-ce"}) {
+		t.Fatalf("one: %v", got)
+	}
+	if got := upgradeNames("auto", ""); !reflect.DeepEqual(got, []string{"curl", "vim"}) {
+		t.Fatalf("auto skips docker: %v", got)
+	}
+	if got := upgradeNames("security", ""); !reflect.DeepEqual(got, []string{"curl"}) {
+		t.Fatalf("security skips docker: %v", got)
+	}
+	if got := dockerLeftOut("auto"); !reflect.DeepEqual(got, []string{"docker-ce"}) {
+		t.Fatalf("left out: %v", got)
+	}
+}
+
 func TestTrackerLockWait(t *testing.T) {
 	p := &Progress{Stage: "prepare"}
 	tr := newTracker(p)

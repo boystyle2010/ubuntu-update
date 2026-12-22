@@ -415,13 +415,34 @@ function livepatchActions(b) {
   }
   return '';
 }
+function hostAutoCard() {
+  const a = current.host_auto || {};
+  if (!a.present) {
+    return `<p class="group-label !mt-2">${esc(t('hostauto_title'))}</p>
+      <div class="glass p-4"><p class="muted text-[.8rem] leading-relaxed">${esc(t('hostauto_unknown'))}</p></div>`;
+  }
+  const origins = (a.origins || []).map(o => `<div class="row !py-2"><span class="min-w-0 flex-1 truncate font-mono text-[.78rem]">${esc(o)}</span></div>`).join('');
+  const last = a.last_unix ? formatWhen(a.last_unix, t('hostauto_never')) : t('hostauto_never');
+  const skip = (current.packages || []).filter(p => p.host_skip).length;
+  return `<p class="group-label !mt-2"><span>${esc(t('hostauto_title'))}</span><span class="val">${esc(a.enabled ? t('on') : t('off'))}</span></p>
+    <div class="glass">
+      <div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_enabled'))}</b><small>${esc(a.lists ? t('hostauto_daily') : t('hostauto_no_lists'))}</small></span>
+        <span class="badge ${a.enabled ? 'b-ok' : 'b-gray'}">${esc(a.enabled ? t('on') : t('off'))}</span></div>
+      <div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_last'))}</b><small>${esc(last)}</small></span></div>
+      ${skip ? `<div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_waiting'))}</b><small>${esc(tf('hostauto_waiting_n', { n: skip }))}</small></span></div>` : ''}
+      ${origins || `<p class="muted px-4 py-3 text-[.8rem]">${esc(t('hostauto_no_origins'))}</p>`}
+    </div>
+    <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(a.covers_updates ? t('hostauto_note_updates') : t('hostauto_note_security'))} ${esc(t('hostauto_readonly'))}</p>`;
+}
 EXTRA_PAGES.system = function () {
   const b = current.boot || {};
   const pct = Math.min(100, b.boot_percent || 0);
   const tone = pct >= 90 ? 'var(--bad)' : pct >= 75 ? 'var(--warn)' : 'var(--accent)';
   const rel = current.release_upgrade;
   return `
-    <p class="group-label !mt-2">${esc(t('sys_release'))}</p>
+    ${hostAutoCard()}
+
+    <p class="group-label">${esc(t('sys_release'))}</p>
     <div class="glass p-4">
       ${rel ? `<p class="text-[.9rem] font-bold">${esc(tf('release_title', { name: rel }))}</p>
         <p class="muted mt-1 text-[.78rem] leading-relaxed">${esc(t('release_how'))}</p>

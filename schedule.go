@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -143,6 +144,9 @@ func scheduler() {
 				doCheck()
 				kind := "auto"
 				names := upgradeNames(kind, "")
+				if left := dockerLeftOut(kind); len(left) > 0 {
+					addLog("Left for a manual update, because it restarts Docker and this app drops off: " + strings.Join(left, ", "))
+				}
 				if len(names) == 0 {
 					addLog("Scheduled update: nothing to install.")
 				} else if startUpgrade(kind, "", len(names)) {

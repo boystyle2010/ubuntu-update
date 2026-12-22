@@ -22,6 +22,8 @@ type Package struct {
 	// Phased: Ubuntu rolls this update out to a share of machines at a time
 	// and holds it back on this one for now ("deferred due to phasing").
 	Phased bool `json:"phased,omitempty"`
+	// HostSkip: the host's unattended-upgrades will not install this package.
+	HostSkip bool `json:"host_skip,omitempty"`
 }
 
 type Settings struct {
@@ -167,6 +169,7 @@ type State struct {
 	DiskFree        string         `json:"disk_free"`
 	DiskFreeBytes   int64          `json:"disk_free_bytes"`
 	RebootRequired  bool           `json:"reboot_required"`
+	RebootSince     int64          `json:"reboot_since"` // unix mtime of /var/run/reboot-required, 0 if none
 	RebootPkgs      []string       `json:"reboot_pkgs"`
 	Held            []string       `json:"held"`
 	History         []HistoryEntry `json:"history"`
@@ -182,6 +185,7 @@ type State struct {
 	Services        []string       `json:"services"`        // units needrestart says should be restarted
 	Needrestart     bool           `json:"needrestart"`     // needrestart is installed on the host
 	Snaps           []SnapPending  `json:"snaps"`           // snaps with a refresh waiting
+	HostAuto        HostAuto       `json:"host_auto"`       // host unattended-upgrades, read only
 }
 
 var (
