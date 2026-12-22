@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Changed
+- On the update list the warning triangle has no outer frame. The frame stays in the popup.
+
 ## 0.8.14
 _Released: 2026-12-22_
 
