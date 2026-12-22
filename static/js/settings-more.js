@@ -421,12 +421,14 @@ function hostAutoCard() {
     return `<p class="group-label !mt-2">${esc(t('hostauto_title'))}</p>
       <div class="glass p-4"><p class="muted text-[.8rem] leading-relaxed">${esc(t('hostauto_unknown'))}</p></div>`;
   }
-  const origins = (a.origins || []).map(o => `<div class="row !py-2"><span class="min-w-0 flex-1 truncate font-mono text-[.78rem]">${esc(o)}</span></div>`).join('');
+  const lines = [].concat(a.origins || [], a.patterns || []);
+  const origins = lines.map(o => `<div class="row !py-2"><span class="min-w-0 flex-1 truncate font-mono text-[.78rem]">${esc(o)}</span></div>`).join('');
+  const none = a.origins_known === false ? t('hostauto_origins_unknown') : t('hostauto_no_origins');
   const last = a.last_unix ? formatWhen(a.last_unix, t('hostauto_never')) : t('hostauto_never');
   const skip = (current.packages || []).filter(p => p.host_skip).length;
   const risky = a.risky || [];
   const rebootSub = a.auto_reboot ? (a.reboot_time || t('hostauto_reboot_on')) : t('hostauto_reboot_off');
-  const foot = risky.length ? t('hostauto_readonly') : ((a.covers_updates ? t('hostauto_note_updates') : t('hostauto_note_security')) + ' ' + t('hostauto_readonly'));
+  const foot = (!a.origins_known || risky.length) ? t('hostauto_readonly') : ((a.covers_updates ? t('hostauto_note_updates') : t('hostauto_note_security')) + ' ' + t('hostauto_readonly'));
   return `<p class="group-label !mt-2"><span>${esc(t('hostauto_title'))}</span><span class="val">${esc(a.enabled ? t('on') : t('off'))}</span></p>
     <div class="glass">
       <div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_enabled'))}</b><small>${esc(a.lists ? t('hostauto_daily') : t('hostauto_no_lists'))}</small></span>
@@ -435,7 +437,7 @@ function hostAutoCard() {
         <span class="badge ${a.auto_reboot ? 'b-warn' : 'b-gray'}">${esc(a.auto_reboot ? t('on') : t('off'))}</span></div>
       <div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_last'))}</b><small>${esc(last)}</small></span></div>
       ${skip ? `<div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_waiting'))}</b><small>${esc(tf('hostauto_waiting_n', { n: skip }))}</small></span></div>` : ''}
-      ${origins || `<p class="muted px-4 py-3 text-[.8rem]">${esc(t('hostauto_no_origins'))}</p>`}
+      ${origins || `<p class="muted px-4 py-3 text-[.8rem]">${esc(none)}</p>`}
       ${risky.length ? `<p class="mx-3 mb-3 rounded-xl bg-amber-500/15 px-3 py-2.5 text-[.76rem] font-semibold leading-relaxed text-amber-600">${esc(tf('hostauto_risky', { list: risky.join(', ') }))}</p>` : ''}
     </div>
     <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(foot)}</p>`;
