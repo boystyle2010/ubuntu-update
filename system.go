@@ -138,6 +138,11 @@ func getSystemInfo() {
 	if rebootPkgs == nil {
 		rebootPkgs = []string{}
 	}
+	var rebootSince int64
+	if rebootReq {
+		rebootSince = rebootSinceUnix()
+	}
+	auto := collectHostAuto()
 
 	var heldList []string
 	if held := runOutput([]string{"apt-mark", "showhold"}); held != "" {
@@ -161,7 +166,9 @@ func getSystemInfo() {
 	state.DiskFreeBytes = diskBytes
 	state.DiskFree = diskFree
 	state.RebootRequired = rebootReq
+	state.RebootSince = rebootSince
 	state.RebootPkgs = rebootPkgs
+	state.HostAuto = auto
 	state.Held = heldList
 	mu.Unlock()
 	notifySystemState()

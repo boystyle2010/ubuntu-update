@@ -123,6 +123,7 @@ func doCheck() {
 		}
 		pkgs = append(pkgs, p)
 	}
+	markHostSkip(pkgs, string(sim), collectHostAuto())
 	sec := 0
 	for _, p := range pkgs {
 		if p.Security {

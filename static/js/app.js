@@ -29,6 +29,17 @@ function dockerWill(pkgs) {
   const names = (pkgs || []).map(p => p.name || p).filter(restartsDocker);
   return names.length ? [tf('will_docker_restart', { pkgs: names.join(', ') })] : [];
 }
+function hostSkipBadge(p) {
+  return p.host_skip ? `<span class="badge b-warn" title="${esc(t('host_skip_hint'))}">${esc(t('host_skip'))}</span>` : '';
+}
+function rebootWait(since, now) {
+  if (!since) return '';
+  const sec = Math.max(0, (now || Math.floor(Date.now() / 1000)) - since);
+  const h = Math.floor(sec / 3600);
+  if (h < 1) return t('reboot_wait_soon');
+  if (h < 48) return tf('reboot_wait_h', { n: h });
+  return tf('reboot_wait_d', { n: Math.floor(h / 24) });
+}
 function phasedBadge(p) {
   return p.phased ? `<span class="badge b-warn" title="${esc(t('phased_hint'))}">${esc(t('phased_badge'))}</span>` : '';
 }
@@ -161,7 +172,12 @@ function render() {
   const showReboot = !!(s.reboot_required && s.settings && s.settings.notify_reboot !== false);
   document.getElementById('rebootBanner').classList.toggle('hidden', !showReboot);
   const rd = document.getElementById('rebootDesc');
-  if (rd) rd.textContent = (s.reboot_pkgs && s.reboot_pkgs.length) ? tf('reboot_desc_pkgs', { pkgs: s.reboot_pkgs.slice(0, 3).join(', ') + (s.reboot_pkgs.length > 3 ? '…' : '') }) : t('reboot_desc');
+  if (rd) {
+    let text = (s.reboot_pkgs && s.reboot_pkgs.length) ? tf('reboot_desc_pkgs', { pkgs: s.reboot_pkgs.slice(0, 3).join(', ') + (s.reboot_pkgs.length > 3 ? '…' : '') }) : t('reboot_desc');
+    const wait = rebootWait(s.reboot_since, s.now);
+    if (wait) text += ' ' + wait;
+    rd.textContent = text;
+  }
 
   const svcB = document.getElementById('servicesBanner');
   if (svcB) {
@@ -307,7 +323,7 @@ function renderList() {
           ${iconHtml}
           <span class="block min-w-0 flex-1">
             <span class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
-              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}</span>
+              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}${hostSkipBadge(p)}</span>
             <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-mono text-[.7rem]">
               <span class="muted truncate">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new truncate">${esc(p.new)}</span>
             </span>
