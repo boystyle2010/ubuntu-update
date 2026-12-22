@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Changed
+- "Host will not auto-install" is a yellow warning triangle on the package row. Tap it for the reason. The long label no longer crowds the name.
+
 ## 0.8.12
 _Released: 2026-12-22_
 

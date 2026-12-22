@@ -30,7 +30,25 @@ function dockerWill(pkgs) {
   return names.length ? [tf('will_docker_restart', { pkgs: names.join(', ') })] : [];
 }
 function hostSkipBadge(p) {
-  return p.host_skip ? `<span class="badge b-warn" title="${esc(t('host_skip_hint'))}">${esc(t('host_skip'))}</span>` : '';
+  if (!p.host_skip) return '';
+  return `<button type="button" class="shrink-0 p-0.5" aria-label="${esc(t('host_skip'))}" onclick="event.stopPropagation(); hostSkipInfo('${esc(p.name)}')">${WARN_TRI}</button>`;
+}
+function hostSkipInfo(name) {
+  const a = current.host_auto || {};
+  const list = (a.origins || []).join(', ');
+  uiSheet(`<div class="p-4">
+    <div class="flex items-center gap-3">
+      <span class="flex h-11 w-11 shrink-0 items-center justify-center">${WARN_TRI_LG}</span>
+      <div class="min-w-0 flex-1">
+        <p class="text-[.95rem] font-bold leading-snug">${esc(t('host_skip'))}</p>
+        <p class="muted mt-0.5 truncate font-mono text-[.75rem]">${esc(name)}</p>
+      </div>
+    </div>
+    <p class="muted mt-3 text-[.84rem] leading-relaxed">${esc(tf('host_skip_body', { pkg: name }))}</p>
+    ${list ? `<p class="muted mt-2 text-[.78rem] leading-relaxed">${esc(tf('host_skip_origins', { list }))}</p>` : ''}
+    ${restartsDocker(name) ? `<p class="mt-2 text-[.8rem] font-semibold leading-relaxed text-amber-600">${esc(t('host_skip_docker'))}</p>` : ''}
+    <button data-close class="btn glass-ctl mt-3 h-12 w-full gap-2 text-[.86rem]">${LP_CLOSE}<span>${esc(t('close'))}</span></button>
+  </div>`, 'hostcard');
 }
 function rebootWait(since, now) {
   if (!since) return '';
@@ -319,17 +337,20 @@ function renderList() {
     const busy = current.updating;
     return `<div class="px-4 py-3.5">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
         <button type="button" onclick="openPkgInfo('${esc(p.name)}')" data-upd-pkg="${esc(p.name)}" class="flex min-w-0 flex-1 items-center gap-3 text-left">
           ${iconHtml}
           <span class="block min-w-0 flex-1">
             <span class="flex items-center gap-2"><span class="truncate text-[.94rem] font-bold">${esc(p.name)}</span>
-              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}${hostSkipBadge(p)}</span>
+              ${p.security ? `<span class="badge b-bad">${esc(t('security_badge'))}</span>` : ''}${phasedBadge(p)}</span>
             <span class="mt-1.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap font-mono text-[.7rem]">
               <span class="muted truncate">${esc(p.current)}</span><span class="faint">→</span><span class="ver-new truncate">${esc(p.new)}</span>
             </span>
           </span>
-          <span class="chev">${uiIcon('chevron', 'h-5 w-5')}</span>
         </button>
+        ${hostSkipBadge(p)}
+        <span class="chev shrink-0" aria-hidden="true">${uiIcon('chevron', 'h-5 w-5')}</span>
+        </div>
         <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
           <button ${busy ? 'disabled' : ''} onclick="holdPkg('${esc(p.name)}')" class="btn btn-soft h-9 px-4 text-[.76rem] sm:min-w-[84px]">${esc(t('hold'))}</button>
           <button ${busy ? 'disabled' : ''} onclick="upgradeOne('${esc(p.name)}')" class="btn btn-accent h-9 px-4 text-[.76rem] sm:min-w-[92px]">${esc(t('update'))}</button>
@@ -581,6 +602,8 @@ function lpTone(st) {
   return 'info';
 }
 
+const WARN_TRI = '<svg class="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f59e0b" d="M12 2.6 1.7 20.2a1.5 1.5 0 0 0 1.3 2.3h18a1.5 1.5 0 0 0 1.3-2.3L12 2.6z"/><path fill="#fff" d="M11 9h2v6.2h-2z"/><circle cx="12" cy="17.6" r="1.15" fill="#fff"/></svg>';
+const WARN_TRI_LG = '<svg class="h-9 w-9" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f59e0b" d="M12 2.6 1.7 20.2a1.5 1.5 0 0 0 1.3 2.3h18a1.5 1.5 0 0 0 1.3-2.3L12 2.6z"/><path fill="#fff" d="M11 9h2v6.2h-2z"/><circle cx="12" cy="17.6" r="1.15" fill="#fff"/></svg>';
 const LP_EYE = '<svg class="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 const LP_CLOSE = '<svg class="h-4 w-4 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
