@@ -551,10 +551,29 @@ function uptimeSeconds(s) {
 
 let rbState = null;
 
+function rbPaint() {
+  const st = rbState;
+  const dlg = document.querySelector('#rbOverlay [data-rb]');
+  if (!st || !dlg) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const goal = st.phase === 'done' ? 100 : st.pct;
+  const shown = st.shown == null ? 0 : st.shown;
+  st.shown = reduce || goal - shown < 0.6 ? goal : shown + Math.max(0.35, (goal - shown) * 0.16);
+  const bar = dlg.querySelector('[data-rb-bar]');
+  const num = dlg.querySelector('[data-rb-pct]');
+  if (bar) bar.style.width = st.shown.toFixed(1) + '%';
+  if (num) num.textContent = Math.round(st.shown) + '%';
+  const elapsed = dlg.querySelector('[data-rb-elapsed]');
+  if (elapsed) elapsed.textContent = tf('prog_elapsed', { t: fmtElapsed((Date.now() - st.started) / 1000) });
+  clearTimeout(st.ease);
+  if (!st.closed && (st.phase !== 'done' || st.shown < 100)) st.ease = setTimeout(rbPaint, 80);
+}
+
 function closeRebootWatch() {
   if (!rbState) return;
   rbState.closed = true;
   clearTimeout(rbState.timer);
+  clearTimeout(rbState.ease);
   const el = document.getElementById('rbOverlay');
   if (el) el.remove();
   rbState = null;
@@ -565,6 +584,7 @@ function renderRebootWatch() {
   const wrap = document.getElementById('rbOverlay');
   if (!st || !wrap) return;
   const dlg = wrap.querySelector('[data-rb]');
+  dlg.classList.toggle('rb-done', st.phase === 'done');
   const done = st.phase === 'done';
   const order = ['sent', 'down', 'wait', 'ready'];
   const cur = { down: 1, wait: 2, done: 4 }[st.phase] ?? 1;
@@ -580,14 +600,15 @@ function renderRebootWatch() {
       ${done ? '' : `<button data-rb-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>`}
     </div>
     <div class="mt-4 flex items-center gap-3">
-      <div class="bar flex-1 ${done ? '' : 'indet'}"><i style="width:${st.pct}%"></i></div>
-      <b class="w-11 text-right font-mono text-[.84rem]">${st.pct}%</b>
+      <div class="bar flex-1"><i data-rb-bar></i></div>
+      <b class="w-11 text-right font-mono text-[.84rem]" data-rb-pct></b>
     </div>
     <ol class="prog-steps mt-3.5">${rows}</ol>
-    <p class="mt-3 text-[.82rem] font-medium leading-snug ${done ? '' : 'text-amber-500'}">${esc(done ? t('rb_back_ok') : st.phase === 'wait' ? t('rb_reconnecting') : t('rb_shutting'))}</p>
+    <p class="rb-status mt-3 text-[.82rem] font-medium leading-snug ${done ? '' : 'text-amber-500'}">${esc(done ? t('rb_back_ok') : st.phase === 'wait' ? t('rb_reconnecting') : t('rb_shutting'))}</p>
     ${st.stalled && !done ? `<p class="faint mt-1.5 text-[.74rem] leading-snug">${esc(t('rb_still'))}</p>` : ''}
     ${done ? '' : `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('rb_note'))}</p>`}`;
   if (dlg._html !== html) { dlg.innerHTML = html; dlg._html = html; }
+  rbPaint();
   const el = dlg.querySelector('[data-rb-elapsed]');
   if (el) el.textContent = tf('prog_elapsed', { t: fmtElapsed((Date.now() - st.started) / 1000) });
 }
@@ -625,7 +646,7 @@ async function rbTick() {
       closeRebootWatch();
       if (status === 401) window.location.replace('/login');
       else refresh();
-    }, 1700);
+    }, 2000);
     return;
   }
   if (!p.up) {
@@ -648,7 +669,7 @@ function openRebootWatch(beforeUptime) {
   const wrap = document.createElement('div');
   wrap.id = 'rbOverlay';
   wrap.className = 'dlg-overlay';
-  wrap.innerHTML = '<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="rbT" data-rb></div>';
+  wrap.innerHTML = '<div class="dlg glass rb-panel !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="rbT" data-rb></div>';
   wrap.addEventListener('click', e => { if (e.target.closest('[data-rb-close]')) closeRebootWatch(); });
   document.body.appendChild(wrap);
   renderRebootWatch();
