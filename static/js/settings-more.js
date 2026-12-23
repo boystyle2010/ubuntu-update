@@ -471,6 +471,12 @@ sudo do-release-upgrade</pre>
     </div>
     ${(b.kernels || []).length > 2 ? `<p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('sys_old_kernels'))}</p>` : ''}
 
+    <p class="group-label">${esc(t('rb_manual_title'))}</p>
+    <div class="glass p-4">
+      <p class="muted text-[.78rem] leading-relaxed">${esc(t('rb_manual_sub'))}</p>
+      <button onclick="rebootHost()" class="btn btn-warn mt-3 w-full py-2.5 text-[.86rem]">${esc(t('rb_manual_btn'))}</button>
+    </div>
+
     <p class="group-label"><span>${esc(t('pro_title'))}</span><span class="val">${esc((b.pro && b.pro.installed) ? (b.pro.attached ? t('pro_attached') : t('pro_not_attached')) : t('sys_not_installed'))}</span></p>
     <div class="glass">
       ${(b.pro && b.pro.installed && (b.pro.services || []).length) ? b.pro.services.map(s => `<div class="row !items-start !py-2.5"><span class="min-w-0 flex-1"><b class="truncate font-mono text-[.8rem]">${esc(s.name)}</b>${s.status === 'warning' ? `<small class="text-amber-500">${esc(s.detail || t('pro_warn_generic'))}</small>` : ''}</span>
