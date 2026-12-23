@@ -529,6 +529,28 @@ html[data-corner="squircle"] .dlg-icon { border-radius: 16px; } html[data-corner
 .prog-dot.cur { background: var(--accent-soft); color: var(--accent-ink); box-shadow: none; }
 .prog-dot.bad { background: rgba(251,113,133,.18); color: #f43f5e; box-shadow: none; }
 
+/* Reboot panel: the fill tracks the percent, a sheen moves across it,
+   the icon pings while the host is away, and the current step breathes. */
+.rb-panel .app-tile { position: relative; }
+.rb-panel:not(.rb-done) .app-tile::after {
+  content: ""; position: absolute; inset: -7px; border-radius: inherit; pointer-events: none;
+  border: 2px solid rgba(245, 158, 11, .5); animation: rb-ring 1.8s ease-out infinite;
+}
+.rb-panel.rb-done .app-tile { animation: rb-pop .5s cubic-bezier(.22, 1, .36, 1); }
+.rb-panel .bar > i { position: relative; overflow: hidden; box-shadow: 0 0 12px -2px var(--accent-glow); }
+.rb-panel:not(.rb-done) .bar > i::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+  animation: rb-sheen 1.5s ease-in-out infinite;
+}
+.rb-panel .prog-step.current .prog-dot { animation: rb-dot 1.5s ease-in-out infinite; }
+.rb-panel .rb-status { animation: rb-in .4s ease; }
+@keyframes rb-ring { 0% { transform: scale(.84); opacity: .75; } 100% { transform: scale(1.22); opacity: 0; } }
+@keyframes rb-pop { 0% { transform: scale(.72); } 55% { transform: scale(1.08); } 100% { transform: none; } }
+@keyframes rb-sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+@keyframes rb-dot { 50% { transform: scale(1.14); box-shadow: 0 0 0 5px var(--accent-soft); } }
+@keyframes rb-in { from { opacity: 0; transform: translateY(5px); } }
+
 /* Changelog inside the confirm dialog */
 .cl-box { overscroll-behavior: contain; margin-top: .8rem; text-align: left; border-radius: var(--r-tile); background: var(--subtle); padding: .65rem .8rem; max-height: 38vh; overflow: auto; }
 .cl-entry + .cl-entry { margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--divider); }

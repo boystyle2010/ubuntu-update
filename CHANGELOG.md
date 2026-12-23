@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- The reboot panel fills in step with the percent, with a light sweep on the bar, a pulse on the power icon, and a breath on the step that is running. Connected pops the icon to green, then the panel closes.
+
 ## 0.8.22
 _Released: 2026-12-23_
 
