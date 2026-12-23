@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- The reboot banner puts how long it has been waiting in parentheses, after the package name.
+
 ## 0.8.19
 _Released: 2026-12-23_
 
