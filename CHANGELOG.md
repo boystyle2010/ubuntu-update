@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- The light on the reboot bar travels at a steady pace and no longer hitches at the end of each pass. The filled part glides instead of stepping.
+
 ## 0.8.23
 _Released: 2026-12-23_
 
