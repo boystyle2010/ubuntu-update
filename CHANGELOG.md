@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- Reboot opens a progress panel instead of a toast. It shows shutting down, then reconnecting, then "Connected again", and closes itself when the host answers.
+
 ## 0.8.20
 _Released: 2026-12-23_
 
