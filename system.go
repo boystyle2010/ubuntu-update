@@ -112,7 +112,8 @@ func getHostInfo() string {
 
 func getSystemInfo() {
 	kernel := runOutput([]string{"uname", "-r"})
-	uptime := runOutput([]string{"uptime", "-p"})
+	uptime := runOutputEnv([]string{"uptime", "-p"}, []string{"LC_ALL=C"})
+	uptimeSecs := readUptimeSecs()
 
 	var diskBytes int64
 	diskFree := ""
@@ -163,6 +164,7 @@ func getSystemInfo() {
 	state.Snaps = snaps
 	state.Kernel = kernel
 	state.Uptime = uptime
+	state.UptimeSecs = uptimeSecs
 	state.DiskFreeBytes = diskBytes
 	state.DiskFree = diskFree
 	state.RebootRequired = rebootReq

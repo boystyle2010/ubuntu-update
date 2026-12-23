@@ -27,11 +27,13 @@ async function apiFetch(url, options = {}) {
 }
 
 let _toastTimer = null;
-function showToast(msg) {
+function showToast(msg, onClick) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
+  el.classList.toggle('click', !!onClick);
+  el.onclick = onClick ? () => { el.classList.remove('show'); onClick(); } : null;
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }

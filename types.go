@@ -166,6 +166,7 @@ type State struct {
 	Message         string         `json:"message"`
 	Kernel          string         `json:"kernel"`
 	Uptime          string         `json:"uptime"`
+	UptimeSecs      int64          `json:"uptime_secs"` // /proc/uptime, not the locale text; -1 if unreadable
 	DiskFree        string         `json:"disk_free"`
 	DiskFreeBytes   int64          `json:"disk_free_bytes"`
 	RebootRequired  bool           `json:"reboot_required"`
@@ -279,12 +280,34 @@ func hostCmd(cmd []string) []string {
 }
 
 func runOutput(cmd []string) string {
+	return runOutputEnv(cmd, nil)
+}
+
+func runOutputEnv(cmd, extra []string) string {
 	full := hostCmd(cmd)
-	out, err := exec.Command(full[0], full[1:]...).Output()
+	c := exec.Command(full[0], full[1:]...)
+	if len(extra) > 0 {
+		c.Env = append(os.Environ(), extra...)
+	}
+	out, err := c.Output()
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// readUptimeSecs reads the host clock from /proc/uptime. The container uses
+// the host PID namespace, so this is the host, and it does not depend on locale.
+func readUptimeSecs() int64 {
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return -1
+	}
+	var sec float64
+	if _, err := fmt.Sscanf(string(b), "%f", &sec); err != nil || sec < 0 {
+		return -1
+	}
+	return int64(sec)
 }
 
 func stateFile() string { return filepath.Join("data", "state.json") }
