@@ -301,6 +301,13 @@ html.light .seg > button.active {
 html.light .field { box-shadow: inset 0 0 0 1px rgba(15,23,42,.1), inset 0 1px 2px rgba(15,23,42,.04); }
 .field:focus { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft); }
 .field::placeholder { color: var(--faint); }
+textarea.term-paste {
+  border-radius: 18px; height: 4.8rem; min-height: 4.8rem; max-height: 7.5rem;
+  resize: none; line-height: 1.35; touch-action: auto; -webkit-user-select: text; user-select: text;
+}
+html[data-corner="squircle"] textarea.term-paste { border-radius: 12px; }
+html[data-corner="sharp"] textarea.term-paste { border-radius: 4px; }
+.dlg-overlay.kb { place-items: end center; }
 :where(button, a, input, [role="button"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* OTP: 6 separate cells (paste-aware, see otp.js) */

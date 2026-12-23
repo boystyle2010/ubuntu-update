@@ -288,19 +288,40 @@ function termApplyPaste(text) {
   termState.term.focus();
 }
 
-async function termPaste() {
+function termIsIOS() {
+  return /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+// iOS shows its own Paste button for clipboard.readText() and only then lets
+// the page continue. Open the box immediately so that button is not a first step.
+function termPaste() {
   if (!termState.term || termState.ended) return;
-  let text = '';
-  try {
-    if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText();
-  } catch (e) { text = ''; }
-  if (text && text.trim()) { termApplyPaste(text); return; }
+  if (!termIsIOS()) {
+    const read = navigator.clipboard && navigator.clipboard.readText;
+    if (read) {
+      Promise.resolve().then(() => read.call(navigator.clipboard)).then(text => {
+        if (text && String(text).trim()) termApplyPaste(text);
+        else termPasteBox();
+      }, termPasteBox);
+      return;
+    }
+  }
+  termPasteBox();
+}
+
+function termPasteBox() {
+  if (document.getElementById('termPasteBox')) return;
   const sheet = uiSheet(`<h3 class="text-[1.05rem] font-bold">${esc(t('term_paste_title'))}</h3>
     <p class="muted mt-1.5 text-[.78rem] leading-relaxed">${esc(t('term_paste_hint'))}</p>
-    <textarea id="termPasteBox" class="field mt-3 w-full font-mono text-[.8rem]" rows="4" placeholder="${esc(t('term_paste_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <textarea id="termPasteBox" class="field term-paste mt-3 w-full font-mono text-[.8rem]" rows="3" placeholder="${esc(t('term_paste_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
     <button id="termPasteGo" class="btn btn-accent mt-3 h-12 w-full text-[.86rem]">${esc(t('term_paste_go'))}</button>`, 'hostcard');
   const box = sheet.el.querySelector('#termPasteBox');
   const go = sheet.el.querySelector('#termPasteGo');
+  const unbind = bindSheetKeyboard(sheet.el);
+  const mo = new MutationObserver(() => {
+    if (!sheet.el.isConnected) { unbind(); mo.disconnect(); }
+  });
+  mo.observe(document.body, { childList: true });
   if (go) go.onclick = () => {
     const v = box ? box.value : '';
     if (!v.trim()) { showToast(t('term_paste_empty')); return; }
@@ -308,6 +329,32 @@ async function termPaste() {
     termApplyPaste(v);
   };
   if (box) setTimeout(() => box.focus(), 60);
+}
+
+// Keep a dialog in the visible area. iOS leaves position:fixed centred on the
+// full screen, so the card sits in the gap above the keyboard.
+function bindSheetKeyboard(wrap) {
+  const vv = window.visualViewport;
+  if (!vv) return () => {};
+  const apply = () => {
+    const covered = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
+    if (covered > 40) {
+      wrap.classList.add('kb');
+      wrap.style.paddingBottom = (covered + 10) + 'px';
+    } else {
+      wrap.classList.remove('kb');
+      wrap.style.paddingBottom = '';
+    }
+  };
+  apply();
+  vv.addEventListener('resize', apply);
+  vv.addEventListener('scroll', apply);
+  return () => {
+    vv.removeEventListener('resize', apply);
+    vv.removeEventListener('scroll', apply);
+    wrap.classList.remove('kb');
+    wrap.style.paddingBottom = '';
+  };
 }
 
 function termQuick(n) {
