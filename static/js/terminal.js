@@ -155,6 +155,8 @@ async function termStart(insert, opts) {
   term.loadAddon(fit);
   term.open(view);
   try { fit.fit(); } catch (e) { /* hidden */ }
+  requestAnimationFrame(() => { try { fit.fit(); } catch (e) { /* layout */ } });
+  termEnableTouch(view, term);
   termState.term = term; termState.fit = fit; termState.ended = false;
   term.onData(d => termSend(d));
   tsReset();
@@ -279,6 +281,30 @@ function termSendSize() {
 }
 
 function termKey(n) { const k = TERM_KEYS[n]; if (k) termSend(k.s); if (termState.term) termState.term.focus(); }
+
+// iOS delivers touches to the xterm canvas, which sits on top of the scroller,
+// so a finger never moves the buffer. Scroll that scroller ourselves, and
+// focus on a tap so the keyboard can open.
+function termEnableTouch(view, term) {
+  let y = 0, moved = false;
+  view.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    y = e.touches[0].clientY;
+    moved = false;
+  }, { passive: true });
+  view.addEventListener('touchmove', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    const ny = e.touches[0].clientY;
+    const dy = y - ny;
+    y = ny;
+    if (Math.abs(dy) < 1) return;
+    moved = true;
+    const vp = view.querySelector('.xterm-viewport');
+    if (vp) vp.scrollTop += dy;
+    e.preventDefault();
+  }, { passive: false });
+  view.addEventListener('touchend', () => { if (!moved) term.focus(); });
+}
 
 function termApplyPaste(text) {
   text = String(text || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');

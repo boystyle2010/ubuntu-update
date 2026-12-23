@@ -60,6 +60,7 @@ type aptTracker struct {
 	res        UpgradeResult
 	inFailList bool
 	waitLogged bool
+	tail       []string // recent apt lines, so a dpkg failure can show the real reason
 }
 
 func newTracker(p *Progress) *aptTracker {
@@ -90,6 +91,13 @@ func (t *aptTracker) setPercent(v int) {
 // feed handles one output line. It returns false for Status-Fd lines, which are
 // not written to the Terminal Log.
 func (t *aptTracker) feed(line string) bool {
+	trim := strings.TrimSpace(line)
+	if trim != "" && !strings.HasPrefix(trim, "dlstatus:") && !strings.HasPrefix(trim, "pmstatus:") && !strings.HasPrefix(trim, "pmconffile:") {
+		t.tail = append(t.tail, trim)
+		if len(t.tail) > 50 {
+			t.tail = append([]string(nil), t.tail[len(t.tail)-50:]...)
+		}
+	}
 	if strings.HasPrefix(line, "dlstatus:") || strings.HasPrefix(line, "pmstatus:") {
 		t.p.Waiting = "" // apt got the lock
 	}
@@ -155,7 +163,6 @@ func (t *aptTracker) feed(line string) bool {
 		return false
 	}
 
-	trim := strings.TrimSpace(line)
 	if m := needGetRe.FindStringSubmatch(trim); m != nil {
 		t.p.Size = m[1]
 	}
@@ -181,7 +188,41 @@ func (t *aptTracker) feed(line string) bool {
 		t.res.ErrorCode = "generic"
 		t.res.ErrorLine = trim
 	}
+	if strings.Contains(trim, "Sub-process /usr/bin/dpkg returned an error code") || strings.Contains(strings.ToLower(trim), "dpkg: error processing") {
+		if cause := dpkgCause(t.tail); cause != "" {
+			if t.res.ErrorCode == "" || t.res.ErrorCode == "generic" {
+				t.res.ErrorCode = "generic"
+			}
+			t.res.ErrorLine = cause
+		}
+	}
 	return true
+}
+
+// dpkgCause is the maintainer-script failure hidden above apt's generic
+// "dpkg returned an error code (1)". The generic line stays when nothing
+// more specific was printed.
+func dpkgCause(lines []string) string {
+	var keep []string
+	for _, l := range lines {
+		low := strings.ToLower(l)
+		if strings.Contains(low, "sub-process /usr/bin/dpkg returned") {
+			continue
+		}
+		if strings.Contains(low, "dpkg: error") || strings.Contains(low, "returned error exit status") ||
+			strings.Contains(low, "no space left") || strings.Contains(low, "update-initramfs") ||
+			strings.Contains(low, "mkinitramfs") || strings.Contains(low, "dkms") ||
+			strings.Contains(low, "not enough free space") || strings.HasPrefix(l, "E: ") {
+			keep = append(keep, l)
+		}
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	if len(keep) > 8 {
+		keep = keep[len(keep)-8:]
+	}
+	return strings.Join(keep, "\n")
 }
 
 func (t *aptTracker) addFailed(pkg string) {
