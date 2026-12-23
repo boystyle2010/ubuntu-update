@@ -23,8 +23,22 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Fixed
-- The light on the reboot bar travels at a steady pace and no longer hitches at the end of each pass. The filled part glides instead of stepping.
+## 0.8.24
+_Released: 2026-12-23_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.23` ➡️ **`v0.8.24`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.24` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** The light on the reboot bar travels at a steady pace and no longer hitches at the end of each pass. The filled part glides instead of stepping.
 
 ## 0.8.23
 _Released: 2026-12-23_
