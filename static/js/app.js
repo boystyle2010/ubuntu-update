@@ -551,29 +551,41 @@ function uptimeSeconds(s) {
 
 let rbState = null;
 
-function rbPaint() {
+function rbPaint(ts) {
   const st = rbState;
   const dlg = document.querySelector('#rbOverlay [data-rb]');
   if (!st || !dlg) return;
+  if (!ts) {
+    if (st) { cancelAnimationFrame(st.ease); st.ease = requestAnimationFrame(rbPaint); }
+    return;
+  }
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const now = ts;
+  const dt = Math.min(0.05, ((st.paintAt ? now - st.paintAt : 16)) / 1000);
+  st.paintAt = now;
   const goal = st.phase === 'done' ? 100 : st.pct;
   const shown = st.shown == null ? 0 : st.shown;
-  st.shown = reduce || goal - shown < 0.6 ? goal : shown + Math.max(0.35, (goal - shown) * 0.16);
+  const step = 1 - Math.exp(-dt * 6);
+  st.shown = reduce || Math.abs(goal - shown) < 0.12 ? goal : shown + (goal - shown) * step;
   const bar = dlg.querySelector('[data-rb-bar]');
   const num = dlg.querySelector('[data-rb-pct]');
-  if (bar) bar.style.width = st.shown.toFixed(1) + '%';
-  if (num) num.textContent = Math.round(st.shown) + '%';
-  const elapsed = dlg.querySelector('[data-rb-elapsed]');
-  if (elapsed) elapsed.textContent = tf('prog_elapsed', { t: fmtElapsed((Date.now() - st.started) / 1000) });
-  clearTimeout(st.ease);
-  if (!st.closed && (st.phase !== 'done' || st.shown < 100)) st.ease = setTimeout(rbPaint, 80);
+  if (bar) bar.style.transform = 'scaleX(' + (st.shown / 100).toFixed(4) + ')';
+  const n = Math.round(st.shown);
+  if (num && num._n !== n) { num._n = n; num.textContent = n + '%'; }
+  const sec = Math.floor((Date.now() - st.started) / 1000);
+  if (st.sec !== sec) {
+    st.sec = sec;
+    const elapsed = dlg.querySelector('[data-rb-elapsed]');
+    if (elapsed) elapsed.textContent = tf('prog_elapsed', { t: fmtElapsed(sec) });
+  }
+  if (!st.closed && (st.phase !== 'done' || st.shown < 99.9)) st.ease = requestAnimationFrame(rbPaint);
 }
 
 function closeRebootWatch() {
   if (!rbState) return;
   rbState.closed = true;
   clearTimeout(rbState.timer);
-  clearTimeout(rbState.ease);
+  cancelAnimationFrame(rbState.ease);
   const el = document.getElementById('rbOverlay');
   if (el) el.remove();
   rbState = null;

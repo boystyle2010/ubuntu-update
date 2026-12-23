@@ -537,17 +537,22 @@ html[data-corner="squircle"] .dlg-icon { border-radius: 16px; } html[data-corner
   border: 2px solid rgba(245, 158, 11, .5); animation: rb-ring 1.8s ease-out infinite;
 }
 .rb-panel.rb-done .app-tile { animation: rb-pop .5s cubic-bezier(.22, 1, .36, 1); }
-.rb-panel .bar > i { position: relative; overflow: hidden; box-shadow: 0 0 12px -2px var(--accent-glow); }
-.rb-panel:not(.rb-done) .bar > i::after {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
-  animation: rb-sheen 1.5s ease-in-out infinite;
+.rb-panel .bar { position: relative; }
+.rb-panel .bar > i {
+  width: 100%; transform: scaleX(0); transform-origin: left center; transition: none;
+  box-shadow: 0 0 12px -2px var(--accent-glow);
+}
+.rb-panel:not(.rb-done) .bar::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 32%;
+  border-radius: inherit; pointer-events: none; will-change: transform;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent);
+  animation: rb-sheen 1.35s linear infinite;
 }
 .rb-panel .prog-step.current .prog-dot { animation: rb-dot 1.5s ease-in-out infinite; }
 .rb-panel .rb-status { animation: rb-in .4s ease; }
 @keyframes rb-ring { 0% { transform: scale(.84); opacity: .75; } 100% { transform: scale(1.22); opacity: 0; } }
 @keyframes rb-pop { 0% { transform: scale(.72); } 55% { transform: scale(1.08); } 100% { transform: none; } }
-@keyframes rb-sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+@keyframes rb-sheen { from { transform: translateX(-130%); } to { transform: translateX(430%); } }
 @keyframes rb-dot { 50% { transform: scale(1.14); box-shadow: 0 0 0 5px var(--accent-soft); } }
 @keyframes rb-in { from { opacity: 0; transform: translateY(5px); } }
 
