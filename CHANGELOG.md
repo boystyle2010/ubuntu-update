@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- The dpkg repair panel uses its own icon and steps (check, finish half-installed packages, fix dependencies). Finishing no longer says "Update complete".
+
 ## 0.8.18
 _Released: 2026-12-23_
 
