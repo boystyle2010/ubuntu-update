@@ -23,8 +23,22 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Fixed
-- The dpkg repair panel uses its own icon and steps (check, finish half-installed packages, fix dependencies). Finishing no longer says "Update complete".
+## 0.8.19
+_Released: 2026-12-23_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.18` ➡️ **`v0.8.19`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.19` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** The dpkg repair panel uses its own icon and steps (check, finish half-installed packages, fix dependencies). Finishing no longer says "Update complete".
 
 ## 0.8.18
 _Released: 2026-12-23_
