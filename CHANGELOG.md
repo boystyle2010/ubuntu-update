@@ -23,6 +23,12 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- A reboot that comes back is counted as soon as the host answers after a dropped connection, however short the gap. If it still has not answered after 10 minutes, the panel says so.
+- "Tap to see details" on a failed update or repair opens the progress panel.
+- The manual reboot note no longer says the machine is powered off.
+- Uptime used to tell a reboot from a still-running host now comes from /proc/uptime, so a Vietnamese locale does not hide the reset. The pretty text is read in English as well.
+
 ## 0.8.24
 _Released: 2026-12-23_
 

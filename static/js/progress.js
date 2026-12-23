@@ -47,9 +47,10 @@ function onProgressStatus(s) {
   const active = !!(p && p.active);
   if (active && !progOpen && progDismissed !== p.started_at) progOpen = true;
   if (!active && progWasActive && !progOpen && p && p.result) {
-    showToast(p.result.ok
+    const text = p.result.ok
       ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'repair' ? t('prog_toast_repair') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : tf('prog_toast_ok', { n: p.result.upgraded }))
-      : (p.kind === 'repair' ? t('prog_toast_repair_failed') : t('prog_toast_failed')));
+      : (p.kind === 'repair' ? t('prog_toast_repair_failed') : t('prog_toast_failed'));
+    showToast(text, p.result.ok ? null : () => openProgress());
   }
   progWasActive = active;
   if (progOpen) renderProgress();

@@ -545,8 +545,17 @@ async function unholdPkg(pkg) {
 function openCleaner() { openSettingsPage('cleaner'); }
 
 function uptimeSeconds(s) {
-  const n = unit => { const m = String(s || '').match(new RegExp('(\\d+)\\s+' + unit)); return m ? +m[1] : 0; };
-  return n('week') * 604800 + n('day') * 86400 + n('hour') * 3600 + n('minute') * 60;
+  if (typeof s === 'number') return s >= 0 ? s : null;
+  const text = String(s || '').toLowerCase();
+  const n = unit => { const m = text.match(new RegExp('(\\d+)\\s*(?:' + unit + ')')); return m ? +m[1] : 0; };
+  if (!/(?:minute|hour|day|week|year|phút|giờ|ngày|tuần|năm)/.test(text)) return null;
+  return n('year|năm') * 31536000 + n('week|tuần') * 604800 + n('day|ngày') * 86400 + n('hour|giờ') * 3600 + n('minute|phút') * 60;
+}
+
+function uptimeOf(s) {
+  if (!s) return null;
+  if (typeof s.uptime_secs === 'number' && s.uptime_secs >= 0) return s.uptime_secs;
+  return uptimeSeconds(s.uptime);
 }
 
 let rbState = null;
@@ -617,6 +626,7 @@ function renderRebootWatch() {
     </div>
     <ol class="prog-steps mt-3.5">${rows}</ol>
     <p class="rb-status mt-3 text-[.82rem] font-medium leading-snug ${done ? '' : 'text-amber-500'}">${esc(done ? t('rb_back_ok') : st.phase === 'wait' ? t('rb_reconnecting') : t('rb_shutting'))}</p>
+    ${st.quiet && !done ? `<p class="faint mt-1.5 text-[.74rem] leading-snug">${esc(t('rb_quiet'))}</p>` : ''}
     ${st.stalled && !done ? `<p class="faint mt-1.5 text-[.74rem] leading-snug">${esc(t('rb_still'))}</p>` : ''}
     ${done ? '' : `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('rb_note'))}</p>`}`;
   if (dlg._html !== html) { dlg.innerHTML = html; dlg._html = html; }
@@ -646,10 +656,9 @@ async function rbTick() {
   const p = await rbProbe();
   if (!rbState || rbState.closed || rbState !== st) return;
   const age = (Date.now() - st.started) / 1000;
-  const up = p.body ? uptimeSeconds(p.body.uptime) : 0;
-  const reset = !!(p.body && st.before > 180 && up + 90 < st.before);
-  const downFor = st.lostAt ? (Date.now() - st.lostAt) / 1000 : 0;
-  if (p.up && (reset || downFor >= 10)) {
+  const up = p.body ? uptimeOf(p.body) : null;
+  const reset = up != null && st.before != null && up + 20 < st.before;
+  if (p.up && (reset || st.sawDown)) {
     st.phase = 'done';
     st.pct = 100;
     renderRebootWatch();
@@ -662,22 +671,25 @@ async function rbTick() {
     return;
   }
   if (!p.up) {
+    st.sawDown = true;
     if (!st.lostAt) st.lostAt = Date.now();
     st.phase = 'wait';
     st.pct = Math.min(92, 58 + Math.floor(age / 3));
+    st.quiet = (Date.now() - st.lostAt) / 1000 >= 600;
+    st.stalled = false;
   } else {
-    st.lostAt = 0;
     st.phase = 'down';
     st.pct = Math.min(46, 18 + Math.floor(age));
     st.stalled = age > 150;
+    st.quiet = false;
   }
   renderRebootWatch();
-  st.timer = setTimeout(rbTick, st.lostAt ? 2000 : 1500);
+  st.timer = setTimeout(rbTick, st.sawDown ? 2000 : 1500);
 }
 
 function openRebootWatch(beforeUptime) {
   closeRebootWatch();
-  rbState = { phase: 'down', pct: 18, lostAt: 0, stalled: false, started: Date.now(), before: uptimeSeconds(beforeUptime), timer: 0, closed: false };
+  rbState = { phase: 'down', pct: 18, lostAt: 0, sawDown: false, stalled: false, quiet: false, started: Date.now(), before: uptimeOf({ uptime: beforeUptime, uptime_secs: current.uptime_secs }), timer: 0, closed: false };
   const wrap = document.createElement('div');
   wrap.id = 'rbOverlay';
   wrap.className = 'dlg-overlay';
