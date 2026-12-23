@@ -213,6 +213,230 @@ _Released: 2026-12-22_
 - **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
 - **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
 
+## 0.8.14
+_Released: 2026-12-22_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.13` ➡️ **`v0.8.14`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.14` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Changed:** The host-skip warning sits on the package name, inside a small button with a crisp amber border. The explanation in the popup is in a frame, with each allowed pocket on its own line.
+- **Changed:** "Host will not auto-install" is a yellow warning triangle on the package row. Tap it for the reason. The long label no longer crowds the name.
+- **Added:** The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
+- **Added:** If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
+- **Added:** Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+- **Added:** Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
+- **Added:** A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
+- **Added:** The reboot banner says how long the machine has been waiting.
+- **Added:** The phased-updates switch says it only changes apt inside this app.
+- **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
+- **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.13
+_Released: 2026-12-22_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.12` ➡️ **`v0.8.13`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.13` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Changed:** "Host will not auto-install" is a yellow warning triangle on the package row. Tap it for the reason. The long label no longer crowds the name.
+- **Added:** The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
+- **Added:** If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
+- **Added:** Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+- **Added:** Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
+- **Added:** A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
+- **Added:** The reboot banner says how long the machine has been waiting.
+- **Added:** The phased-updates switch says it only changes apt inside this app.
+- **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
+- **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.12
+_Released: 2026-12-22_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.11` ➡️ **`v0.8.12`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.12` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Added:** The host auto-update card shows whether the host reboots by itself. A yellow note names any allowed pocket that skips Ubuntu phasing, or that is not Ubuntu.
+- **Added:** If a reboot has been waiting for 7 days, the existing reboot notification is sent once more. It is not repeated every check.
+- **Added:** Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+- **Added:** Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
+- **Added:** A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
+- **Added:** The reboot banner says how long the machine has been waiting.
+- **Added:** The phased-updates switch says it only changes apt inside this app.
+- **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
+- **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.11
+_Released: 2026-12-22_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.10` ➡️ **`v0.8.11`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.11` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Added:** Updating Docker or containerd warns that this page will drop for about a minute. The install keeps running on the host. Automatic and scheduled updates leave those packages for a manual update.
+- **Added:** Settings → System shows a read-only card of the host unattended-upgrades: on or off, allowed pockets, and the last run. The app does not change those files.
+- **Added:** A package the host will not auto-install (Docker, the regular updates pocket) is marked on the list.
+- **Added:** The reboot banner says how long the machine has been waiting.
+- **Added:** The phased-updates switch says it only changes apt inside this app.
+- **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
+- **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.10
+_Released: 2026-12-22_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.9` ➡️ **`v0.8.10`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.10` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Added:** The terminal key row has a Paste button. The command is inserted and does not run until you press Enter. If the browser will not read the clipboard, a box opens so you can paste there.
+- **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.9
+_Released: 2026-12-21_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.8` ➡️ **`v0.8.9`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.9` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** The last-check time in the update card sits on its own line, like the host tiles, so the date is no longer cut off.
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.8
+_Released: 2026-12-21_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.7` ➡️ **`v0.8.8`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.8` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Changed:** Check for Updates opens a status card instead of a toast. It shows a loading line, then how many updates and security patches were found.
+- **Changed:** Dates follow the language: day/month and 24-hour when the app is in Vietnamese, month/day and AM/PM when it is in English.
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.7
+_Released: 2026-12-21_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.6` ➡️ **`v0.8.7`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.7` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** Restarting services has its own progress panel. It lists the services being restarted and that the machine stays up, instead of the update steps (download, install, configure).
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
+## 0.8.6
+_Released: 2026-12-21_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.5` ➡️ **`v0.8.6`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.6` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** The Livepatch status card stays light in light mode. It was see-through over the dark dimmer, so it looked gray next to the white host card.
+- **Fixed:** Livepatch Check reads both the client's sentences and its JSON. A kernel that is not covered is shown as that, not as an empty "could not read".
+
 ## 0.8.5
 _Released: 2026-12-21_
 
