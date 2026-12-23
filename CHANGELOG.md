@@ -23,6 +23,10 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Fixed
+- Terminal Paste on iPhone opens the box immediately. It no longer waits for the iPhone Paste button first.
+- That box is a normal field, and it sits just above the keyboard instead of a tall oval in the gap.
+
 ## 0.8.16
 _Released: 2026-12-22_
 
