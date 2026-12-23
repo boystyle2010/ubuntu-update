@@ -23,9 +23,23 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Fixed
-- A failed install shows the maintainer-script lines, not only "dpkg returned an error code (1)". A kernel or module failure points at the apt log and /boot, not the system journal.
-- The terminal scrolls with a finger on iPhone. A tap focuses it so the keyboard can open.
+## 0.8.18
+_Released: 2026-12-23_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.17` ➡️ **`v0.8.18`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.18` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** A failed install shows the maintainer-script lines, not only "dpkg returned an error code (1)". A kernel or module failure points at the apt log and /boot, not the system journal.
+- **Fixed:** The terminal scrolls with a finger on iPhone. A tap focuses it so the keyboard can open.
 
 ## 0.8.17
 _Released: 2026-12-23_
