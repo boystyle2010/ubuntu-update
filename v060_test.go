@@ -93,6 +93,26 @@ func TestAptErrors(t *testing.T) {
 	if strings.Join(tr.res.Failed, ",") != "nginx-common,nginx" {
 		t.Fatalf("failed list %v", tr.res.Failed)
 	}
+	if !strings.Contains(tr.res.ErrorLine, "Sub-process") {
+		t.Fatalf("generic line kept: %q", tr.res.ErrorLine)
+	}
+
+	tr = newTracker(&Progress{})
+	for _, l := range []string{
+		"update-initramfs: failed for /boot/initrd.img-7.0.0-56-generic",
+		"gzip: stdout: No space left on device",
+		"dpkg: error processing package linux-image-7.0.0-56-generic (--configure):",
+		" installed linux-image-7.0.0-56-generic package post-installation script subprocess returned error exit status 1",
+		"E: Sub-process /usr/bin/dpkg returned an error code (1)",
+	} {
+		tr.feed(l)
+	}
+	if tr.res.ErrorCode != "disk_full" && tr.res.ErrorCode != "generic" {
+		t.Fatalf("code %s", tr.res.ErrorCode)
+	}
+	if !strings.Contains(tr.res.ErrorLine, "No space left") || strings.Contains(tr.res.ErrorLine, "Sub-process /usr/bin/dpkg returned") {
+		t.Fatalf("cause hidden: %q", tr.res.ErrorLine)
+	}
 }
 
 func TestSchedule(t *testing.T) {

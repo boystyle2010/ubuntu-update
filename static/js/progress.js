@@ -134,7 +134,7 @@ function progResultHtml(p) {
       <div class="flex items-center gap-3"><span class="app-tile t-red">${DLG_ICONS.warn}</span>
         <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(t('prog_title_svc_failed'))}</b>
         <small class="muted block text-[.76rem] leading-snug">${esc(t('prog_hint_svc'))}</small></div></div>
-      ${r.error_line ? `<pre class="mt-2.5 max-h-24 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
+      ${r.error_line ? `<pre class="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
     </div>`;
   }
   const code = PROG_HINTS.includes(r.error_code) ? r.error_code : 'generic';
@@ -142,7 +142,7 @@ function progResultHtml(p) {
     <div class="flex items-center gap-3"><span class="app-tile t-red">${DLG_ICONS.warn}</span>
       <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(t('prog_err_' + code))}</b>
       <small class="muted block text-[.76rem] leading-snug">${esc(t('prog_hint_' + code))}</small></div></div>
-    ${r.error_line ? `<pre class="mt-2.5 max-h-24 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
+    ${r.error_line ? `<pre class="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
     ${r.failed && r.failed.length ? `<p class="muted mt-2 text-[.74rem]">${esc(t('prog_failed_pkgs'))} <span class="font-mono">${esc(r.failed.join(', '))}</span></p>` : ''}
     ${r.reboot ? `<p class="mt-2 text-[.76rem] font-semibold text-amber-500">${esc(t('prog_reboot_needed'))}</p>` : ''}
     <div class="mt-3 grid ${(code === 'dpkg_interrupted' || code === 'interrupted') ? 'grid-cols-2' : 'grid-cols-1'} gap-2">

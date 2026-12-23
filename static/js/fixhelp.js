@@ -86,12 +86,19 @@ const FIX_RULES = [
     cmds: [{ c: 'apt-cache policy {2}', vi: 'Gói {2} đến từ kho nào', en: 'Where {2} comes from' },
            { c: 'apt-get -o Dpkg::Options::=--force-overwrite -f install -y', vi: 'Cho phép ghi đè file (chỉ khi chắc chắn)', en: 'Allow the overwrite (only when sure)', risk: true }] },
 
+  { id: 'kernel_cfg', re: /^\s*(linux-(?:image|modules|headers|generic|main-modules)[a-z0-9.+\-]*)\s*$|dpkg: error processing package (linux-[a-z0-9.+\-]+)|update-initramfs:|mkinitramfs:|dkms (?:build|autoinstall)/i,
+    vi: ['Script cài kernel không chạy xong', 'Gói kernel hoặc module (zfs, v4l2loopback) lỗi lúc cấu hình. Lý do nằm trong log apt, thường là /boot đầy hoặc module không biên dịch được. journalctl của cả máy không phải log này.'],
+    en: ['The kernel install script failed', 'A kernel or module package (zfs, v4l2loopback) failed while configuring. The reason is in the apt log, often a full /boot or a module that did not build. The system journal is not that log.'],
+    cmds: [{ c: 'tail -n 120 /var/log/apt/term.log', vi: 'Log cài đặt thật của apt', en: 'The real apt install log' },
+           { c: 'df -h / /boot', vi: 'Dung lượng ổ và /boot', en: 'Space on / and /boot' },
+           { c: 'dpkg --configure -a', vi: 'Cài lại các gói còn dở', en: 'Configure the unfinished packages' }] },
+
   { id: 'dpkg_error', re: /Sub-process \/usr\/bin\/dpkg returned an error code|Errors were encountered while processing|subprocess installed (?:post-installation|pre-removal|post-removal) script returned error exit status/i,
     vi: ['Một gói cài không thành công', 'Script cài đặt của gói báo lỗi (gói thường ghi ngay phía trên dòng lỗi). Cài nốt bằng dpkg rồi xem log chi tiết nếu vẫn lỗi.'],
     en: ['A package failed to install', 'The package’s install script failed (the package is usually named just above). Finish with dpkg, then read the detailed log if it still fails.'],
     cmds: [{ c: 'dpkg --configure -a', vi: 'Cài nốt các gói còn dở', en: 'Finish half-installed packages' },
            { c: 'dpkg --audit', vi: 'Gói nào đang hỏng', en: 'Which packages are broken' },
-           { c: 'journalctl -p err -b --no-pager | tail -40', vi: 'Lỗi hệ thống gần đây', en: 'Recent system errors' }] },
+           { c: 'tail -n 80 /var/log/apt/term.log', vi: 'Log cài đặt thật của apt', en: 'The real apt install log' }] },
 
   { id: 'docker_daemon', re: /Cannot connect to the Docker daemon|docker\.service: (Failed|Main process exited)|Job for docker\.service failed/i,
     vi: ['Docker không chạy', 'Docker vừa được cập nhật hoặc gặp lỗi khi khởi động. Xem lỗi rồi khởi động lại dịch vụ.'],
@@ -181,8 +188,8 @@ function analyzeFix(text) {
     }
   }
   // dpkg_interrupted already says what the generic dpkg error says.
-  if (seen.has('dpkg_interrupted')) return found.filter(f => f.rule.id !== 'dpkg_error');
-  if (seen.has('boot_full')) return found.filter(f => f.rule.id !== 'disk_full');
+  if (seen.has('boot_full')) return found.filter(f => f.rule.id !== 'dpkg_error' && f.rule.id !== 'disk_full' && f.rule.id !== 'kernel_cfg');
+  if (seen.has('dpkg_interrupted') || seen.has('kernel_cfg')) return found.filter(f => f.rule.id !== 'dpkg_error');
   if (seen.has('dns')) return found.filter(f => f.rule.id !== 'network');
   return found;
 }
