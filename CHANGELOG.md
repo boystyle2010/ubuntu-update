@@ -23,8 +23,22 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
-### Fixed
-- The reboot panel fills in step with the percent, with a light sweep on the bar, a pulse on the power icon, and a breath on the step that is running. Connected pops the icon to green, then the panel closes.
+## 0.8.23
+_Released: 2026-12-23_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.22` ➡️ **`v0.8.23`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.23` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** The reboot panel fills in step with the percent, with a light sweep on the bar, a pulse on the power icon, and a breath on the step that is running. Connected pops the icon to green, then the panel closes.
 
 ## 0.8.22
 _Released: 2026-12-23_
