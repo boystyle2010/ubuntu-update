@@ -544,6 +544,117 @@ async function unholdPkg(pkg) {
 
 function openCleaner() { openSettingsPage('cleaner'); }
 
+function uptimeSeconds(s) {
+  const n = unit => { const m = String(s || '').match(new RegExp('(\\d+)\\s+' + unit)); return m ? +m[1] : 0; };
+  return n('week') * 604800 + n('day') * 86400 + n('hour') * 3600 + n('minute') * 60;
+}
+
+let rbState = null;
+
+function closeRebootWatch() {
+  if (!rbState) return;
+  rbState.closed = true;
+  clearTimeout(rbState.timer);
+  const el = document.getElementById('rbOverlay');
+  if (el) el.remove();
+  rbState = null;
+}
+
+function renderRebootWatch() {
+  const st = rbState;
+  const wrap = document.getElementById('rbOverlay');
+  if (!st || !wrap) return;
+  const dlg = wrap.querySelector('[data-rb]');
+  const done = st.phase === 'done';
+  const order = ['sent', 'down', 'wait', 'ready'];
+  const cur = { down: 1, wait: 2, done: 4 }[st.phase] ?? 1;
+  const rows = order.map((step, i) => {
+    const state = done || i < cur ? 'done' : i === cur ? 'current' : 'todo';
+    return progStepLi(state, t('rb_step_' + step), '');
+  }).join('');
+  const html = `
+    <div class="flex items-center gap-3">
+      <span class="app-tile ${done ? 't-green' : 't-amber'}">${done ? uiIcon('check', '') : uiIcon('power', '')}</span>
+      <div class="min-w-0 flex-1"><h3 class="truncate text-[1.02rem] font-bold">${esc(done ? t('rb_title_ok') : t('rb_title'))}</h3>
+        <p class="muted text-[.74rem]"><span data-rb-elapsed></span></p></div>
+      ${done ? '' : `<button data-rb-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>`}
+    </div>
+    <div class="mt-4 flex items-center gap-3">
+      <div class="bar flex-1 ${done ? '' : 'indet'}"><i style="width:${st.pct}%"></i></div>
+      <b class="w-11 text-right font-mono text-[.84rem]">${st.pct}%</b>
+    </div>
+    <ol class="prog-steps mt-3.5">${rows}</ol>
+    <p class="mt-3 text-[.82rem] font-medium leading-snug ${done ? '' : 'text-amber-500'}">${esc(done ? t('rb_back_ok') : st.phase === 'wait' ? t('rb_reconnecting') : t('rb_shutting'))}</p>
+    ${st.stalled && !done ? `<p class="faint mt-1.5 text-[.74rem] leading-snug">${esc(t('rb_still'))}</p>` : ''}
+    ${done ? '' : `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('rb_note'))}</p>`}`;
+  if (dlg._html !== html) { dlg.innerHTML = html; dlg._html = html; }
+  const el = dlg.querySelector('[data-rb-elapsed]');
+  if (el) el.textContent = tf('prog_elapsed', { t: fmtElapsed((Date.now() - st.started) / 1000) });
+}
+
+async function rbProbe() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const r = await fetch('/api/status', { credentials: 'same-origin', cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    if (r.status === 401) return { up: true, status: 401 };
+    if (!r.ok) return { up: false };
+    return { up: true, status: r.status, body: await r.json() };
+  } catch (e) {
+    clearTimeout(timer);
+    return { up: false };
+  }
+}
+
+async function rbTick() {
+  const st = rbState;
+  if (!st || st.closed || st.phase === 'done') return;
+  const p = await rbProbe();
+  if (!rbState || rbState.closed || rbState !== st) return;
+  const age = (Date.now() - st.started) / 1000;
+  const up = p.body ? uptimeSeconds(p.body.uptime) : 0;
+  const reset = !!(p.body && st.before > 180 && up + 90 < st.before);
+  const downFor = st.lostAt ? (Date.now() - st.lostAt) / 1000 : 0;
+  if (p.up && (reset || downFor >= 10)) {
+    st.phase = 'done';
+    st.pct = 100;
+    renderRebootWatch();
+    st.timer = setTimeout(() => {
+      const status = p.status;
+      closeRebootWatch();
+      if (status === 401) window.location.replace('/login');
+      else refresh();
+    }, 1700);
+    return;
+  }
+  if (!p.up) {
+    if (!st.lostAt) st.lostAt = Date.now();
+    st.phase = 'wait';
+    st.pct = Math.min(92, 58 + Math.floor(age / 3));
+  } else {
+    st.lostAt = 0;
+    st.phase = 'down';
+    st.pct = Math.min(46, 18 + Math.floor(age));
+    st.stalled = age > 150;
+  }
+  renderRebootWatch();
+  st.timer = setTimeout(rbTick, st.lostAt ? 2000 : 1500);
+}
+
+function openRebootWatch(beforeUptime) {
+  closeRebootWatch();
+  rbState = { phase: 'down', pct: 18, lostAt: 0, stalled: false, started: Date.now(), before: uptimeSeconds(beforeUptime), timer: 0, closed: false };
+  const wrap = document.createElement('div');
+  wrap.id = 'rbOverlay';
+  wrap.className = 'dlg-overlay';
+  wrap.innerHTML = '<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="rbT" data-rb></div>';
+  wrap.addEventListener('click', e => { if (e.target.closest('[data-rb-close]')) closeRebootWatch(); });
+  document.body.appendChild(wrap);
+  renderRebootWatch();
+  rbState.timer = setTimeout(rbTick, 1200);
+}
+
 async function rebootHost() {
   const ok = await uiConfirm({
     icon: 'power', tone: 'danger',
@@ -559,7 +670,7 @@ async function rebootHost() {
     else toastAuth(d);
     return;
   }
-  showToast(t('reboot_wait'));
+  openRebootWatch(current.uptime);
 }
 
 async function logout() {
@@ -745,5 +856,5 @@ loadJunkHint();
 // Faster polling while an update runs (live progress).
 (function poll() {
   const fast = current.progress && current.progress.active;
-  setTimeout(() => { (document.hidden ? Promise.resolve() : refresh()).finally(poll); }, fast ? 1000 : 3000);
+  setTimeout(() => { (document.hidden || rbState ? Promise.resolve() : refresh()).finally(poll); }, fast ? 1000 : 3000);
 })();
