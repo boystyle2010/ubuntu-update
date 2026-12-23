@@ -23,6 +23,9 @@ _Released: 2026-12-21_
 
 ## [Unreleased]
 
+### Added
+- Kernel & release has a manual reboot. It asks for confirmation first, then uses the same reconnect panel as a required reboot.
+
 ## 0.8.21
 _Released: 2026-12-23_
 
