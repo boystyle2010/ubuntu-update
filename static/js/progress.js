@@ -48,8 +48,8 @@ function onProgressStatus(s) {
   if (active && !progOpen && progDismissed !== p.started_at) progOpen = true;
   if (!active && progWasActive && !progOpen && p && p.result) {
     showToast(p.result.ok
-      ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : tf('prog_toast_ok', { n: p.result.upgraded }))
-      : t('prog_toast_failed'));
+      ? (p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : p.kind === 'repair' ? t('prog_toast_repair') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : tf('prog_toast_ok', { n: p.result.upgraded }))
+      : (p.kind === 'repair' ? t('prog_toast_repair_failed') : t('prog_toast_failed')));
   }
   progWasActive = active;
   if (progOpen) renderProgress();
@@ -96,6 +96,34 @@ function serviceStepsHtml(p) {
   return rows.join('');
 }
 
+// Repair is dpkg --configure -a, then apt-get -f install. It does not download
+// an update set, so it does not use the update steps.
+function repairPhase(p) {
+  const at = p.stage === 'failed' ? (p.failed_at || 'prepare') : p.stage;
+  if (at === 'done') return 'ready';
+  if (at === 'download' || at === 'install' || at === 'cleanup') return 'deps';
+  if (at === 'configure') return 'finish';
+  return 'check';
+}
+
+function repairStepsHtml(p) {
+  const order = ['check', 'finish', 'deps', 'ready'];
+  const cur = order.indexOf(repairPhase(p));
+  const failed = p.stage === 'failed';
+  return order.map((step, i) => {
+    const st = p.stage === 'done' || i < cur ? 'done' : i === cur ? (failed ? 'failed' : 'current') : 'todo';
+    let det = '';
+    if (step === 'finish' && st === 'current' && p.pkg) det = p.pkg;
+    if (step === 'deps' && st === 'current') {
+      const parts = [];
+      if (p.total) parts.push(`${Math.min(p.done, p.total)}/${p.total}`);
+      if (p.size) parts.push(p.size);
+      det = parts.join(' · ');
+    }
+    return progStepLi(st, t('prog_repair_' + step), det);
+  }).join('');
+}
+
 function stepDetail(step, p) {
   if (step === 'download') {
     const parts = [];
@@ -118,7 +146,9 @@ function progResultHtml(p) {
     const subKey = lp && r.outcome ? 'lp_out_' + r.outcome + '_sub' : '';
     const sub = p.kind === 'services'
       ? tf('prog_svc_back', { n: (p.units && p.units.length) || p.count || 0 })
-      : (subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors')));
+      : p.kind === 'repair'
+        ? (r.installed ? tf('prog_repair_deps_n', { n: r.installed }) : t('prog_repair_sub'))
+        : (subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors')));
     return `<div class="tile mt-4 p-3.5">
       <div class="flex items-center gap-3"><span class="app-tile ${tone}">${tone === 't-amber' ? DLG_ICONS.warn : uiIcon(icon, '')}</span>
         <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : lp ? lpOutcomeTitle(p) : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
@@ -167,8 +197,9 @@ function renderProgress() {
   const failed = p.stage === 'failed';
   const pct = failed ? p.percent : (p.stage === 'done' ? 100 : p.percent || 0);
   const svc = p.kind === 'services';
+  const rep = p.kind === 'repair';
   const title = active
-    ? (p.kind === 'repair' ? t('prog_title_repair')
+    ? (rep ? t('prog_title_repair')
       : p.kind === 'one' ? tf('prog_title_one', { pkg: p.target })
       : p.kind === 'security' ? t('prog_title_sec')
       : p.kind === 'auto' ? t('prog_title_auto')
@@ -177,9 +208,10 @@ function renderProgress() {
       : p.kind === 'livepatch' ? (p.target === 'enable' ? t('prog_title_lp_enable') : t('prog_title_lp_refresh'))
       : tf('prog_title_all', { n: p.count || 0 }))
     : (svc ? (failed ? t('prog_title_svc_failed') : t('prog_services_done'))
+      : rep ? (failed ? t('prog_title_repair_failed') : t('prog_title_repair_done'))
       : failed ? t('prog_title_failed') : p.kind === 'livepatch' ? lpOutcomeTitle(p) : t('prog_title_done'));
   const elapsed = (p.finished_at || progNow()) - p.started_at;
-  const steps = svc ? serviceStepsHtml(p) : PROG_STEPS.map(step => {
+  const steps = svc ? serviceStepsHtml(p) : rep ? repairStepsHtml(p) : PROG_STEPS.map(step => {
     const st = stepState(step, p);
     const det = stepDetail(step, p);
     return progStepLi(st, t('prog_step_' + step), det);
@@ -194,13 +226,13 @@ function renderProgress() {
     dlg = wrap.firstElementChild;
   }
   const o = !active && p.result ? p.result.outcome : '';
-  const headTone = failed ? 't-red' : active ? (svc ? 't-amber' : 't-accent') : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending' || o === 'unsupported') ? 't-amber' : 't-green');
-  const headIcon = svc ? uiIcon('power', '') : (failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update);
+  const headTone = failed ? 't-red' : active ? ((svc || rep) ? 't-amber' : 't-accent') : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending' || o === 'unsupported') ? 't-amber' : 't-green');
+  const headIcon = rep ? uiIcon('wrench', '') : svc ? uiIcon('power', '') : (failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update);
   const html = `
     <div class="flex items-center gap-3">
       <span class="app-tile ${headTone}">${headIcon}</span>
       <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
-        <p class="muted text-[.74rem]"><span id="progElapsed"></span>${!svc && p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
+        <p class="muted text-[.74rem]"><span id="progElapsed"></span>${!svc && !rep && p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
       <button onclick="closeProgress()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>
     </div>
     <div class="mt-4 flex items-center gap-3">
@@ -215,7 +247,7 @@ function renderProgress() {
       <button onclick="progShowLog=!progShowLog;renderProgress()" class="btn btn-soft gap-1.5 py-2.5 text-[.84rem]">${uiIcon('terminal', 'h-4 w-4')}${esc(progShowLog ? t('prog_hide_log') : t('prog_show_log'))}</button>
       <button onclick="closeProgress()" class="btn ${active ? 'glass-ctl' : 'btn-accent'} py-2.5 text-[.84rem]">${esc(active ? t('prog_background') : t('close'))}</button>
     </div>
-    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(svc ? t('prog_bg_note_svc') : t('prog_bg_note'))}</p>` : ''}`;
+    ${active ? `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(svc ? t('prog_bg_note_svc') : rep ? t('prog_bg_note_repair') : t('prog_bg_note'))}</p>` : ''}`;
   if (dlg._html !== html) {
     const oldLog = document.getElementById('progLog');
     const stick = !oldLog || oldLog.scrollTop + oldLog.clientHeight >= oldLog.scrollHeight - 24;

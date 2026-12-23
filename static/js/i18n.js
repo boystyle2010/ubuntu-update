@@ -759,6 +759,11 @@ Object.assign(I18N.vi, {
   dpkg_repair_btn: 'Sửa ngay', dpkg_repair_q: 'Sửa dpkg bị ngắt?',
   dpkg_repair_will_1: 'Chạy dpkg --configure -a để cài nốt các gói còn dở', dpkg_repair_will_2: 'Chạy apt-get -f install để sửa phụ thuộc còn thiếu',
   prog_title_repair: 'Đang sửa dpkg', prog_repair_done: 'Đã sửa xong dpkg', hist_dpkg_repair: 'Sửa dpkg bị ngắt',
+  prog_title_repair_done: 'Sửa dpkg xong', prog_title_repair_failed: 'Sửa dpkg không thành công',
+  prog_repair_check: 'Kiểm tra dpkg', prog_repair_finish: 'Cài nốt gói còn dở', prog_repair_deps: 'Sửa phụ thuộc', prog_repair_ready: 'Hoàn tất',
+  prog_repair_sub: 'Các gói còn dở đã được cấu hình.', prog_repair_deps_n: 'Đã cài thêm {n} gói phụ thuộc còn thiếu.',
+  prog_bg_note_repair: 'Có thể đóng bảng này; việc sửa dpkg vẫn chạy trên máy host.',
+  prog_toast_repair: 'Đã sửa xong dpkg', prog_toast_repair_failed: 'Sửa dpkg không thành công — bấm để xem chi tiết',
   au_dpkg_repair: 'Sửa dpkg', au_terminal_open: 'Mở Terminal', au_terminal_close: 'Đóng Terminal', au_terminal_enable: 'Bật Terminal', au_terminal_disable: 'Tắt Terminal',
 });
 Object.assign(I18N.en, {
@@ -792,6 +797,11 @@ Object.assign(I18N.en, {
   dpkg_repair_btn: 'Repair now', dpkg_repair_q: 'Repair the interrupted dpkg?',
   dpkg_repair_will_1: 'Run dpkg --configure -a to finish half-installed packages', dpkg_repair_will_2: 'Run apt-get -f install to fix missing dependencies',
   prog_title_repair: 'Repairing dpkg', prog_repair_done: 'dpkg repaired', hist_dpkg_repair: 'Repair interrupted dpkg',
+  prog_title_repair_done: 'Repair complete', prog_title_repair_failed: 'Repair failed',
+  prog_repair_check: 'Check dpkg', prog_repair_finish: 'Finish half-installed packages', prog_repair_deps: 'Fix dependencies', prog_repair_ready: 'Done',
+  prog_repair_sub: 'Half-installed packages were configured.', prog_repair_deps_n: 'Installed {n} missing dependencies.',
+  prog_bg_note_repair: 'You can close this panel; the repair keeps running on the host.',
+  prog_toast_repair: 'dpkg repaired', prog_toast_repair_failed: 'Repair failed — tap to see details',
   au_dpkg_repair: 'Repaired dpkg', au_terminal_open: 'Opened Terminal', au_terminal_close: 'Closed Terminal', au_terminal_enable: 'Turned on Terminal', au_terminal_disable: 'Turned off Terminal',
 });
 
