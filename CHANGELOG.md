@@ -2,11 +2,25 @@
 
 ## [Unreleased]
 
-### Fixed
-- A reboot that comes back is counted as soon as the host answers after a dropped connection, however short the gap. If it still has not answered after 10 minutes, the panel says so.
-- "Tap to see details" on a failed update or repair opens the progress panel.
-- The manual reboot note no longer says the machine is powered off.
-- Uptime used to tell a reboot from a still-running host now comes from /proc/uptime, so a Vietnamese locale does not hide the reset. The pretty text is read in English as well.
+## 0.8.25
+_Released: 2026-12-23_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.24` ➡️ **`v0.8.25`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.25` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
+- **Fixed:** A reboot that comes back is counted as soon as the host answers after a dropped connection, however short the gap. If it still has not answered after 10 minutes, the panel says so.
+- **Fixed:** "Tap to see details" on a failed update or repair opens the progress panel.
+- **Fixed:** The manual reboot note no longer says the machine is powered off.
+- **Fixed:** Uptime used to tell a reboot from a still-running host now comes from /proc/uptime, so a Vietnamese locale does not hide the reset. The pretty text is read in English as well.
 
 ## 0.8.24
 _Released: 2026-12-23_
