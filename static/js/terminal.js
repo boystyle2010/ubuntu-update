@@ -337,8 +337,10 @@ function termPaste() {
 
 function termPasteBox() {
   if (document.getElementById('termPasteBox')) return;
-  const sheet = uiSheet(`<h3 class="text-[1.05rem] font-bold">${esc(t('term_paste_title'))}</h3>
-    <p class="muted mt-1.5 text-[.78rem] leading-relaxed">${esc(t('term_paste_hint'))}</p>
+  const sheet = uiSheet(`<div class="flex items-center gap-3"><span class="app-tile t-gray">${uiIcon('terminal', '')}</span>
+      <h3 class="min-w-0 flex-1 truncate text-[1.02rem] font-bold">${esc(t('term_paste_title'))}</h3>
+      <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
+    <p class="muted mt-3 text-[.78rem] leading-relaxed">${esc(t('term_paste_hint'))}</p>
     <textarea id="termPasteBox" class="field term-paste mt-3 w-full font-mono text-[.8rem]" rows="3" placeholder="${esc(t('term_paste_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
     <button id="termPasteGo" class="btn btn-accent mt-3 h-12 w-full text-[.86rem]">${esc(t('term_paste_go'))}</button>`, 'hostcard');
   const box = sheet.el.querySelector('#termPasteBox');

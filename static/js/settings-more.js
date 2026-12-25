@@ -205,7 +205,7 @@ function editChannel(id) {
   if (c) openChannelSheet(JSON.parse(JSON.stringify(c)));
 }
 function addChannel() {
-  const sh = uiSheet(`<div class="flex items-center justify-between gap-3"><h3 class="text-[1.02rem] font-bold">${esc(t('notify_pick_type'))}</h3>
+  const sh = uiSheet(`<div class="flex items-center gap-3"><span class="app-tile t-purple">${uiIcon('bell', '')}</span><h3 class="min-w-0 flex-1 text-[1.02rem] font-bold">${esc(t('notify_pick_type'))}</h3>
       <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
     <div class="tile mt-3">${NOTIFY_TYPES.map(ty => `<button class="row" data-type="${ty}"><span class="app-tile ${NOTIFY_TILE[ty]}">${uiIcon('bell', '')}</span>
       <span class="min-w-0 flex-1"><b>${esc(t('nt_' + ty))}</b><small>${esc(t('nt_' + ty + '_sub'))}</small></span><span class="chev">${uiIcon('chevron', 'h-5 w-5')}</span></button>`).join('')}</div>`);
@@ -438,7 +438,7 @@ function hostAutoCard() {
       <div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_last'))}</b><small>${esc(last)}</small></span></div>
       ${skip ? `<div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_waiting'))}</b><small>${esc(tf('hostauto_waiting_n', { n: skip }))}</small></span></div>` : ''}
       ${origins || `<p class="muted px-4 py-3 text-[.8rem]">${esc(none)}</p>`}
-      ${risky.length ? `<p class="mx-3 mb-3 rounded-xl bg-amber-500/15 px-3 py-2.5 text-[.76rem] font-semibold leading-relaxed text-amber-600">${esc(tf('hostauto_risky', { list: risky.join(', ') }))}</p>` : ''}
+      ${risky.length ? `<p class="mx-3 mb-3 r-box bg-amber-500/15 px-3 py-2.5 text-[.76rem] font-semibold leading-relaxed text-amber-600">${esc(tf('hostauto_risky', { list: risky.join(', ') }))}</p>` : ''}
     </div>
     <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(foot)}</p>`;
 }
@@ -529,7 +529,7 @@ async function regenBackupCodes() {
   const r = await apiFetch('/api/auth/otp/backup-codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current_password: pass }) });
   const d = await r.json().catch(() => ({}));
   if (r.ok && d.ok) { secState.backup_left = 10; renderSettings(); showBackupCodes(d.backup_codes); }
-  else showToast(d.error === 'wrong_password' ? t('err_wrong_pass') : d.error === 'locked' ? tf('err_locked', { s: d.retry_after || 300 }) : t('action_failed'));
+  else toastAuth(d);
 }
 function backupCodesSection() {
   if (!secState.totp_enabled) return '';

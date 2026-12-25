@@ -31,11 +31,16 @@ function openProgress() {
   renderProgress();
 }
 
+function progKey(e) {
+  const el = document.getElementById('progOverlay');
+  if (e.key === 'Escape' && el && isTopOverlay(el)) { e.stopPropagation(); closeProgress(); }
+}
+
 function closeProgress() {
   progOpen = false;
   if (current.progress) progDismissed = current.progress.started_at;
   const el = document.getElementById('progOverlay');
-  if (el) el.remove();
+  if (el) { closeOverlay(el); document.removeEventListener('keydown', progKey, true); }
   clearInterval(progTimer);
   progTimer = null;
 }
@@ -67,10 +72,10 @@ function stepState(step, p) {
 }
 
 function progStepLi(st, label, det) {
-  const icon = st === 'done' ? `<span class="prog-dot ok">${uiIcon('check', 'h-3.5 w-3.5')}</span>`
-    : st === 'current' ? `<span class="prog-dot cur">${spinner().replace('h-4 w-4', 'h-3.5 w-3.5')}</span>`
-    : st === 'failed' ? `<span class="prog-dot bad">${uiIcon('close', 'h-3.5 w-3.5')}</span>`
-    : `<span class="prog-dot"></span>`;
+  const icon = st === 'done' ? `<span class="prog-dot ok" data-k="ok">${uiIcon('check', 'h-3.5 w-3.5')}</span>`
+    : st === 'current' ? `<span class="prog-dot cur" data-k="cur">${spinner().replace('h-4 w-4', 'h-3.5 w-3.5')}</span>`
+    : st === 'failed' ? `<span class="prog-dot bad" data-k="bad">${uiIcon('close', 'h-3.5 w-3.5')}</span>`
+    : `<span class="prog-dot" data-k="todo"></span>`;
   return `<li class="prog-step ${st}">${icon}<span class="min-w-0 flex-1 truncate">${esc(label)}</span>${det ? `<span class="muted max-w-[48%] truncate text-[.72rem]">${esc(det)}</span>` : ''}</li>`;
 }
 
@@ -150,7 +155,7 @@ function progResultHtml(p) {
       : p.kind === 'repair'
         ? (r.installed ? tf('prog_repair_deps_n', { n: r.installed }) : t('prog_repair_sub'))
         : (subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors')));
-    return `<div class="tile mt-4 p-3.5">
+    return `<div class="tile prog-result mt-4 p-3.5" data-k="result">
       <div class="flex items-center gap-3"><span class="app-tile ${tone}">${tone === 't-amber' ? DLG_ICONS.warn : uiIcon(icon, '')}</span>
         <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(p.kind === 'repair' ? t('prog_repair_done') : p.kind === 'snaps' ? t('prog_snaps_done') : p.kind === 'services' ? t('prog_services_done') : lp ? lpOutcomeTitle(p) : tf('prog_done_n', { n: r.upgraded || 0 }))}</b>
         <small class="muted block text-[.76rem]">${esc(sub)}</small></div></div>
@@ -161,19 +166,19 @@ function progResultHtml(p) {
     </div>`;
   }
   if (p.kind === 'services') {
-    return `<div class="tile mt-4 p-3.5">
+    return `<div class="tile prog-result mt-4 p-3.5" data-k="result">
       <div class="flex items-center gap-3"><span class="app-tile t-red">${DLG_ICONS.warn}</span>
         <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(t('prog_title_svc_failed'))}</b>
         <small class="muted block text-[.76rem] leading-snug">${esc(t('prog_hint_svc'))}</small></div></div>
-      ${r.error_line ? `<pre class="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
+      ${r.error_line ? `<pre class="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words r-box p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
     </div>`;
   }
   const code = PROG_HINTS.includes(r.error_code) ? r.error_code : 'generic';
-  return `<div class="tile mt-4 p-3.5">
+  return `<div class="tile prog-result mt-4 p-3.5" data-k="result">
     <div class="flex items-center gap-3"><span class="app-tile t-red">${DLG_ICONS.warn}</span>
       <div class="min-w-0 flex-1"><b class="block text-[.92rem]">${esc(t('prog_err_' + code))}</b>
       <small class="muted block text-[.76rem] leading-snug">${esc(t('prog_hint_' + code))}</small></div></div>
-    ${r.error_line ? `<pre class="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
+    ${r.error_line ? `<pre class="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words r-box p-2 font-mono text-[.7rem]" style="background:var(--subtle-2)">${esc(r.error_line)}</pre>` : ''}
     ${r.failed && r.failed.length ? `<p class="muted mt-2 text-[.74rem]">${esc(t('prog_failed_pkgs'))} <span class="font-mono">${esc(r.failed.join(', '))}</span></p>` : ''}
     ${r.reboot ? `<p class="mt-2 text-[.76rem] font-semibold text-amber-500">${esc(t('prog_reboot_needed'))}</p>` : ''}
     <div class="mt-3 grid ${(code === 'dpkg_interrupted' || code === 'interrupted') ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
@@ -192,6 +197,7 @@ function renderProgress() {
     wrap.id = 'progOverlay';
     wrap.className = 'dlg-overlay';
     wrap.addEventListener('click', e => { if (e.target === wrap) closeProgress(); });
+    document.addEventListener('keydown', progKey, true);
     document.body.appendChild(wrap);
   }
   const active = !!p.active;
@@ -218,22 +224,23 @@ function renderProgress() {
     return progStepLi(st, t('prog_step_' + step), det);
   }).join('');
   const log = (current.log || []).slice(-60).join('\n');
-  // Build the dialog once and only swap its content when something changed:
-  // replacing the whole dialog on every poll restarted its open animation and
-  // the backdrop blur (the panel flickered while an update ran).
+  // Build the dialog once and change only what differs (setHtml): replacing its
+  // content on every poll restarted the spinner of the running step each second.
   let dlg = wrap.querySelector('[data-progress]');
   if (!dlg) {
-    wrap.innerHTML = '<div class="dlg glass !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="progT" data-progress></div>';
+    wrap.innerHTML = '<div class="dlg glass prog-panel !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="progT" data-progress></div>';
     dlg = wrap.firstElementChild;
   }
+  dlg.classList.toggle('active', active);
+  dlg.classList.toggle('done', !active && !failed);
   const o = !active && p.result ? p.result.outcome : '';
   const headTone = failed ? 't-red' : active ? ((svc || rep) ? 't-amber' : 't-accent') : (o === 'none' ? 't-gray' : (o === 'available' || o === 'pending' || o === 'unsupported') ? 't-amber' : 't-green');
   const headIcon = rep ? uiIcon('wrench', '') : svc ? uiIcon('power', '') : (failed || headTone === 't-amber' ? DLG_ICONS.warn : headTone === 't-gray' ? uiIcon('info', '') : DLG_ICONS.update);
   const html = `
     <div class="flex items-center gap-3">
       <span class="app-tile ${headTone}">${headIcon}</span>
-      <div class="min-w-0 flex-1"><h3 id="progT" class="truncate text-[1.02rem] font-bold">${esc(title)}</h3>
-        <p class="muted text-[.74rem]"><span id="progElapsed"></span>${!svc && !rep && p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
+      <div class="min-w-0 flex-1"><h3 id="progT" class="text-[1.02rem] font-bold leading-snug">${esc(title)}</h3>
+        <p class="muted text-[.74rem]"><span id="progElapsed" data-live></span>${!svc && !rep && p.size ? ' · ' + esc(tf('prog_download_size', { size: p.size })) : ''}</p></div>
       <button onclick="closeProgress()" class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>
     </div>
     <div class="mt-4 flex items-center gap-3">
@@ -253,14 +260,7 @@ function renderProgress() {
     const oldLog = document.getElementById('progLog');
     const stick = !oldLog || oldLog.scrollTop + oldLog.clientHeight >= oldLog.scrollHeight - 24;
     const keep = oldLog ? oldLog.scrollTop : 0;
-    const bar = dlg.querySelector('.bar i');
-    const prevW = bar ? bar.style.width : '';
-    dlg.innerHTML = html;
-    dlg._html = html;
-    const nb = dlg.querySelector('.bar i');
-    if (nb && prevW && prevW !== nb.style.width) {   // let the bar slide from its old width
-      const w = nb.style.width; nb.style.width = prevW; void nb.offsetWidth; nb.style.width = w;
-    }
+    setHtml(dlg, html);
     const lg = document.getElementById('progLog');
     if (lg) lg.scrollTop = stick ? lg.scrollHeight : keep;
   }

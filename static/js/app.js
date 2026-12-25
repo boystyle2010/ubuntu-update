@@ -37,8 +37,7 @@ function hostSkipInfo(name) {
   const a = current.host_auto || {};
   const lines = [].concat(a.origins || [], a.patterns || []);
   const origins = lines.map(o => `<span class="wb-o">${esc(o)}</span>`).join('');
-  uiSheet(`<div class="p-4">
-    <div class="flex items-center gap-3">
+  uiSheet(`<div class="flex items-center gap-3">
       <span class="warn-mark lg">${WARN_TRI}</span>
       <div class="min-w-0 flex-1">
         <p class="text-[.95rem] font-bold leading-snug">${esc(t('host_skip'))}</p>
@@ -50,8 +49,7 @@ function hostSkipInfo(name) {
       ${origins ? `<div class="wb-p"><span class="wb-k">${esc(t('host_skip_allows'))}</span>${origins}</div>` : ''}
       ${restartsDocker(name) ? `<div class="wb-p" style="color:#d97706;font-weight:600">${esc(t('host_skip_docker'))}</div>` : ''}
     </div>
-    <button data-close class="btn glass-ctl mt-3 h-12 w-full gap-2 text-[.86rem]">${LP_CLOSE}<span>${esc(t('close'))}</span></button>
-  </div>`, 'hostcard');
+    <button data-close class="btn glass-ctl mt-3 h-12 w-full gap-2 text-[.86rem]">${LP_CLOSE}<span>${esc(t('close'))}</span></button>`, 'hostcard');
 }
 function rebootWait(since, now) {
   if (!since) return '';
@@ -178,7 +176,7 @@ function render() {
   const failed = /failed/.test(s.message_code || '');
   si.style.background = busyNow ? 'var(--accent-soft)' : failed ? 'rgba(251,113,133,.16)' : pkgs.length ? 'rgba(251,191,36,.18)' : 'rgba(52,211,153,.16)';
   si.style.color = busyNow ? 'var(--accent-ink)' : failed ? '#f43f5e' : pkgs.length ? '#f59e0b' : '#10b981';
-  si.innerHTML = busyNow ? spinner().replace('h-4 w-4', 'h-3.5 w-3.5') : uiIcon(failed ? 'close' : pkgs.length ? 'info' : 'check', 'h-3.5 w-3.5');
+  setHtml(si, busyNow ? spinner().replace('h-4 w-4', 'h-3.5 w-3.5') : uiIcon(failed ? 'close' : pkgs.length ? 'info' : 'check', 'h-3.5 w-3.5'));
 
   document.getElementById('appUpdateDot').classList.toggle('hidden', !s.app_update_avail);
   document.getElementById('navSubtitle').textContent = loadedOnce
@@ -222,6 +220,7 @@ function render() {
   if (noAuth || weak) {
     document.getElementById('pwBannerTitle').textContent = noAuth ? t('pw_none_title') : t('pw_default_title');
     document.getElementById('pwBannerText').textContent = noAuth ? t('pw_none_text') : t('pw_default_text');
+    pw.querySelector('button').classList.toggle('hidden', noAuth); // nothing to change in the app
   }
 
   const bc = document.getElementById('btnCheck');
@@ -229,8 +228,8 @@ function render() {
   bc.disabled = s.checking || s.updating;
   // While an update runs the button opens the progress panel (no second run).
   ba.disabled = !s.updating && (s.checking || !bulkPkgs().length);
-  bc.innerHTML = s.checking ? `${spinner()}<span>${esc(t('checking'))}</span>` : `<span>${esc(t('check_updates'))}</span>`;
-  ba.innerHTML = s.updating ? `${spinner()}<span class="truncate">${esc(t('updating_see_progress'))}</span>` : `<span>${esc(t('update_all'))}</span>`;
+  setHtml(bc, s.checking ? `${spinner()}<span>${esc(t('checking'))}</span>` : `<span>${esc(t('check_updates'))}</span>`);
+  setHtml(ba, s.updating ? `${spinner()}<span class="truncate">${esc(t('updating_see_progress'))}</span>` : `<span>${esc(t('update_all'))}</span>`);
 
   // New Ubuntu release (only a notice + guide, never run from here) and /boot space.
   const rel = document.getElementById('releaseBanner');
@@ -253,9 +252,9 @@ function render() {
 
   const h = document.getElementById('history');
   if (!s.history || !s.history.length) {
-    h.innerHTML = `<p class="muted py-6 text-center text-[.84rem]">${esc(t('no_history'))}</p>`;
+    setHtml(h, `<p class="muted py-6 text-center text-[.84rem]">${esc(t('no_history'))}</p>`);
   } else {
-    h.innerHTML = s.history.slice(0, 12).map(e => {
+    setHtml(h, s.history.slice(0, 12).map(e => {
       const ok = e.result_code ? e.result_code === 'ok' : (e.result === 'Xong');
       const pkgsStr = (e.packages || []).slice(0, 4).join(', ') + ((e.packages || []).length > 4 ? '…' : '');
       return `<div class="tile flex items-center gap-3 px-3 py-2.5">
@@ -267,7 +266,7 @@ function render() {
         </div>
         <span class="faint shrink-0 font-mono text-[.68rem]">${esc(formatStamp(e.time))}</span>
       </div>`;
-    }).join('');
+    }).join(''));
   }
   renderList();
 }
@@ -324,15 +323,15 @@ function renderList() {
   const list = document.getElementById('list');
   if (!pkgs.length) {
     const none = !allPkgs.length;
-    list.innerHTML = `<div class="px-5 py-11 text-center">
-      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full ${none ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 muted'}">${uiIcon(none ? 'check' : 'info', 'h-6 w-6')}</div>
+    setHtml(list, `<div class="px-5 py-11 text-center">
+      <div class="dlg-icon !mb-0 ${none ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 muted'}">${uiIcon(none ? 'check' : 'info', 'h-6 w-6')}</div>
       <div class="mt-3 text-[.95rem] font-bold">${esc(none ? t('all_uptodate') : t('no_match'))}</div>
       <div class="muted mt-1 text-[.8rem]">${esc(none ? t('all_uptodate_hint') : t('no_match_hint'))}</div>
-    </div>`;
+    </div>`);
     return;
   }
 
-  list.innerHTML = `<div class="divide">` + pkgs.map(p => {
+  setHtml(list, `<div class="divide">` + pkgs.map(p => {
     const svg = appIconSvg(p.name);
     const iconHtml = svg
       ? `<span class="r-icon block h-11 w-11 shrink-0 overflow-hidden shadow-sm">${svg.replace('<svg ', '<svg style="width:100%;height:100%;display:block" ')}</span>`
@@ -357,7 +356,7 @@ function renderList() {
         </div>
       </div>
     </div>`;
-  }).join('') + `</div>`;
+  }).join('') + `</div>`);
 }
 
 /* ---------- Actions ---------- */
@@ -393,7 +392,7 @@ function paintCheck(sheet, loading) {
   const dlg = sheet.el && sheet.el.querySelector('.dlg');
   if (!dlg) return;
   const html = checkPopupBody(loading);
-  if (dlg._html !== html) { dlg.innerHTML = html; dlg._html = html; }
+  setHtml(dlg, html);
 }
 
 function checkPopupBody(loading) {
@@ -590,13 +589,18 @@ function rbPaint(ts) {
   if (!st.closed && (st.phase !== 'done' || st.shown < 99.9)) st.ease = requestAnimationFrame(rbPaint);
 }
 
+function rbKey(e) {
+  const el = document.getElementById('rbOverlay');
+  if (e.key === 'Escape' && el && isTopOverlay(el)) { e.stopPropagation(); closeRebootWatch(); }
+}
+
 function closeRebootWatch() {
   if (!rbState) return;
   rbState.closed = true;
   clearTimeout(rbState.timer);
   cancelAnimationFrame(rbState.ease);
   const el = document.getElementById('rbOverlay');
-  if (el) el.remove();
+  if (el) { closeOverlay(el); document.removeEventListener('keydown', rbKey, true); }
   rbState = null;
 }
 
@@ -616,20 +620,20 @@ function renderRebootWatch() {
   const html = `
     <div class="flex items-center gap-3">
       <span class="app-tile ${done ? 't-green' : 't-amber'}">${done ? uiIcon('check', '') : uiIcon('power', '')}</span>
-      <div class="min-w-0 flex-1"><h3 class="truncate text-[1.02rem] font-bold">${esc(done ? t('rb_title_ok') : t('rb_title'))}</h3>
-        <p class="muted text-[.74rem]"><span data-rb-elapsed></span></p></div>
+      <div class="min-w-0 flex-1"><h3 id="rbT" class="truncate text-[1.02rem] font-bold">${esc(done ? t('rb_title_ok') : t('rb_title'))}</h3>
+        <p class="muted text-[.74rem]"><span data-rb-elapsed data-live></span></p></div>
       ${done ? '' : `<button data-rb-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button>`}
     </div>
     <div class="mt-4 flex items-center gap-3">
-      <div class="bar flex-1"><i data-rb-bar></i></div>
-      <b class="w-11 text-right font-mono text-[.84rem]" data-rb-pct></b>
+      <div class="bar flex-1"><i data-rb-bar data-live></i></div>
+      <b class="w-11 text-right font-mono text-[.84rem]" data-rb-pct data-live></b>
     </div>
     <ol class="prog-steps mt-3.5">${rows}</ol>
-    <p class="rb-status mt-3 text-[.82rem] font-medium leading-snug ${done ? '' : 'text-amber-500'}">${esc(done ? t('rb_back_ok') : st.phase === 'wait' ? t('rb_reconnecting') : t('rb_shutting'))}</p>
+    <p data-k="${st.phase}" class="rb-status mt-3 text-[.82rem] font-medium leading-snug ${done ? '' : 'text-amber-500'}">${esc(done ? t('rb_back_ok') : st.phase === 'wait' ? t('rb_reconnecting') : t('rb_shutting'))}</p>
     ${st.quiet && !done ? `<p class="faint mt-1.5 text-[.74rem] leading-snug">${esc(t('rb_quiet'))}</p>` : ''}
     ${st.stalled && !done ? `<p class="faint mt-1.5 text-[.74rem] leading-snug">${esc(t('rb_still'))}</p>` : ''}
     ${done ? '' : `<p class="faint mt-2.5 text-center text-[.7rem]">${esc(t('rb_note'))}</p>`}`;
-  if (dlg._html !== html) { dlg.innerHTML = html; dlg._html = html; }
+  setHtml(dlg, html);
   rbPaint();
   const el = dlg.querySelector('[data-rb-elapsed]');
   if (el) el.textContent = tf('prog_elapsed', { t: fmtElapsed((Date.now() - st.started) / 1000) });
@@ -695,6 +699,7 @@ function openRebootWatch(beforeUptime) {
   wrap.className = 'dlg-overlay';
   wrap.innerHTML = '<div class="dlg glass rb-panel !max-w-[440px]" role="dialog" aria-modal="true" aria-labelledby="rbT" data-rb></div>';
   wrap.addEventListener('click', e => { if (e.target.closest('[data-rb-close]')) closeRebootWatch(); });
+  document.addEventListener('keydown', rbKey, true);
   document.body.appendChild(wrap);
   renderRebootWatch();
   rbState.timer = setTimeout(rbTick, 1200);
@@ -843,7 +848,7 @@ async function livepatchCheckUI() {
     detail: d.detail || '', kernel_note: d.kernel_note || '', checked: d.checked || ''
   };
   const dlg = sheet.el.querySelector('.dlg');
-  if (dlg) dlg.innerHTML = lpPopupBody(d);
+  if (dlg) setHtml(dlg, lpPopupBody(d));
   if (typeof isSettingsOpen === 'function' && isSettingsOpen() && settingsPage === 'system') renderSettings();
 }
 
@@ -892,7 +897,7 @@ window.addEventListener('scroll', () => {
 
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('q').focus(); }
-  if (e.key === 'Escape' && isSettingsOpen() && !document.querySelector('.dlg-overlay')) closeSettings();
+  if (e.key === 'Escape' && isSettingsOpen() && !document.querySelector('.dlg-overlay:not(.closing)')) closeSettings();
 });
 
 applyLanguage(document.documentElement.lang || 'vi');

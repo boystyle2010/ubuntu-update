@@ -37,9 +37,9 @@ function pkgIconHtml(name, size) {
 function renderInstalledList(q) {
   const list = document.getElementById('list');
   if (!installed.list) {
-    list.innerHTML = `<div class="px-5 py-11 text-center">${installed.error
+    setHtml(list, `<div class="px-5 py-11 text-center">${installed.error
       ? `<div class="text-[.95rem] font-bold">${esc(t('inst_load_failed'))}</div><button onclick="loadInstalled(true)" class="btn btn-soft mt-3 px-4 py-2 text-[.8rem]">${esc(t('retry'))}</button>`
-      : `<div class="accent-text mx-auto w-fit">${spinner()}</div><div class="muted mt-2 text-[.8rem]">${esc(t('inst_loading'))}</div>`}</div>`;
+      : `<div class="accent-text mx-auto w-fit">${spinner()}</div><div class="muted mt-2 text-[.8rem]">${esc(t('inst_loading'))}</div>`}</div>`);
     return;
   }
   const upd = {};
@@ -51,10 +51,10 @@ function renderInstalledList(q) {
   all.sort((a, b) => (!!upd[b.name] - !!upd[a.name]) || (held.has(b.name) - held.has(a.name)) || (a.name < b.name ? -1 : 1));
   const shown = all.slice(0, installed.shown);
   if (!shown.length) {
-    list.innerHTML = `<div class="px-5 py-11 text-center"><div class="text-[.95rem] font-bold">${esc(t('no_match_installed'))}</div></div>`;
+    setHtml(list, `<div class="px-5 py-11 text-center"><div class="text-[.95rem] font-bold">${esc(t('no_match_installed'))}</div></div>`);
     return;
   }
-  list.innerHTML = `<div class="divide">` + shown.map(p => {
+  setHtml(list, `<div class="divide">` + shown.map(p => {
     const u = upd[p.name];
     const h = held.has(p.name);
     return `<button class="flex w-full items-center gap-3 px-4 py-3 text-left" onclick="openPkgInfo('${esc(p.name)}')" data-inst-pkg="${esc(p.name)}">
@@ -69,7 +69,7 @@ function renderInstalledList(q) {
       <span class="chev">${uiIcon('chevron', 'h-5 w-5')}</span>
     </button>`;
   }).join('') + `</div>` + (all.length > shown.length
-    ? `<div class="p-3"><button onclick="installed.shown+=300;renderList()" class="btn btn-soft w-full py-2.5 text-[.8rem]">${esc(tf('show_more_n', { n: all.length - shown.length }))}</button></div>` : '');
+    ? `<div class="p-3"><button onclick="installed.shown+=300;renderList()" class="btn btn-soft w-full py-2.5 text-[.8rem]">${esc(tf('show_more_n', { n: all.length - shown.length }))}</button></div>` : ''));
 }
 
 function openPkgInfo(name) {

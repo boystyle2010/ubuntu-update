@@ -228,7 +228,7 @@ function openFixHelp(text, source) {
     return `<div class="tile mt-3 p-3.5" data-fix="${esc(f.rule.id)}">
       <b class="block text-[.92rem]">${esc(fixFill(title, f.args))}</b>
       <p class="muted mt-1 text-[.78rem] leading-relaxed">${esc(fixFill(desc, f.args))}</p>
-      <pre class="mt-2 max-h-16 overflow-auto whitespace-pre-wrap break-words r-inner p-2 font-mono text-[.68rem]" style="background:var(--subtle-2)">${esc(f.line)}</pre>
+      <pre class="mt-2 max-h-16 overflow-auto whitespace-pre-wrap break-words r-box p-2 font-mono text-[.68rem]" style="background:var(--subtle-2)">${esc(f.line)}</pre>
       ${f.rule.repair && current.mode_code === 'host' ? `<button class="btn btn-accent mt-2.5 w-full py-2.5 text-[.84rem]" onclick="closeFixHelp();repairDpkg()">${esc(t('dpkg_repair_btn'))}</button>` : ''}
       <div class="mt-2 space-y-2.5">${f.rule.cmds.map(c => fixCmdRow(c, f.args)).join('')}</div>
     </div>`;
