@@ -410,12 +410,17 @@ func handleNotify(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16384)
 	var in struct {
-		Action  string        `json:"action"` // save | delete | test
-		Channel NotifyChannel `json:"channel"`
+		Action          string        `json:"action"` // save | delete | test
+		Channel         NotifyChannel `json:"channel"`
+		CurrentPassword string        `json:"current_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+	// Saving or testing with a new address sends the stored token there.
+	if !confirmPassword(w, r, in.CurrentPassword) {
 		return
 	}
 	c := in.Channel

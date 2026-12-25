@@ -3,7 +3,9 @@
    screen): letters add, Backspace removes, Enter / Ctrl+C / Ctrl+U clear.
    Tab, arrows or Esc make the line unknown (the shell may have changed it) —
    suggestions then wait for the next line. A tap replaces the line; nothing runs
-   until Enter. History of this browser comes first (localStorage, 40 lines). */
+   until Enter. History of this browser comes first (localStorage, 40 lines).
+   Only a line the terminal shows is suggested for or kept: programs do not show
+   a password while it is typed (sudo, ssh, passwd), or show * instead. */
 
 const TERM_DICT = [
   ['apt update', 'Tải lại danh sách gói', 'Reload package lists'],
@@ -76,8 +78,11 @@ const TERM_DICT = [
   ['exit', 'Đóng phiên', 'Close the session'],
 ];
 
-const TS_HIST_KEY = 'uu_term_hist';
-const TS_SECRET = /pass|secret|token|key=|apikey|--password|PASSWORD/i;
+const TS_HIST_KEY = 'uu_term_hist2';
+const TS_SECRET = /pass|secret|token|key=|apikey|sudo\s+(-\S+\s+)*-\w*S/i;
+// The first history list could hold sudo passwords, and they look like any
+// other line, so the whole list goes.
+try { localStorage.removeItem('uu_term_hist'); } catch (e) { /* private mode */ }
 let tsLine = '', tsKnown = true, _tsRaf = 0;
 
 function tsHistory() {
@@ -91,12 +96,49 @@ function tsRemember(cmd) {
   try { localStorage.setItem(TS_HIST_KEY, JSON.stringify(h.slice(0, 40))); } catch (e) { /* full / private mode */ }
 }
 
+/* The line on the screen around row y (absolute), wrapped rows joined; up to
+   column x of row y when x is given. */
+function tsScreenLine(b, y, x) {
+  let from = y, out = '';
+  while (from > 0 && b.getLine(from) && b.getLine(from).isWrapped) from--;
+  for (let i = from; ; i++) {
+    const l = b.getLine(i);
+    if (!l || (i > from && !l.isWrapped)) return out;
+    if (i === y && x !== undefined) return out + l.translateToString(false, 0, x);
+    out += l.translateToString(false);
+  }
+}
+const tsTerm = () => (typeof termState !== 'undefined' && termState.term) || null;
+
+/* Is the text before the cursor what was typed? */
+function tsShown() {
+  const term = tsTerm();
+  if (!term) return false;
+  const b = term.buffer.active;
+  return tsScreenLine(b, b.baseY + b.cursorY, b.cursorX).endsWith(tsLine);
+}
+
+/* Enter was pressed: keep the line if the screen shows it. On a slow link its
+   last letters may still be on the way, so look once they had time to arrive. */
+function tsKeep(cmd) {
+  cmd = cmd.trim();
+  const term = tsTerm(), mark = cmd && term && term.registerMarker(0);
+  if (!mark) return;
+  setTimeout(() => {
+    if (tsTerm() === term && mark.line >= 0 && tsScreenLine(term.buffer.active, mark.line).trimEnd().endsWith(cmd)) tsRemember(cmd);
+    mark.dispose();
+  }, 700);
+}
+
+/* New output: the typed letters may be on the screen now. */
+function tsScreen() { if (tsKnown && tsLine) tsRender(); }
+
 /* Follow what is typed. d = data sent to the shell. */
 function tsTrack(d) {
   if (d.startsWith('\x15')) { tsLine = d.slice(1); tsKnown = true; tsRender(); return; }   // our own insert
   if (d.startsWith('\x1b') || d === '\t') { tsKnown = false; tsRender(); return; }
   for (const ch of d) {
-    if (ch === '\r' || ch === '\n') { if (tsKnown) tsRemember(tsLine); tsLine = ''; tsKnown = true; }
+    if (ch === '\r' || ch === '\n') { if (tsKnown) tsKeep(tsLine); tsLine = ''; tsKnown = true; }
     else if (ch === '\x7f' || ch === '\b') { if (tsKnown) tsLine = tsLine.slice(0, -1); }
     else if (ch === '\x03' || ch === '\x15') { tsLine = ''; tsKnown = true; }
     else if (ch === '\x17') { tsLine = tsLine.replace(/\S+\s*$/, ''); }            // Ctrl+W
@@ -134,6 +176,8 @@ function tsRender() {
     _tsRaf = 0;
     const box = document.getElementById('termSuggest');
     if (!box) return;
+    // Not on the screen (yet): leave the row as it is, hidden for a password.
+    if (tsKnown && tsLine && !tsShown()) return;
     const list = tsKnown ? tsMatches(tsLine) : [];
     box.classList.toggle('hidden', !list.length);
     if (!list.length) { box.innerHTML = ''; return; }
@@ -158,4 +202,4 @@ function tsPick(i) {
 
 function tsReset() { tsLine = ''; tsKnown = true; tsRender(); }
 
-if (typeof module !== 'undefined') module.exports = { tsMatches, TERM_DICT, _set: (l) => { tsLine = l; } };
+if (typeof module !== 'undefined') module.exports = { tsMatches, tsTrack, tsScreen, tsHistory, TERM_DICT, _set: (l) => { tsLine = l; } };

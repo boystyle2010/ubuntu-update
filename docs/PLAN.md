@@ -69,10 +69,11 @@ Cần thử trên máy thật: build image Ubuntu 26.04 (CI, amd64 + arm64), c�
 5. ~~`go test -race` trong `build.yml` và `release.yml`. Test hồi quy: `auth_guard_test.go`.~~
 6. ~~Giao diện: kiểu bo góc, popup, chuyển động (`setHtml` chỉ sửa phần khác, `closeOverlay` đóng có hiệu ứng).~~
 
-### Đợt 2 — quyền trong phiên
-- Hỏi lại mật khẩu: bật 2FA, lưu / xoá / gửi thử kênh thông báo, Web Push, xoá token, bật / xoá liên kết Home OS; trong Cài đặt chỉ hỏi khi đổi lịch, snapshot, danh sách loại trừ (không hỏi khi đổi giao diện).
-- Giới hạn phiên đăng nhập bằng vé Home OS (`Via=homeos`).
-- Phiên Terminal thuộc về phiên đăng nhập đã mở nó; không lưu mật khẩu sudo vào lịch sử gợi ý.
+### Đợt 2 — quyền trong phiên (đã code, chưa phát hành)
+1. ~~Hỏi lại mật khẩu (`confirmPassword`, giao diện `postConfirmed`): bật 2FA, lưu / xoá / gửi thử kênh thông báo, Web Push, xoá token, bật / xoá liên kết Home OS (tắt thì không hỏi); trong Cài đặt chỉ hỏi khi đổi lịch, snapshot, danh sách loại trừ (`hostPolicyChanged`), không hỏi khi đổi giao diện. Không đặt mật khẩu thì không hỏi.~~
+2. ~~Phiên đăng nhập bằng vé Home OS (`Via=homeos`): mở Terminal nào cũng cần mật khẩu; đổi / xoá / tắt liên kết thì các phiên khác vào bằng vé bị đăng xuất (`endHomeosSessions`).~~
+3. ~~Phiên Terminal thuộc về phiên đăng nhập đã mở nó (`termSession.Owner`, `getTerm`, `closeOrphanTerminals`); 3 shell mỗi phiên, 9 tất cả.~~
+4. ~~Lịch sử gợi ý chỉ giữ dòng terminal có hiện ra (`tsKeep`); xoá lịch sử cũ một lần. Test hồi quy: `session_guard_test.go`, `testdata/termsuggest_check.js`.~~
 
 ### Đợt 3 — lệnh trên host
 - Giới hạn thời gian cho lệnh host, dòng quá dài không làm treo.

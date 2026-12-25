@@ -171,6 +171,9 @@ function channelForm(c) {
 function openChannelSheet(c) {
   const sh = uiSheet(channelForm(c));
   const el = sh.el;
+  const keep = {}; // the password, for as long as this sheet is open
+  const send = (action, channel) => postConfirmed('/api/notify', { action, channel }, { message: t('pw_msg_notify'), keep });
+  const failed = d => { if (I18N.en['nf_err_' + d.error]) showToast(t('nf_err_' + d.error) + (d.detail ? ' (' + d.detail + ')' : '')); else toastAuth(d); };
   el.addEventListener('click', async e => {
     const tg = e.target.closest('[data-toggle],[data-event]');
     if (tg) { tg.classList.toggle('on'); tg.setAttribute('aria-checked', tg.classList.contains('on')); return; }
@@ -186,14 +189,16 @@ function openChannelSheet(c) {
     if (a.dataset.act === 'delete') {
       const ok = await uiConfirm({ icon: 'trash', tone: 'danger', title: t('nf_delete_q'), will: [tf('nf_delete_will', { name: body.name || t('nt_' + c.type) })], confirm: t('nf_delete') });
       if (!ok) return;
-      await apiFetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', channel: body }) });
+      const d = await send('delete', body);
+      if (!d) return;
+      if (!d.ok) { failed(d); return; }
       sh.close(); EXTRA_ENTER.notify(); return;
     }
     a.disabled = true;
-    const r = await apiFetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: a.dataset.act, channel: body }) });
-    const d = await r.json().catch(() => ({}));
-    a.disabled = false;
-    if (!r.ok || !d.ok) { showToast(I18N.en['nf_err_' + d.error] ? t('nf_err_' + d.error) + (d.detail ? ' (' + d.detail + ')' : '') : t('action_failed')); return; }
+    let d;
+    try { d = await send(a.dataset.act, body); } finally { a.disabled = false; }
+    if (!d) return;
+    if (!d.ok) { failed(d); return; }
     if (a.dataset.act === 'test') { showToast(t('nf_test_ok')); return; }
     showToast(t('saved_ok'));
     sh.close();
@@ -235,16 +240,19 @@ async function togglePush() {
     await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (sub) {
-      await apiFetch('/api/notify/webpush', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, remove: true }) });
+      const d = await postConfirmed('/api/notify/webpush', { endpoint: sub.endpoint, remove: true }, { message: t('pw_msg_push') });
+      if (!d) return;
+      if (!d.ok) { toastAuth(d); return; }
       await sub.unsubscribe();
       showToast(t('push_off_done'));
     } else {
       if ((await Notification.requestPermission()) !== 'granted') { showToast(t('push_denied')); return; }
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(notifyState.vapid) });
-      const r = await apiFetch('/api/notify/webpush', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
-      const d = await r.json().catch(() => ({}));
-      if (r.ok) showToast(t('push_on_done'));
-      else toastAuth(d);
+      let d = null;
+      try { d = await postConfirmed('/api/notify/webpush', sub.toJSON(), { message: t('pw_msg_push') }); }
+      finally { if (!d || !d.ok) await sub.unsubscribe(); } // not registered: do not show it as on
+      if (d && d.ok) showToast(t('push_on_done'));
+      else if (d) toastAuth(d);
     }
   } catch (e) { showToast(t('push_failed')); }
   EXTRA_ENTER.notify();
@@ -262,23 +270,17 @@ EXTRA_ENTER.homeos = async function () {
   if (settingsPage === 'homeos') renderSettings();
 };
 async function homeosPost(body) {
-  const r = await apiFetch('/api/homeos-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok && d.ok) Object.assign(homeosState, d); else toastAuth(d);
+  const d = await postConfirmed('/api/homeos-link', body, { message: t(body.action === 'new_secret' ? 'homeos_pass_msg' : 'pw_msg_homeos') });
+  if (!d) return;
+  if (d.ok) Object.assign(homeosState, d); else toastAuth(d);
   renderSettings();
 }
 async function homeosNewCode() {
   if (homeosState.has_secret) {
-    const ok = await uiConfirm({ icon: 'key', tone: 'warn', title: t('homeos_new_q'), will: [t('homeos_new_will_1'), t('homeos_new_will_2')], confirm: t('homeos_new_btn') });
+    const ok = await uiConfirm({ icon: 'key', tone: 'warn', title: t('homeos_new_q'), will: [t('homeos_new_will_1'), t('homeos_new_will_2'), t('homeos_new_will_3')], confirm: t('homeos_new_btn') });
     if (!ok) return;
   }
-  const pass = await uiPassword({
-    title: t('ask_password'),
-    message: t('homeos_pass_msg'),
-    confirm: homeosState.has_secret ? t('homeos_new_btn') : t('homeos_create_btn')
-  });
-  if (!pass) return;
-  homeosPost({ action: 'new_secret', current_password: pass });
+  homeosPost({ action: 'new_secret' });
 }
 EXTRA_PAGES.homeos = function () {
   const s = homeosState;
@@ -319,20 +321,18 @@ async function tokenCreate() {
   const inp = document.getElementById('tokName');
   const name = (inp && inp.value.trim()) || '';
   if (!name) { showToast(t('tok_need_name')); return; }
-  const pass = await uiPassword({ title: t('ask_password'), message: t('tok_pass_msg'), confirm: t('tok_create') });
-  if (!pass) return;
-  const r = await apiFetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', name, current_password: pass }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { toastAuth(d); return; }
+  const d = await postConfirmed('/api/tokens', { action: 'create', name }, { message: t('tok_pass_msg'), confirm: t('tok_create') });
+  if (!d) return;
+  if (!d.ok) { toastAuth(d); return; }
   tokenState.list = d.tokens; tokenState.fresh = d.token;
   renderSettings();
 }
 async function tokenDelete(id, name) {
   const ok = await uiConfirm({ icon: 'trash', tone: 'danger', title: tf('tok_delete_q', { name }), will: [t('tok_delete_will')], confirm: t('nf_delete') });
   if (!ok) return;
-  const r = await apiFetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', id }) });
-  const d = await r.json().catch(() => ({}));
-  if (d.ok) tokenState.list = d.tokens;
+  const d = await postConfirmed('/api/tokens', { action: 'delete', id }, { message: t('pw_msg_token_del'), confirm: t('nf_delete') });
+  if (!d) return;
+  if (d.ok) tokenState.list = d.tokens; else toastAuth(d);
   renderSettings();
 }
 EXTRA_PAGES.tokens = function () {

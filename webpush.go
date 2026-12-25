@@ -249,11 +249,15 @@ func handleWebPushSubscribe(w http.ResponseWriter, r *http.Request) {
 			P256dh string `json:"p256dh"`
 			Auth   string `json:"auth"`
 		} `json:"keys"`
-		Remove bool `json:"remove"`
+		Remove          bool   `json:"remove"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+	if !confirmPassword(w, r, in.CurrentPassword) {
 		return
 	}
 	u, err := url.Parse(in.Endpoint)

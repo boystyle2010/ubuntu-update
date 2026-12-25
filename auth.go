@@ -559,6 +559,33 @@ func getValidSession(r *http.Request) (sessionData, bool) {
 	return s, true
 }
 
+// sessionID is the session cookie of the request, "" without one.
+func sessionID(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookieName); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// endHomeosSessions signs out everyone who came in with a Home OS ticket,
+// except the session making this request. Used when the link code is replaced,
+// removed or turned off: sessions opened with it must not outlive it.
+func endHomeosSessions(r *http.Request) {
+	cur, ended := sessionID(r), false
+	sessMu.Lock()
+	for sid, s := range sessions {
+		if s.Via == "homeos" && sid != cur {
+			delete(sessions, sid)
+			ended = true
+		}
+	}
+	sessMu.Unlock()
+	if ended {
+		saveSessions()
+		closeOrphanTerminals()
+	}
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -860,11 +887,12 @@ func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit(sessionUser(r), "logout", "", clientIP(r))
-	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+	if sid := sessionID(r); sid != "" {
 		sessMu.Lock()
-		delete(sessions, c.Value)
+		delete(sessions, sid)
 		sessMu.Unlock()
 		saveSessions()
+		closeOrphanTerminals()
 	}
 	setAuthCookies(w, r, "", "", -1)
 	writeJSON(w, map[string]any{"ok": true})
@@ -888,6 +916,12 @@ func checkCurrentPassword(w http.ResponseWriter, r *http.Request, pass string) b
 		writeJSON(w, map[string]any{"ok": false, "error": "auth_off"})
 		return false
 	}
+	if pass == "" {
+		// Nothing was guessed: the page asks for the password and sends again.
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]any{"ok": false, "error": "password_required"})
+		return false
+	}
 	g, wait := beginGuess("", clientIP(r))
 	if g == nil {
 		tooManyGuesses(w, wait)
@@ -906,6 +940,13 @@ func checkCurrentPassword(w http.ResponseWriter, r *http.Request, pass string) b
 		return false
 	}
 	return true
+}
+
+// confirmPassword guards changes that outlive the session or send data out
+// (schedule, notifications, tokens, Home OS link). An app run without sign-in
+// has no password to ask for, and its visitors can do all of this anyway.
+func confirmPassword(w http.ResponseWriter, r *http.Request, pass string) bool {
+	return !isAuthEnabled() || checkCurrentPassword(w, r, pass)
 }
 
 // usingDefaultPassword is true while the password published in
@@ -1004,10 +1045,7 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		if clearHomeosLink() {
 			audit(finalUser, "homeos_code_clear", "password_change", clientIP(r))
 		}
-		curSID := ""
-		if c, err := r.Cookie(sessionCookieName); err == nil {
-			curSID = c.Value
-		}
+		curSID := sessionID(r)
 		sessMu.Lock()
 		for sid, s := range sessions {
 			if sid != curSID {
@@ -1020,6 +1058,7 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		clear(otpSessions) // half-finished sign-ins used the old password
 		sessMu.Unlock()
 		saveSessions()
+		closeOrphanTerminals()
 	}
 
 	addLog("Account credentials updated (PBKDF2-SHA256).")
@@ -1038,6 +1077,13 @@ func handleOTPSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	if !isAuthEnabled() {
 		authChangeFailed(w, errAuthOff)
+		return
+	}
+	var req struct {
+		CurrentPassword string `json:"current_password"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) // no body = no password
+	if !checkCurrentPassword(w, r, req.CurrentPassword) {
 		return
 	}
 	sec := generateTOTPSecret()
@@ -1064,11 +1110,16 @@ func handleOTPEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
 	var req struct {
-		Code string `json:"code"`
+		Code            string `json:"code"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
+		return
+	}
+	// A stolen or Home OS session must not lock the owner out with its own 2FA.
+	if !checkCurrentPassword(w, r, req.CurrentPassword) {
 		return
 	}
 

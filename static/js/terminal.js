@@ -160,6 +160,7 @@ async function termStart(insert, opts) {
   termState.term = term; termState.fit = fit; termState.ended = false;
   term.onData(d => termSend(d));
   tsReset();
+  term.onWriteParsed(() => tsScreen());
   term.onResize(() => termSendSize());
   termState._ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) { /* ignore */ } });
   termState._ro.observe(view);
@@ -179,6 +180,15 @@ async function termStart(insert, opts) {
         if (!pw) { term.writeln('\r\n' + t('err_no_user')); return; }
         root = true; password = pw;
         continue;
+      }
+      // Signed in from Home OS: any shell needs the password.
+      if (!root && (j.error === 'password_required' || j.error === 'wrong_password')) {
+        if (password) toastAuth(j);
+        password = await uiPassword({ title: t('ask_password'), message: t('term_homeos_msg'), confirm: t('continue_btn') });
+        if (termState.term !== term) return; // closed meanwhile
+        if (password) continue;
+        termEnded();
+        return;
       }
       toastAuth(j);
       term.writeln('\r\n' + t(j.error === 'too_many' ? 'term_too_many' : 'term_start_failed') + (j.detail && j.error === 'start_failed' ? ' (' + j.detail + ')' : ''));

@@ -7,7 +7,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -104,6 +106,72 @@ func sessionOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// hostPolicyChanged: the schedule, the snapshot or the excluded packages differ.
+// They decide what later runs on the host without anyone present, so changing
+// them needs the password. Appearance and the other settings do not.
+func hostPolicyChanged(old, s Settings) bool {
+	normalizeSettings(&old)
+	a, b := slices.Clone(old.Exclude), slices.Clone(s.Exclude)
+	slices.Sort(a)
+	slices.Sort(b)
+	return old.Snapshot != s.Snapshot || !reflect.DeepEqual(old.Schedule, s.Schedule) || !slices.Equal(a, b)
+}
+
+func handleSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		mu.Lock()
+		defer mu.Unlock()
+		writeJSON(w, state.Settings)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16384)
+	var in struct {
+		Settings
+		CurrentPassword string `json:"current_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+	s := in.Settings
+	if s.CheckIntervalHours < 0 || s.CheckIntervalHours > 24 {
+		http.Error(w, "Invalid check interval", http.StatusBadRequest)
+		return
+	}
+	normalizeSettings(&s)
+	cleanEx := make([]string, 0, len(s.Exclude))
+	seen := map[string]bool{}
+	for _, item := range s.Exclude {
+		item = strings.TrimSpace(item)
+		if pkgRe.MatchString(item) && !seen[item] {
+			cleanEx = append(cleanEx, item)
+			seen[item] = true
+		}
+	}
+	s.Exclude = cleanEx
+
+	// Compared and stored under one lock, so a save from another tab in between
+	// cannot slip a change past the question.
+	mu.Lock()
+	if hostPolicyChanged(state.Settings, s) {
+		mu.Unlock()
+		if !confirmPassword(w, r, in.CurrentPassword) {
+			return
+		}
+		mu.Lock()
+	}
+	state.Settings = s
+	mu.Unlock()
+	addLog("Settings saved.")
+	audit(sessionUser(r), "settings_save", "", clientIP(r))
+	saveState()
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 func main() {
 	useHostTimezone()
 	loadState()
@@ -173,47 +241,7 @@ func main() {
 		writeJSON(w, state)
 	}))
 
-	mux.HandleFunc("/api/settings", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			mu.Lock()
-			defer mu.Unlock()
-			writeJSON(w, state.Settings)
-			return
-		}
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 16384)
-		var s Settings
-		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
-			http.Error(w, "Invalid JSON", http.StatusBadRequest)
-			return
-		}
-		if s.CheckIntervalHours < 0 || s.CheckIntervalHours > 24 {
-			http.Error(w, "Invalid check interval", http.StatusBadRequest)
-			return
-		}
-		normalizeSettings(&s)
-		cleanEx := make([]string, 0, len(s.Exclude))
-		seen := map[string]bool{}
-		for _, item := range s.Exclude {
-			item = strings.TrimSpace(item)
-			if pkgRe.MatchString(item) && !seen[item] {
-				cleanEx = append(cleanEx, item)
-				seen[item] = true
-			}
-		}
-		s.Exclude = cleanEx
-
-		mu.Lock()
-		state.Settings = s
-		mu.Unlock()
-		addLog("Settings saved.")
-		audit(sessionUser(r), "settings_save", "", clientIP(r))
-		saveState()
-		writeJSON(w, map[string]any{"ok": true})
-	}))
+	mux.HandleFunc("/api/settings", requireAPIAuth(handleSettings))
 
 	mux.HandleFunc("/api/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

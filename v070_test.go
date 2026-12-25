@@ -64,7 +64,7 @@ func TestTerminalPTY(t *testing.T) {
 	if _, err := os.Stat("/dev/ptmx"); err != nil {
 		t.Skip("no /dev/ptmx")
 	}
-	s, err := startTerminal("tester", 80, 24, true)
+	s, err := startTerminal("", "tester", 80, 24, true)
 	if err != nil {
 		t.Fatal(err)
 	}

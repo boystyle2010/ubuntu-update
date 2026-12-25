@@ -12,6 +12,11 @@
 - **Fixed:** The update panel no longer restarts its spinner every second. The bar slides without stopping, also while the percent stands still, and keyboard focus stays where it is. Dashboard, reboot and cleanup animations keep running too.
 - **Fixed:** Dialogs and Settings fade out when closed. Escape closes only the dialog on top, and also the update and reboot panels. Enter on Cancel cancels.
 - **Fixed:** Terminal keys, command chips, code blocks, error boxes, notices, logos and the sign-in page follow the corner style from Settings.
+- **Security:** More changes ask for the current password, so a stolen or Home OS session cannot make them: turning on 2FA; saving, deleting or testing a notification channel; Web Push on a device; deleting an API token; turning on the Home OS link or removing its code. In Settings only the schedule, the snapshot and the excluded packages ask. Appearance never does.
+- **Security:** A session opened with a Home OS ticket needs the password for any Terminal shell, not only for root. Replacing, removing or turning off the link signs out the other sessions that came in with a ticket.
+- **Security:** A Terminal shell belongs to the sign-in session that opened it. Another session cannot list, read, type into or close it, and it ends on sign-out, on expiry or when the password is changed elsewhere. The limit is now 3 shells per session (9 in all).
+- **Security:** Terminal suggestions no longer remember passwords typed at a prompt (`sudo`, `ssh`, `passwd`): only a line the terminal shows is kept. The old suggestion history is deleted once, because it may contain such passwords.
+- **Fixed:** A Web Push device that could not be registered is no longer shown as on, and a failed delete of a channel or token is reported.
 - **Changed:** Build and release run `go test -race`.
 
 ## 0.8.25

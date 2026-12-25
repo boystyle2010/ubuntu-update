@@ -146,12 +146,11 @@ func handleTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Action == "create" {
-		if rejectIfDefaultPassword(w) {
+		if rejectIfDefaultPassword(w) || !checkCurrentPassword(w, r, in.CurrentPassword) {
 			return
 		}
-		if !checkCurrentPassword(w, r, in.CurrentPassword) {
-			return
-		}
+	} else if in.Action == "delete" && !confirmPassword(w, r, in.CurrentPassword) {
+		return
 	}
 	user, ip := sessionUser(r), clientIP(r)
 	tokMu.Lock()

@@ -215,13 +215,14 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
 	}
+	// Turning it off is always possible. Everything else needs the password.
+	off := in.Action == "" && (in.Enabled == nil || !*in.Enabled)
 	if in.Action == "new_secret" {
-		if rejectIfDefaultPassword(w) {
+		if rejectIfDefaultPassword(w) || !checkCurrentPassword(w, r, in.CurrentPassword) {
 			return
 		}
-		if !checkCurrentPassword(w, r, in.CurrentPassword) {
-			return
-		}
+	} else if !off && !confirmPassword(w, r, in.CurrentPassword) {
+		return
 	}
 	user, ip := sessionUser(r), clientIP(r)
 	hlMu.Lock()
@@ -232,6 +233,7 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 		hl.Created = time.Now().Format("02/01/2006 15:04")
 		hl.Enabled = true
 		saveHomeosLocked()
+		endHomeosSessions(r)
 		audit(user, "homeos_code_new", "", ip)
 		out := map[string]any{"ok": true, "enabled": hl.Enabled, "has_secret": true, "created": hl.Created, "secret": hl.Secret}
 		writeJSON(w, out)
@@ -239,11 +241,15 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 	case "clear":
 		hl.Secret, hl.Created = "", ""
 		saveHomeosLocked()
+		endHomeosSessions(r)
 		audit(user, "homeos_code_clear", "", ip)
 	default:
 		if in.Enabled != nil {
 			hl.Enabled = *in.Enabled
 			saveHomeosLocked()
+			if !hl.Enabled {
+				endHomeosSessions(r)
+			}
 			audit(user, map[bool]string{true: "homeos_on", false: "homeos_off"}[hl.Enabled], "", ip)
 		}
 	}

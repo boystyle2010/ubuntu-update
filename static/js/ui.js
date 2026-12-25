@@ -190,6 +190,27 @@ function uiPassword(o) {
   });
 }
 
+/* postConfirmed(url, body, {message, confirm, keep}) → the reply, or null when
+   the person closes the password dialog. The server says when it wants the
+   password (password_required); a wrong one is asked again. keep = an object
+   that remembers it while one form stays open (test, then save). */
+async function postConfirmed(url, body, o) {
+  o = o || {};
+  let pw = (o.keep && o.keep.pw) || '';
+  for (;;) {
+    const r = await apiFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pw ? Object.assign({}, body, { current_password: pw }) : body) });
+    const d = await r.json().catch(() => ({}));
+    if (d.error !== 'password_required' && d.error !== 'wrong_password') {
+      if (o.keep) o.keep.pw = pw;
+      return Object.assign({}, d, { ok: r.ok && !!d.ok });
+    }
+    if (d.error === 'wrong_password') toastAuth(d);
+    if (o.keep) o.keep.pw = '';
+    pw = await uiPassword({ title: t('ask_password'), message: o.message || t('pw_msg_change'), confirm: o.confirm || t('continue_btn') });
+    if (!pw) return null;
+  }
+}
+
 function toastAuth(d) {
   const err = d && d.error;
   if (err === 'wrong_password') showToast(t('err_wrong_pass'));

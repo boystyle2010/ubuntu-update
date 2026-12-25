@@ -115,19 +115,24 @@ function discardSettings() {
   renderSettings();
 }
 
+let _savingSettings = false;
 async function saveSettings() {
-  const r = await apiFetch('/api/settings', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
-  });
-  if (r.ok) {
-    current.settings = JSON.parse(JSON.stringify(draft));
+  if (_savingSettings) return false;
+  _savingSettings = true;
+  const sent = JSON.parse(JSON.stringify(draft));
+  let d;
+  try { d = await postConfirmed('/api/settings', sent, { message: t('pw_msg_settings'), confirm: t('save_short') }); }
+  finally { _savingSettings = false; }
+  if (!d) return false; // password dialog closed: the changes stay unsaved
+  if (d.ok) {
+    current.settings = sent;
     previewDraft();
     showToast(t('saved_ok'));
     renderSettings();
     refresh();
     return true;
   }
-  showToast(t('save_failed'));
+  if (d.error) toastAuth(d); else showToast(t('save_failed'));
   return false;
 }
 
@@ -788,7 +793,7 @@ let otpEnable = null, otpDisable = null;
 
 async function openSecurityPage() {
   settingsPage = 'security';
-  secState.setupSecret = '';
+  endOTPSetup();
   secState.setupUrl = '';
   renderSettings();
   const body = document.getElementById('settingsBody');
@@ -841,7 +846,7 @@ function securityPage() {
         <p class="muted ml-1 text-[.72rem] font-semibold">${esc(t('otp_enter_code'))}</p>
         <div id="otpEnableBox"></div>
         <div class="grid grid-cols-2 gap-2">
-          <button onclick="secState.setupSecret='';secState.setupUrl='';renderSettings()" class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('cancel'))}</button>
+          <button onclick="endOTPSetup();renderSettings()" class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('cancel'))}</button>
           <button onclick="confirmOTPEnableUI()" class="btn btn-accent py-2.5 text-[.84rem]">${esc(t('otp_activate'))}</button>
         </div>` : ''}
       ${secState.totp_enabled ? `
@@ -913,15 +918,20 @@ async function saveCredentialsUI() {
   }
 }
 
+// The password typed to start 2FA setup also confirms its last step.
+let otpSetupPw = {};
+function endOTPSetup() { secState.setupSecret = ''; secState.setupUrl = ''; otpSetupPw = {}; }
+
 async function startOTPSetupUI() {
-  const r = await apiFetch('/api/auth/otp/setup', { method: 'POST' });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok && d.ok) {
+  otpSetupPw = {};
+  const d = await postConfirmed('/api/auth/otp/setup', {}, { message: t('pw_msg_otp'), keep: otpSetupPw });
+  if (!d) return;
+  if (d.ok) {
     secState.setupSecret = d.secret;
     secState.setupUrl = d.otpauth_url;
     renderSettings();
     if (otpEnable) otpEnable.focus();
-  } else showToast(t('action_failed'));
+  } else toastAuth(d);
 }
 
 function copyOTPSecret(el) {
@@ -935,10 +945,10 @@ async function confirmOTPEnableUI() {
   if (code.length !== 6) { otpEnable.error(); return; }
   _otpBusy = true;
   try {
-    const r = await apiFetch('/api/auth/otp/enable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok && d.ok) {
-      secState.totp_enabled = true; secState.setupSecret = ''; secState.setupUrl = '';
+    const d = await postConfirmed('/api/auth/otp/enable', { code }, { message: t('pw_msg_otp'), keep: otpSetupPw });
+    if (!d) return;
+    if (d.ok) {
+      secState.totp_enabled = true; endOTPSetup();
       secState.backup_left = (d.backup_codes || []).length;
       showToast(t('otp_enabled_toast'));
       renderSettings();
