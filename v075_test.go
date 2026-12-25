@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"reflect"
 	"strings"
 	"testing"
@@ -115,13 +114,13 @@ func TestTrackerLockWait(t *testing.T) {
 }
 
 func TestScanLinesCR(t *testing.T) {
-	sc := bufio.NewScanner(strings.NewReader("a\r\nwait 1s\rwait 2s\rdone\nlast"))
-	sc.Split(scanLinesCR)
 	var got []string
-	for sc.Scan() {
-		got = append(got, sc.Text())
+	w := &lineWriter{take: func(s string) { got = append(got, s) }}
+	for _, b := range []byte("a\r\nwait 1s\rwait 2s\rdone\nlast") {
+		_, _ = w.Write([]byte{b}) // also split across reads
 	}
-	want := []string{"a", "", "wait 1s", "wait 2s", "done", "last"}
+	w.flush()
+	want := []string{"a", "wait 1s", "wait 2s", "done", "last"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q", got)
 	}

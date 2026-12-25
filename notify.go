@@ -59,7 +59,7 @@ var (
 	nt       = notifyStore{Channels: []NotifyChannel{}, Subs: []PushSub{}, SentSecurity: []string{}}
 	ntReady  bool
 	chanIDRe = regexp.MustCompile(`^[a-z0-9]{6,32}$`)
-	httpOut  = &http.Client{Timeout: 12 * time.Second}
+	httpOut  = notifyClient()
 )
 
 func notifyFile() string { return filepath.Join("data", "notify.json") }
@@ -195,7 +195,12 @@ func notifyEvent(event string, vars map[string]string) {
 	}
 }
 
+// sendChannel sends one message. Its error is safe to log and to show.
 func sendChannel(c NotifyChannel, event, title, body string) error {
+	return hideSecrets(sendRaw(c, event, title, body), c)
+}
+
+func sendRaw(c NotifyChannel, event, title, body string) error {
 	f := c.Fields
 	full := "Ubuntu Update · " + title
 	switch c.Type {
@@ -270,10 +275,7 @@ func doSend(req *http.Request) error {
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return nil
+	return statusError("", resp.StatusCode)
 }
 
 // ---------- events ----------

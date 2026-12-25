@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -16,9 +17,11 @@ const (
 
 // aptUpdateCmd refreshes the package lists. A mirror that stops answering
 // fails after 30 s per request instead of hanging; apt waits for a lock held
-// by unattended-upgrades / apt-daily instead of failing at once.
+// by unattended-upgrades / apt-daily instead of failing at once. Without
+// Error-Mode=any it returns 0 when a repository could not be loaded, and an
+// unreachable mirror looked like "up to date". The other lists still load.
 var aptUpdateCmd = []string{"env", "LC_ALL=C", "apt-get", "-qq",
-	"-o", "Acquire::http::Timeout=30", "-o", "Acquire::https::Timeout=30", "-o", "Acquire::Retries=2",
+	"-o", "APT::Update::Error-Mode=any", "-o", "Acquire::http::Timeout=30", "-o", "Acquire::https::Timeout=30", "-o", "Acquire::Retries=2",
 	"-o", "DPkg::Lock::Timeout=" + aptLockWait, "update"}
 
 // parsePhased returns the packages "apt-get -s upgrade" lists under "The
@@ -86,6 +89,38 @@ func isExcluded(name string) bool {
 	return false
 }
 
+// updateLists runs apt-get update. reposFailed: some repository could not be
+// loaded. apt before 2.1 (Ubuntu 20.04) does not know Error-Mode and still
+// returns 0 then, so its message counts too.
+func updateLists() (rc int, reposFailed bool) {
+	addLog("$ " + strings.Join(aptUpdateCmd, " "))
+	rc = runLines(checkTimeout, aptUpdateCmd, func(line string) {
+		if strings.Contains(line, "Some index files failed to download") {
+			reposFailed = true
+		}
+		addLog(line)
+	})
+	if reposFailed && rc == 0 {
+		rc = 100
+	}
+	return rc, reposFailed
+}
+
+// lockApt takes aptMu for a request. Checks, updates and clean-ups hold it for
+// minutes, longer than a request may last: then it answers "apt_busy".
+func lockApt(w http.ResponseWriter) bool {
+	for end := time.Now().Add(aptPatience); !aptMu.TryLock(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": "apt_busy"})
+			return false
+		}
+	}
+	return true
+}
+
+var aptPatience = 10 * time.Second
+
 func doCheck() {
 	mu.Lock()
 	if state.Checking || state.Updating {
@@ -100,7 +135,7 @@ func doCheck() {
 
 	aptMu.Lock()
 	addLog("Starting update check on HOST...")
-	rc := runCmdFor(checkTimeout, aptUpdateCmd)
+	rc, reposFailed := updateLists()
 	if timedOut(rc) {
 		addLog(fmt.Sprintf("apt-get update did not finish within %d minutes and was stopped (mirror or network not answering?).", int(checkTimeout.Minutes())))
 	}
@@ -145,7 +180,11 @@ func doCheck() {
 	state.LastCheckUnix = now.Unix()
 	lastCheckAt = now
 	state.LastCheckOK = rc == 0
-	if rc != 0 {
+	partial := reposFailed && len(pkgs) > 0
+	if partial {
+		// What the other repositories (or older lists) offer is real: show it.
+		setMessage("check_partial", len(pkgs), sec)
+	} else if rc != 0 {
 		setMessage("check_failed", 0, 0)
 	} else if len(pkgs) > 0 {
 		setMessage("found_n", len(pkgs), sec)
@@ -171,7 +210,8 @@ func doCheck() {
 		}()
 	}
 
-	if rc == 0 {
+	if rc == 0 || partial {
+		// One dead third-party repository must not silence security news.
 		notifyAfterCheck(pkgs)
 	}
 	if autoSec && sec > 0 && sinceFail > 12*time.Hour && !usingDefaultPassword() {

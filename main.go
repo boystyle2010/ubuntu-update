@@ -265,7 +265,9 @@ func main() {
 			return
 		}
 		args := append([]string{"env", "LC_ALL=C", "apt-get", "-s", "-o", "Debug::NoLocking=1", "install", "--only-upgrade", "--"}, names...)
-		aptMu.Lock()
+		if !lockApt(w) {
+			return
+		}
 		out, _ := combinedFor(queryTimeout, args)
 		aptMu.Unlock()
 		s := string(out)
@@ -349,8 +351,10 @@ func main() {
 		if rejectIfDefaultPassword(w) {
 			return
 		}
-		aptMu.Lock()
-		rc := runCmd([]string{"apt-mark", "hold", "--", pkg})
+		if !lockApt(w) {
+			return
+		}
+		rc := runCmdFor(40*time.Second, []string{"apt-mark", "hold", "--", pkg})
 		aptMu.Unlock()
 		audit(sessionUser(r), "hold", pkg, clientIP(r))
 		go getSystemInfo()
@@ -370,39 +374,17 @@ func main() {
 		if rejectIfDefaultPassword(w) {
 			return
 		}
-		aptMu.Lock()
-		rc := runCmd([]string{"apt-mark", "unhold", "--", pkg})
+		if !lockApt(w) {
+			return
+		}
+		rc := runCmdFor(40*time.Second, []string{"apt-mark", "unhold", "--", pkg})
 		aptMu.Unlock()
 		audit(sessionUser(r), "unhold", pkg, clientIP(r))
 		go getSystemInfo()
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
 
-	mux.HandleFunc("/api/reboot", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if rejectIfDefaultPassword(w) {
-			return
-		}
-		mu.Lock()
-		busy := state.Updating
-		mu.Unlock()
-		if busy {
-			w.WriteHeader(http.StatusConflict)
-			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
-			return
-		}
-		audit(sessionUser(r), "reboot", "", clientIP(r))
-		addHistory("reboot", "", "ok", []string{})
-		saveState()
-		go func() {
-			time.Sleep(2 * time.Second)
-			_ = runCmd([]string{"reboot"})
-		}()
-		writeJSON(w, map[string]any{"ok": true})
-	}))
+	mux.HandleFunc("/api/reboot", requireAPIAuth(handleReboot))
 
 	mux.HandleFunc("/api/app-update/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

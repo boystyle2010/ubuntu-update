@@ -4,9 +4,7 @@ package main
 // v0.6.0 item 5: shown in the confirm dialog before an update).
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -183,14 +181,11 @@ func handleChangelog(w http.ResponseWriter, r *http.Request) {
 	}
 	clMu.Unlock()
 
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-	defer cancel()
 	target := pkg
 	if p.New != "" {
 		target = pkg + "=" + p.New
 	}
-	full := hostCmd([]string{"env", "LC_ALL=C", "apt-get", "changelog", "-qq", "--", target})
-	raw, err := exec.CommandContext(ctx, full[0], full[1:]...).Output()
+	raw, err := outputFor(25*time.Second, []string{"env", "LC_ALL=C", "apt-get", "changelog", "-qq", "--", target})
 	text := string(raw)
 	if len(text) > 2<<20 {
 		text = text[:2<<20]

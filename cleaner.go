@@ -119,7 +119,7 @@ func getDiskStats() DiskStats {
 
 // sumShellBytes runs a fixed (never user-supplied) script on the host.
 func sumShellBytes(shScript string) int64 {
-	out := runOutput([]string{"sh", "-c", shScript})
+	out := runOutputFor(queryTimeout, []string{"sh", "-c", shScript}) // a full disk takes long to walk
 	v, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 	if v < 0 {
 		return 0
@@ -277,21 +277,21 @@ func scanCleaner() CleanerReport {
 func cleanItem(id string) int {
 	switch id {
 	case "apt_cache":
-		return runHostSurviving([]string{"apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "clean"}, "apt-get clean")
+		return runHostSurviving(jobTimeout, []string{"apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "clean"}, "apt-get clean")
 	case "apt_autoremove":
-		return runHostSurviving([]string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "autoremove", "--purge", "-y"}, "apt-get autoremove --purge")
+		return runHostSurviving(jobTimeout, []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "autoremove", "--purge", "-y"}, "apt-get autoremove --purge")
 	case "journal":
-		return runHostSurviving([]string{"journalctl", "--vacuum-size=50M"}, "journalctl --vacuum-size=50M")
+		return runHostSurviving(sideTimeout, []string{"journalctl", "--vacuum-size=50M"}, "journalctl --vacuum-size=50M")
 	case "old_logs":
-		return runHostSurviving([]string{"sh", "-c", `find /var/log -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -delete`}, "find /var/log … -delete")
+		return runHostSurviving(sideTimeout, []string{"sh", "-c", `find /var/log -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -delete`}, "find /var/log … -delete")
 	case "tmp_files":
-		return runHostSurviving([]string{"sh", "-c", `find /tmp /var/tmp -xdev -type f -mtime +3 -delete`}, "find /tmp /var/tmp … -delete")
+		return runHostSurviving(sideTimeout, []string{"sh", "-c", `find /tmp /var/tmp -xdev -type f -mtime +3 -delete`}, "find /tmp /var/tmp … -delete")
 	case "crash_reports":
-		return runHostSurviving([]string{"sh", "-c", `find /var/crash -maxdepth 1 -type f -name '*.crash' -delete`}, "find /var/crash … -delete")
+		return runHostSurviving(sideTimeout, []string{"sh", "-c", `find /var/crash -maxdepth 1 -type f -name '*.crash' -delete`}, "find /var/crash … -delete")
 	case "snap_old":
 		rc := 0
 		for _, r := range disabledSnaps() {
-			if c := runHostSurviving([]string{"snap", "remove", r.Name, "--revision=" + r.Rev}, "snap remove "+r.Name+" --revision="+r.Rev); c != 0 {
+			if c := runHostSurviving(sideTimeout, []string{"snap", "remove", r.Name, "--revision=" + r.Rev}, "snap remove "+r.Name+" --revision="+r.Rev); c != 0 {
 				rc = c
 			}
 		}
@@ -362,7 +362,7 @@ func handleCleanerRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	jobMu.Lock()
-	if job.Running {
+	if job.Running || rebootPending() {
 		jobMu.Unlock()
 		w.WriteHeader(http.StatusConflict)
 		writeJSON(w, map[string]any{"ok": false, "error": "busy"})

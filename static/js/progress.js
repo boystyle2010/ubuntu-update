@@ -141,7 +141,7 @@ function stepDetail(step, p) {
   return '';
 }
 
-const PROG_HINTS = ['dpkg_locked', 'dpkg_interrupted', 'network', 'disk_full', 'interrupted', 'generic'];
+const PROG_HINTS = ['dpkg_locked', 'dpkg_interrupted', 'network', 'disk_full', 'interrupted', 'timeout', 'generic'];
 
 function progResultHtml(p) {
   const r = p.result || {};

@@ -199,7 +199,7 @@ func collectSnaps() []SnapPending {
 // the upgrade flag startUpgrade already set.
 func finishSideJob(kind, history string, cmd []string) {
 	aptMu.Lock()
-	rc := runHostSurviving(cmd, strings.Join(cmd, " "))
+	rc := runHostSurviving(sideTimeout, cmd, strings.Join(cmd, " "))
 	aptMu.Unlock()
 	outcome := ""
 	if rc == 0 && kind == "livepatch_refresh" {
@@ -215,7 +215,7 @@ func finishSideJob(kind, history string, cmd []string) {
 			p.Result = &UpgradeResult{OK: true, Failed: []string{}, Outcome: outcome}
 		} else {
 			p.Stage = "failed"
-			p.Result = &UpgradeResult{OK: false, ErrorCode: "generic", Failed: []string{}}
+			p.Result = &UpgradeResult{OK: false, ErrorCode: failureCode(rc, ""), Failed: []string{}}
 		}
 	}
 	state.Updating = false
@@ -402,7 +402,7 @@ func createSnapshot() error {
 		return fmt.Errorf("no snapshot tool found (timeshift, btrfs or zfs)")
 	}
 	addLog("Creating a snapshot before the update (" + method + ")...")
-	if rc := runHostSurviving(cmd, strings.Join(cmd, " ")); rc != 0 {
+	if rc := runHostSurviving(jobTimeout, cmd, strings.Join(cmd, " ")); rc != 0 {
 		return fmt.Errorf("%s snapshot failed (exit %d)", method, rc)
 	}
 	addLog("Snapshot created.")

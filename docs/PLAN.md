@@ -75,12 +75,12 @@ Cần thử trên máy thật: build image Ubuntu 26.04 (CI, amd64 + arm64), c�
 3. ~~Phiên Terminal thuộc về phiên đăng nhập đã mở nó (`termSession.Owner`, `getTerm`, `closeOrphanTerminals`); 3 shell mỗi phiên, 9 tất cả.~~
 4. ~~Lịch sử gợi ý chỉ giữ dòng terminal có hiện ra (`tsKeep`); xoá lịch sử cũ một lần. Test hồi quy: `session_guard_test.go`, `testdata/termsuggest_check.js`.~~
 
-### Đợt 3 — lệnh trên host
-- Giới hạn thời gian cho lệnh host, dòng quá dài không làm treo.
-- Khởi động lại được trong lúc đang dọn rác: trình dọn rác không đặt `state.Updating` (`main.go` handler reboot, `schedule.go`).
-- Kho apt chết vẫn báo "đã mới nhất": `apt-get update` trả 0; thêm `APT::Update::Error-Mode=any` (trả 100).
-- Mã thoát không phải số bị coi là thành công (`hostjob.go`, bỏ qua lỗi `Atoi`).
-- Lộ token Telegram / URL webhook trong lỗi; chuyển hướng mang theo khoá Gotify.
+### Đợt 3 — lệnh trên host (đã code, chưa phát hành)
+1. ~~Mọi lệnh host có giới hạn thời gian (`runLines`, `runFor` trong `system.go`; `timeout(1)` cả trong unit systemd); dòng quá dài hoặc tiến trình giữ ống không làm treo (`lineWriter`).~~
+2. ~~Không khởi động lại khi đang dọn rác hoặc cập nhật, cả nút lẫn lịch (`reboot.go`: `beginReboot`); đã nhận lệnh khởi động lại thì không bắt đầu việc mới.~~
+3. ~~Kho apt chết: `APT::Update::Error-Mode=any`, apt cũ thì đọc dòng báo lỗi (`updateLists`); còn gói từ kho khác thì `check_partial`, vẫn báo bản vá bảo mật.~~
+4. ~~Mã thoát lạ là thất bại (`parseRC`); `systemd-run` trả lời chậm không chạy lệnh hai lần (`unitStarted`).~~
+5. ~~Lỗi gửi thông báo không chứa địa chỉ / token (`hideSecrets`), xoá dòng lộ trong log đã lưu; chuyển hướng chỉ theo trong cùng máy chủ (`notifyClient`). Test hồi quy: `host_guard_test.go`.~~
 
 ### Đợt 4 — còn lại
 - Kiểm tra nội dung tệp job (`apt-job.json`), các mục nhẹ của báo cáo.

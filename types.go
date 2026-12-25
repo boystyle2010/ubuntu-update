@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -255,6 +254,8 @@ func setMessage(code string, n, sec int) {
 		state.Message = "Checking for updates on HOST..."
 	case "check_failed":
 		state.Message = "apt-get update failed on host — check Terminal Log."
+	case "check_partial":
+		state.Message = fmt.Sprintf("Found %d upgradable packages on HOST (%d security), but some repositories could not be loaded.", n, sec)
 	case "found_n":
 		state.Message = fmt.Sprintf("Found %d upgradable packages on HOST (%d security).", n, sec)
 	case "uptodate":
@@ -277,23 +278,6 @@ func hostCmd(cmd []string) []string {
 		return out
 	}
 	return cmd
-}
-
-func runOutput(cmd []string) string {
-	return runOutputEnv(cmd, nil)
-}
-
-func runOutputEnv(cmd, extra []string) string {
-	full := hostCmd(cmd)
-	c := exec.Command(full[0], full[1:]...)
-	if len(extra) > 0 {
-		c.Env = append(os.Environ(), extra...)
-	}
-	out, err := c.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // readUptimeSecs reads the host clock from /proc/uptime. The container uses
@@ -341,6 +325,7 @@ func loadState() {
 	state.Mode, state.Host, state.Settings = mode, host, settings
 	normalizeSettings(&state.Settings)
 	state.AuthEnabled = password != ""
+	state.Log = dropLeakedLines(state.Log)
 	state.AppVersion = appVer
 	state.LatestVersion, state.LatestURL, state.AppUpdateAvail = "", "", false
 	state.LatestNotes, state.LatestPublished, state.AppCheckedAt = "", "", ""

@@ -180,9 +180,9 @@ function render() {
 
   document.getElementById('appUpdateDot').classList.toggle('hidden', !s.app_update_avail);
   document.getElementById('navSubtitle').textContent = loadedOnce
-    ? (pkgs.length ? `${pkgs.length} ${t('updates_n')}` : t('uptodate'))
+    ? (pkgs.length ? `${pkgs.length} ${t('updates_n')}` : s.message_code === 'check_failed' ? t('check_pop_failed') : t('uptodate'))
     : t('loading');
-  document.getElementById('dot').className = 'h-1.5 w-1.5 shrink-0 rounded-full ' + (s.checking || s.updating ? 'bg-sky-400 animate-pulse' : pkgs.length ? 'bg-amber-400' : 'bg-emerald-400');
+  document.getElementById('dot').className = 'h-1.5 w-1.5 shrink-0 rounded-full ' + (s.checking || s.updating ? 'bg-sky-400 animate-pulse' : pkgs.length ? 'bg-amber-400' : failed ? 'bg-rose-400' : 'bg-emerald-400');
 
   document.getElementById('message').textContent = s.message_code
     ? tf('msg_' + s.message_code, { n: s.message_n, sec: s.message_sec })
@@ -407,7 +407,7 @@ function checkPopupBody(loading) {
     : failed ? DLG_ICONS.warn.replace('<svg ', '<svg class="h-6 w-6" ')
     : found ? (DLG_ICONS.update || uiIcon('update', 'h-6 w-6')).replace('<svg ', '<svg class="h-6 w-6" ')
     : uiIcon('check', 'h-6 w-6');
-  const sentence = loading ? t('check_pop_working') : failed ? t('msg_check_failed') : found ? tf('msg_found_n', { n, sec }) : t('msg_uptodate');
+  const sentence = loading ? t('check_pop_working') : failed ? t('msg_check_failed') : found ? tf(s.message_code === 'check_partial' ? 'msg_check_partial' : 'msg_found_n', { n, sec }) : t('msg_uptodate');
   const when = loading ? ['—', '\u00a0'] : whenParts(s.last_check_unix, s.last_check);
   const mark = loading
     ? `<span class="grid h-6 w-6 shrink-0 place-items-center">${spinner()}</span>`
@@ -440,7 +440,7 @@ async function simulate() {
   document.getElementById('simulateOut').textContent = t('simulating');
   const r = await apiFetch('/api/simulate', { method: 'POST' });
   const d = await r.json();
-  document.getElementById('simulateOut').textContent = d.output || t('no_preview');
+  document.getElementById('simulateOut').textContent = d.error && t('err_' + d.error) !== 'err_' + d.error ? t('err_' + d.error) : (d.output || t('no_preview'));
 }
 
 async function upgradeAll() {
@@ -716,8 +716,7 @@ async function rebootHost() {
   const r = await apiFetch('/api/reboot', { method: 'POST' });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
-    if (r.status === 409) showToast(t('busy_updating'));
-    else toastAuth(d);
+    toastAuth(d);
     return;
   }
   openRebootWatch(current.uptime);

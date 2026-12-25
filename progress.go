@@ -284,7 +284,7 @@ func aptCmd(args []string) []string {
 func startUpgrade(kind, target string, count int) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	if state.Updating {
+	if state.Updating || rebooting {
 		return false
 	}
 	state.Updating = true
@@ -395,6 +395,17 @@ func runUpgrade(kind, target string, names []string) {
 	})
 }
 
+// failureCode names why a job failed when its output did not.
+func failureCode(rc int, code string) string {
+	switch {
+	case code != "" && code != "generic":
+		return code
+	case timedOut(rc):
+		return "timeout"
+	}
+	return "generic"
+}
+
 // finishUpgrade runs run (under aptMu) and records the result.
 func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker) int) {
 	mu.Lock()
@@ -419,8 +430,8 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 
 	res := tr.res
 	res.OK = rc == 0
-	if rc != 0 && res.ErrorCode == "" {
-		res.ErrorCode = "generic"
+	if rc != 0 {
+		res.ErrorCode = failureCode(rc, res.ErrorCode)
 	}
 	if rc == 0 {
 		res.ErrorCode, res.ErrorLine = "", ""

@@ -207,7 +207,7 @@ func webPushSendAll(title, body string) error {
 		case resp.StatusCode == 404 || resp.StatusCode == 410:
 			gone = append(gone, s.Endpoint)
 		case resp.StatusCode >= 300:
-			lastErr = fmt.Errorf("push service HTTP %d", resp.StatusCode)
+			lastErr = statusError("push service ", resp.StatusCode)
 		default:
 			sent++
 		}

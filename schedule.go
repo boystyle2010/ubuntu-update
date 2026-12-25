@@ -116,6 +116,24 @@ func nextRun(s Schedule, lastRun string, now time.Time) string {
 	return ""
 }
 
+// autoReboot reboots unless an update or a clean-up runs. Then nothing is
+// recorded, and the scheduler asks again a minute later inside the window.
+func autoReboot(now time.Time) bool {
+	if beginReboot() != "" {
+		return false
+	}
+	mu.Lock()
+	state.LastAutoReboot = now.Format("2006-01-02")
+	mu.Unlock()
+	addHistory("auto_reboot", "", "ok", []string{})
+	saveState()
+	audit("system", "auto_reboot", "", "")
+	notifyEvent("reboot_auto", nil)
+	addLog("Automatic reboot (reboot required, inside the allowed window).")
+	go rebootAfter(5 * time.Second)
+	return true
+}
+
 func scheduler() {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
@@ -161,18 +179,7 @@ func scheduler() {
 				mu.Unlock()
 				saveState()
 			} else {
-				mu.Lock()
-				state.LastAutoReboot = now.Format("2006-01-02")
-				mu.Unlock()
-				addHistory("auto_reboot", "", "ok", []string{})
-				saveState()
-				audit("system", "auto_reboot", "", "")
-				notifyEvent("reboot_auto", nil)
-				addLog("Automatic reboot (reboot required, inside the allowed window).")
-				go func() {
-					time.Sleep(5 * time.Second)
-					_ = runCmd([]string{"reboot"})
-				}()
+				autoReboot(now)
 			}
 		}
 		<-tick.C

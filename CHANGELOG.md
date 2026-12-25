@@ -17,6 +17,14 @@
 - **Security:** A Terminal shell belongs to the sign-in session that opened it. Another session cannot list, read, type into or close it, and it ends on sign-out, on expiry or when the password is changed elsewhere. The limit is now 3 shells per session (9 in all).
 - **Security:** Terminal suggestions no longer remember passwords typed at a prompt (`sudo`, `ssh`, `passwd`): only a line the terminal shows is kept. The old suggestion history is deleted once, because it may contain such passwords.
 - **Fixed:** A Web Push device that could not be registered is no longer shown as on, and a failed delete of a channel or token is reported.
+- **Security:** Errors from notification channels no longer contain the address, which holds the Telegram token or the webhook key. They were written to the log, and a read-only API token can read it. Such lines are removed from the saved log; replace the token if other people could see the log.
+- **Security:** Notifications follow a redirect only on the same server (or from http to https there) and only when it repeats the message. A redirect used to take the Gotify key to any address. A 301 or 302 is now an error, because it lost the message silently. Link-local addresses are also refused at the moment of connecting.
+- **Fixed:** Every command on the host has a time limit: 1 minute for reading facts, 1 hour for snap, services and file clean-up, 4 hours for apt, dpkg and snapshots. A stopped update says so, and the next one repairs dpkg first.
+- **Fixed:** A very long output line, or a service that keeps the output open, no longer blocks a command and everything after it.
+- **Fixed:** The host cannot be rebooted from the button or the schedule while a clean-up runs. The scheduled reboot tries again every minute inside its window. Once a reboot is accepted, no update or clean-up starts.
+- **Fixed:** An unreachable repository is no longer reported as "up to date". Updates found in the other repositories are still listed and announced, with a note that the list may be incomplete.
+- **Fixed:** A host job with an unreadable exit code counts as failed, and a slow `systemd-run` no longer starts the same apt command twice.
+- **Fixed:** Hold, unhold and preview answer "apt is busy" after 10 seconds instead of hanging during a check or clean-up.
 - **Changed:** Build and release run `go test -race`.
 
 ## 0.8.25
