@@ -10,7 +10,10 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -58,18 +61,14 @@ type pendingOTPLogin struct {
 	ExpiresAt time.Time
 }
 
-type loginAttempt struct {
-	Count     int
-	LockedEnd time.Time
-	LastFail  time.Time
-}
-
 var (
 	userRe = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,32}$`)
 
 	credMu       sync.Mutex
 	creds        authConfig
-	pendingSetup string // temporary TOTP secret awaiting verification
+	authBroken   string     // why data/auth.json cannot be used ("" = fine), see readAuthFile
+	authSaveMu   sync.Mutex // one change of creds at a time; taken before credMu
+	pendingSetup string     // temporary TOTP secret awaiting verification
 
 	sessMu      sync.Mutex
 	sessions    = map[string]sessionData{}
@@ -115,25 +114,41 @@ func hashPassword(plain string) string {
 	return fmt.Sprintf("pbkdf2_sha256$%d$%s$%s", pbkdf2Iterations, hex.EncodeToString(salt), hex.EncodeToString(dk))
 }
 
-func verifyPassword(plain, encoded string) bool {
+// A stored hash outside these limits was not written by this app. Without the
+// key length check an empty key matched every password, and without the upper
+// iteration limit one sign-in could keep a CPU busy for hours.
+const (
+	minHashIterations = 10000
+	maxHashIterations = 2000000
+	hashKeyLen        = 32
+)
+
+func parsePasswordHash(encoded string) (iter int, salt, key []byte, ok bool) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 4 || parts[0] != "pbkdf2_sha256" {
-		return false
+		return 0, nil, nil, false
 	}
 	iter, err := strconv.Atoi(parts[1])
-	if err != nil || iter < 10000 {
+	if err != nil || iter < minHashIterations || iter > maxHashIterations {
+		return 0, nil, nil, false
+	}
+	salt, err = hex.DecodeString(parts[2])
+	if err != nil || len(salt) < 8 || len(salt) > 64 {
+		return 0, nil, nil, false
+	}
+	key, err = hex.DecodeString(parts[3])
+	if err != nil || len(key) != hashKeyLen {
+		return 0, nil, nil, false
+	}
+	return iter, salt, key, true
+}
+
+func verifyPassword(plain, encoded string) bool {
+	iter, salt, expected, ok := parsePasswordHash(encoded)
+	if !ok {
 		return false
 	}
-	salt, err := hex.DecodeString(parts[2])
-	if err != nil {
-		return false
-	}
-	expected, err := hex.DecodeString(parts[3])
-	if err != nil {
-		return false
-	}
-	actual := pbkdf2SHA256([]byte(plain), salt, iter, len(expected))
-	return subtle.ConstantTimeCompare(actual, expected) == 1
+	return subtle.ConstantTimeCompare(pbkdf2SHA256([]byte(plain), salt, iter, hashKeyLen), expected) == 1
 }
 
 // ---------- TOTP (RFC 6238, 6 digits, 30s period) ----------
@@ -187,55 +202,129 @@ func verifyTOTPCode(secret, input string, lastStep int64) (int64, bool) {
 func authFile() string     { return filepath.Join("data", "auth.json") }
 func sessionsFile() string { return filepath.Join("data", "sessions.json") }
 
+// isAuthEnabled is also true while data/auth.json is damaged: the app then
+// refuses everybody instead of opening without a password.
 func isAuthEnabled() bool {
 	credMu.Lock()
 	defer credMu.Unlock()
-	return creds.PasswordHash != ""
+	return creds.PasswordHash != "" || authBroken != ""
 }
 
-func saveAuthConfig() {
+// authUnusable reports that data/auth.json is there but cannot be used.
+func authUnusable() bool {
 	credMu.Lock()
-	snap := creds
+	defer credMu.Unlock()
+	return authBroken != ""
+}
+
+var errAuthOff = errors.New("no password is set")
+
+// writeAuthFile stores c. Data without a usable password is never written: the
+// next start would refuse the file.
+func writeAuthFile(c authConfig) error {
+	if _, _, _, ok := parsePasswordHash(c.PasswordHash); !ok {
+		return errAuthOff
+	}
+	return saveJSON(authFile(), c)
+}
+
+// changeAuth applies change to a copy of the sign-in data and stores it. The
+// running copy changes only once the file is written, so a refused or failed
+// change leaves nothing behind.
+func changeAuth(change func(c *authConfig)) error {
+	authSaveMu.Lock()
+	defer authSaveMu.Unlock()
+	credMu.Lock()
+	next, broken := creds, authBroken
 	credMu.Unlock()
-	_ = os.MkdirAll("data", 0700)
-	b, err := json.MarshalIndent(snap, "", "  ")
-	if err != nil {
+	if broken != "" {
+		return errors.New(broken)
+	}
+	next.BackupCodes = append([]string(nil), next.BackupCodes...)
+	change(&next)
+	if err := writeAuthFile(next); err != nil {
+		return err
+	}
+	credMu.Lock()
+	creds = next
+	credMu.Unlock()
+	return nil
+}
+
+// authChangeFailed answers a request whose changeAuth failed.
+func authChangeFailed(w http.ResponseWriter, err error) {
+	if errors.Is(err, errAuthOff) {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]any{"ok": false, "error": "auth_off"})
 		return
 	}
-	_ = os.WriteFile(authFile(), b, 0600)
+	w.WriteHeader(http.StatusInternalServerError)
+	writeJSON(w, map[string]any{"ok": false, "error": "save_failed"})
 }
 
+// readAuthFile loads data/auth.json. found is false only when there is no such
+// file. Anything else that is not complete sign-in data is an error.
+func readAuthFile() (c authConfig, found bool, err error) {
+	b, err := os.ReadFile(authFile())
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, false, nil
+	}
+	if err != nil {
+		return c, true, err
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		return c, true, err
+	}
+	if c.Username == "" {
+		return c, true, errors.New("no username")
+	}
+	if _, _, _, ok := parsePasswordHash(c.PasswordHash); !ok {
+		return c, true, errors.New("no usable password hash")
+	}
+	if c.TOTPEnabled && c.TOTPSecret == "" {
+		return c, true, errors.New("2FA is on but its secret is missing")
+	}
+	return c, true, nil
+}
+
+// initAuthConfig loads the account. The environment only creates it: once
+// data/auth.json exists, a damaged file locks the app. Falling back would bring
+// the (public) sample password back, or switch sign-in off for everybody.
 func initAuthConfig() {
 	envUser := strings.TrimSpace(os.Getenv("UPDATE_GUI_USERNAME"))
 	if envUser == "" {
 		envUser = "admin"
 	}
 	envPass := os.Getenv("UPDATE_GUI_PASSWORD")
-	forceReset := os.Getenv("RESET_AUTH") == "1"
+	reset := os.Getenv("RESET_AUTH") == "1"
+	if reset && envPass == "" {
+		log.Println("RESET_AUTH=1 ignored: set UPDATE_GUI_PASSWORD to the new password as well.")
+		reset = false
+	}
 
-	if !forceReset {
-		if b, err := os.ReadFile(authFile()); err == nil {
-			var loaded authConfig
-			if err := json.Unmarshal(b, &loaded); err == nil && loaded.Username != "" {
-				credMu.Lock()
-				creds = loaded
-				credMu.Unlock()
-				return
-			}
+	set := func(c authConfig, broken string) {
+		credMu.Lock()
+		creds, authBroken = c, broken
+		credMu.Unlock()
+	}
+	if !reset {
+		c, found, err := readAuthFile()
+		if err != nil {
+			set(authConfig{Username: envUser}, err.Error())
+			log.Printf("data/auth.json cannot be used (%v). Sign-in is blocked. Restore the file from a backup, or start once with RESET_AUTH=1 and a new UPDATE_GUI_PASSWORD.", err)
+			return
+		}
+		if found {
+			set(c, "")
+			return
 		}
 	}
-
-	credMu.Lock()
-	creds = authConfig{
-		Username: envUser,
-	}
+	c := authConfig{Username: envUser}
 	if envPass != "" {
-		creds.PasswordHash = hashPassword(envPass)
+		c.PasswordHash = hashPassword(envPass)
+		_ = writeAuthFile(c)
 	}
-	credMu.Unlock()
-	if envPass != "" {
-		saveAuthConfig()
-	}
+	set(c, "")
 }
 
 // The password printed in docker-compose.yml is public: warn while it is in use.
@@ -252,12 +341,8 @@ func refreshDefaultPasswordFlag() {
 }
 
 func loadSessions() {
-	b, err := os.ReadFile(sessionsFile())
-	if err != nil {
-		return
-	}
 	var loaded map[string]sessionData
-	if err := json.Unmarshal(b, &loaded); err != nil {
+	if !loadJSON(sessionsFile(), &loaded) {
 		return
 	}
 	now := time.Now()
@@ -271,25 +356,22 @@ func loadSessions() {
 }
 
 func saveSessions() {
-	sessMu.Lock()
-	snap := make(map[string]sessionData, len(sessions))
-	now := time.Now()
-	for k, v := range sessions {
-		if now.Before(v.ExpiresAt) {
-			snap[k] = v
+	_ = saveFile(sessionsFile(), func() ([]byte, error) {
+		sessMu.Lock()
+		defer sessMu.Unlock()
+		snap := make(map[string]sessionData, len(sessions))
+		now := time.Now()
+		for k, v := range sessions {
+			if now.Before(v.ExpiresAt) {
+				snap[k] = v
+			}
 		}
-	}
-	sessMu.Unlock()
-
-	_ = os.MkdirAll("data", 0700)
-	b, err := json.MarshalIndent(snap, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = os.WriteFile(sessionsFile(), b, 0600)
+		return json.MarshalIndent(snap, "", "  ")
+	})
 }
 
 func init() {
+	removeStaleTemps()
 	initAuthConfig()
 	loadSessions()
 	go func() {
@@ -309,18 +391,7 @@ func init() {
 				}
 			}
 			sessMu.Unlock()
-			rateMu.Lock()
-			for ip, a := range attempts {
-				if now.After(a.LockedEnd) && now.Sub(a.LastFail) > lockoutDuration {
-					delete(attempts, ip)
-				}
-			}
-			// A flood of distinct source IPs must not grow this map without bound
-			// between sweeps. Lockouts are short; dropping the table is safe.
-			if len(attempts) > 4096 {
-				attempts = map[string]*loginAttempt{}
-			}
-			rateMu.Unlock()
+			sweepAttempts(now)
 			if changed {
 				saveSessions()
 			}
@@ -465,6 +536,9 @@ func setAuthCookies(w http.ResponseWriter, r *http.Request, sid, csrf string, ma
 }
 
 func getValidSession(r *http.Request) (sessionData, bool) {
+	if authUnusable() {
+		return sessionData{}, false
+	}
 	c, err := r.Cookie(sessionCookieName)
 	if err != nil || c.Value == "" {
 		return sessionData{}, false
@@ -534,20 +608,32 @@ func requirePageAuth(next http.HandlerFunc) http.HandlerFunc {
 
 func requireAPIAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		refuse := func(code int, body map[string]any) {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(code)
+			body["ok"] = false
+			_ = json.NewEncoder(w).Encode(body)
+		}
+		if authUnusable() {
+			// 401 sends an open dashboard to the sign-in page, which explains it.
+			refuse(http.StatusUnauthorized, map[string]any{"error": "auth_broken"})
+			return
+		}
 		if bearerToken(r) != "" {
 			// Read-only API token: a few GET endpoints only, never with a cookie session.
 			r2, ok := tokenAuth(r)
 			if !ok {
-				locked, _ := recordAuthFail(clientIP(r))
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.WriteHeader(http.StatusUnauthorized)
-				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": map[bool]string{true: "locked", false: "invalid_token"}[locked]})
+				g, retry := beginGuess("token", clientIP(r))
+				if g == nil {
+					refuse(http.StatusTooManyRequests, map[string]any{"error": "locked", "retry_after": retry})
+					return
+				}
+				g.fail()
+				refuse(http.StatusUnauthorized, map[string]any{"error": "invalid_token"})
 				return
 			}
 			if r.Method != http.MethodGet || !tokenPaths[r.URL.Path] {
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.WriteHeader(http.StatusForbidden)
-				_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "token_read_only"})
+				refuse(http.StatusForbidden, map[string]any{"error": "token_read_only"})
 				return
 			}
 			next(w, r2)
@@ -584,29 +670,6 @@ func requireAPIAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func recordAuthFail(ip string) (bool, int) {
-	rateMu.Lock()
-	defer rateMu.Unlock()
-	now := time.Now()
-	att, exists := attempts[ip]
-	// Start a fresh window when there is no record, when a previous lockout has
-	// ended, or when the last failure is old. (Before, a zero LockedEnd counted
-	// as "lockout over", so the counter was reset on every failure and the
-	// lockout never triggered.)
-	if !exists || (!att.LockedEnd.IsZero() && now.After(att.LockedEnd)) || now.Sub(att.LastFail) > lockoutDuration {
-		att = &loginAttempt{}
-		attempts[ip] = att
-	}
-	att.Count++
-	att.LastFail = time.Now()
-	if att.Count >= maxLoginAttempts {
-		att.LockedEnd = time.Now().Add(lockoutDuration)
-		att.Count = 0
-		return true, int(lockoutDuration.Seconds())
-	}
-	return false, 0
-}
-
 // ---------- Login / Logout Handlers ----------
 
 func handleLoginPage(w http.ResponseWriter, r *http.Request) {
@@ -620,7 +683,9 @@ func handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = tmplLogin.Execute(w, pageData(r))
+	data := pageData(r)
+	data["AuthBroken"] = authUnusable()
+	_ = tmplLogin.Execute(w, data)
 }
 
 func issueSession(w http.ResponseWriter, r *http.Request, username string, remember bool, ip string) {
@@ -660,16 +725,6 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	ip := clientIP(r)
 
-	rateMu.Lock()
-	if att, ok := attempts[ip]; ok && time.Now().Before(att.LockedEnd) {
-		remain := int(time.Until(att.LockedEnd).Seconds()) + 1
-		rateMu.Unlock()
-		w.WriteHeader(http.StatusTooManyRequests)
-		writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": remain})
-		return
-	}
-	rateMu.Unlock()
-
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -683,57 +738,45 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if authUnusable() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		writeJSON(w, map[string]any{"ok": false, "error": "auth_broken"})
+		return
+	}
+	g, wait := beginGuess("", ip)
+	if g == nil {
+		tooManyGuesses(w, wait)
+		return
+	}
+	defer g.release()
+
 	// Step 2: Verify TOTP code
 	if req.OTPToken != "" {
+		// Count the try on the ticket before checking it (at most 3 per ticket:
+		// after that the password step has to be repeated).
 		sessMu.Lock()
 		pend, ok := otpSessions[req.OTPToken]
-		if !ok || time.Now().After(pend.ExpiresAt) || pend.IP != ip {
+		if !ok || time.Now().After(pend.ExpiresAt) || pend.IP != ip || pend.Fails >= 3 {
 			delete(otpSessions, req.OTPToken)
 			sessMu.Unlock()
 			w.WriteHeader(http.StatusUnauthorized)
 			writeJSON(w, map[string]any{"ok": false, "error": "otp_expired"})
 			return
 		}
+		pend.Fails++
+		otpSessions[req.OTPToken] = pend
 		sessMu.Unlock()
 
-		credMu.Lock()
-		secret := creds.TOTPSecret
-		lastStep := creds.LastTOTPStep
-		credMu.Unlock()
-
-		step, valid := verifyTOTPCode(secret, req.OTPCode, lastStep)
-		usedBackup := false
-		if !valid && useBackupCode(req.OTPCode) {
-			valid, usedBackup, step = true, true, lastStep
-		}
+		valid, usedBackup := useSecondFactor(req.OTPCode)
 		if !valid {
-			// At most 3 guesses per OTP ticket: after that the password step has
-			// to be repeated (and that step no longer clears the lockout counter).
-			sessMu.Lock()
-			if p, ok := otpSessions[req.OTPToken]; ok {
-				p.Fails++
-				if p.Fails >= 3 {
-					delete(otpSessions, req.OTPToken)
-				} else {
-					otpSessions[req.OTPToken] = p
-				}
+			if pend.Fails >= 3 {
+				sessMu.Lock()
+				delete(otpSessions, req.OTPToken)
+				sessMu.Unlock()
 			}
-			sessMu.Unlock()
-			locked, retry := recordAuthFail(ip)
-			time.Sleep(350 * time.Millisecond)
-			w.WriteHeader(http.StatusUnauthorized)
-			if locked {
-				writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
-			} else {
-				writeJSON(w, map[string]any{"ok": false, "error": "invalid_otp"})
-			}
+			wrongGuess(w, g, http.StatusUnauthorized, "invalid_otp")
 			return
 		}
-
-		credMu.Lock()
-		creds.LastTOTPStep = step
-		credMu.Unlock()
-		saveAuthConfig()
 		if usedBackup {
 			audit(pend.Username, "login_backup_code", "", ip)
 		}
@@ -741,10 +784,7 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		sessMu.Lock()
 		delete(otpSessions, req.OTPToken)
 		sessMu.Unlock()
-
-		rateMu.Lock()
-		delete(attempts, ip)
-		rateMu.Unlock()
+		g.clear()
 
 		issueSession(w, r, pend.Username, pend.Remember, ip)
 		return
@@ -758,18 +798,15 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 	credMu.Unlock()
 
 	userOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.Username)), []byte(cUser)) == 1
-	passOK := verifyPassword(req.Password, cHash)
+	passOK, busy := checkPassword(r.Context(), req.Password, cHash)
+	if busy {
+		serverBusy(w)
+		return
+	}
 
 	if !userOK || !passOK {
 		audit(strings.TrimSpace(req.Username), "login_failed", "", ip)
-		locked, retry := recordAuthFail(ip)
-		time.Sleep(350 * time.Millisecond)
-		w.WriteHeader(http.StatusUnauthorized)
-		if locked {
-			writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
-		} else {
-			writeJSON(w, map[string]any{"ok": false, "error": "invalid_credentials"})
-		}
+		wrongGuess(w, g, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
 
@@ -789,11 +826,32 @@ func handleLoginAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rateMu.Lock()
-	delete(attempts, ip)
-	rateMu.Unlock()
+	g.clear()
 
 	issueSession(w, r, cUser, req.Remember, ip)
+}
+
+func tooManyGuesses(w http.ResponseWriter, wait int) {
+	w.WriteHeader(http.StatusTooManyRequests)
+	writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": wait})
+}
+
+// wrongGuess counts the failure at once, then answers after a short delay.
+func wrongGuess(w http.ResponseWriter, g *guess, status int, code string) {
+	locked, retry := g.fail()
+	time.Sleep(350 * time.Millisecond)
+	w.WriteHeader(status)
+	if locked {
+		writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
+	} else {
+		writeJSON(w, map[string]any{"ok": false, "error": code})
+	}
+}
+
+func serverBusy(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "5")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	writeJSON(w, map[string]any{"ok": false, "error": "server_busy"})
 }
 
 func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
@@ -817,34 +875,34 @@ func handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
 // checkCurrentPassword re-verifies the password for sensitive changes. Wrong
 // guesses count toward the same per-IP lockout as the login page, so a stolen
 // session cookie cannot be used to brute-force the password.
+//
+// Without a password there is nothing to confirm, so the change is refused.
+// Accepting it let any visitor choose the first password, sign in with it and
+// open a root terminal. The first password comes from UPDATE_GUI_PASSWORD.
 func checkCurrentPassword(w http.ResponseWriter, r *http.Request, pass string) bool {
 	credMu.Lock()
 	hash := creds.PasswordHash
 	credMu.Unlock()
 	if hash == "" {
-		return true
-	}
-	ip := clientIP(r)
-	rateMu.Lock()
-	if att, ok := attempts[ip]; ok && time.Now().Before(att.LockedEnd) {
-		remain := int(time.Until(att.LockedEnd).Seconds()) + 1
-		rateMu.Unlock()
-		w.WriteHeader(http.StatusTooManyRequests)
-		writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": remain})
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]any{"ok": false, "error": "auth_off"})
 		return false
 	}
-	rateMu.Unlock()
-	if !verifyPassword(pass, hash) {
-		locked, retry := recordAuthFail(ip)
-		time.Sleep(350 * time.Millisecond)
+	g, wait := beginGuess("", clientIP(r))
+	if g == nil {
+		tooManyGuesses(w, wait)
+		return false
+	}
+	defer g.release()
+	ok, busy := checkPassword(r.Context(), pass, hash)
+	if busy {
+		serverBusy(w)
+		return false
+	}
+	if !ok {
 		// 403, not 401: the session is fine, only the typed password is wrong
 		// (a 401 makes the browser sign out).
-		w.WriteHeader(http.StatusForbidden)
-		if locked {
-			writeJSON(w, map[string]any{"ok": false, "error": "locked", "retry_after": retry})
-		} else {
-			writeJSON(w, map[string]any{"ok": false, "error": "wrong_password"})
-		}
+		wrongGuess(w, g, http.StatusForbidden, "wrong_password")
 		return false
 	}
 	return true
@@ -906,34 +964,35 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	if !checkCurrentPassword(w, r, req.CurrentPassword) {
 		return
 	}
-	credMu.Lock()
-
 	newUser := strings.TrimSpace(req.NewUsername)
-	if newUser != "" {
-		if !userRe.MatchString(newUser) {
-			credMu.Unlock()
-			w.WriteHeader(http.StatusBadRequest)
-			writeJSON(w, map[string]any{"ok": false, "error": "invalid_username"})
-			return
-		}
-		creds.Username = newUser
+	if newUser != "" && !userRe.MatchString(newUser) {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "invalid_username"})
+		return
 	}
-
-	passChanged := false
-	if req.NewPassword != "" {
+	passChanged := req.NewPassword != ""
+	newHash := ""
+	if passChanged {
 		if len(req.NewPassword) < 8 || len(req.NewPassword) > 256 {
-			credMu.Unlock()
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(w, map[string]any{"ok": false, "error": "weak_password"})
 			return
 		}
-		creds.PasswordHash = hashPassword(req.NewPassword)
-		passChanged = true
+		newHash = hashPassword(req.NewPassword)
 	}
-	finalUser := creds.Username
-	credMu.Unlock()
-
-	saveAuthConfig()
+	finalUser := ""
+	if err := changeAuth(func(c *authConfig) {
+		if newUser != "" {
+			c.Username = newUser
+		}
+		if passChanged {
+			c.PasswordHash = newHash
+		}
+		finalUser = c.Username
+	}); err != nil {
+		authChangeFailed(w, err)
+		return
+	}
 	mu.Lock()
 	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
@@ -958,6 +1017,7 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 				sessions[sid] = s
 			}
 		}
+		clear(otpSessions) // half-finished sign-ins used the old password
 		sessMu.Unlock()
 		saveSessions()
 	}
@@ -974,6 +1034,10 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 func handleOTPSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !isAuthEnabled() {
+		authChangeFailed(w, errAuthOff)
 		return
 	}
 	sec := generateTOTPSecret()
@@ -1019,19 +1083,23 @@ func handleOTPEnable(w http.ResponseWriter, r *http.Request) {
 
 	step, ok := verifyTOTPCode(sec, req.Code, 0)
 	if !ok {
-		w.WriteHeader(http.StatusUnauthorized)
+		// 403, not 401: a 401 makes the browser leave for the sign-in page.
+		w.WriteHeader(http.StatusForbidden)
 		writeJSON(w, map[string]any{"ok": false, "error": "invalid_otp"})
 		return
 	}
 
+	codes, hashes := newBackupCodes()
+	if err := changeAuth(func(c *authConfig) {
+		c.TOTPSecret, c.TOTPEnabled, c.LastTOTPStep = sec, true, step
+		c.BackupCodes = hashes
+	}); err != nil {
+		authChangeFailed(w, err)
+		return
+	}
 	credMu.Lock()
-	creds.TOTPSecret = sec
-	creds.TOTPEnabled = true
-	creds.LastTOTPStep = step
 	pendingSetup = ""
-	codes := newBackupCodesLocked()
 	credMu.Unlock()
-	saveAuthConfig()
 
 	addLog("2FA OTP enabled.")
 	audit(sessionUser(r), "otp_enable", "", clientIP(r))
@@ -1062,19 +1130,23 @@ func handleOTPDisable(w http.ResponseWriter, r *http.Request) {
 	lastStep := creds.LastTOTPStep
 	credMu.Unlock()
 
+	g, wait := beginGuess("", clientIP(r))
+	if g == nil {
+		tooManyGuesses(w, wait)
+		return
+	}
+	defer g.release()
 	if _, ok := verifyTOTPCode(sec, req.Code, lastStep); !ok {
-		w.WriteHeader(http.StatusUnauthorized)
-		writeJSON(w, map[string]any{"ok": false, "error": "invalid_otp"})
+		wrongGuess(w, g, http.StatusForbidden, "invalid_otp")
 		return
 	}
 
-	credMu.Lock()
-	creds.TOTPEnabled = false
-	creds.TOTPSecret = ""
-	creds.LastTOTPStep = 0
-	creds.BackupCodes = nil
-	credMu.Unlock()
-	saveAuthConfig()
+	if err := changeAuth(func(c *authConfig) {
+		c.TOTPEnabled, c.TOTPSecret, c.LastTOTPStep, c.BackupCodes = false, "", 0, nil
+	}); err != nil {
+		authChangeFailed(w, err)
+		return
+	}
 
 	addLog("2FA OTP disabled.")
 	audit(sessionUser(r), "otp_disable", "", clientIP(r))
@@ -1088,11 +1160,11 @@ func normBackupCode(c string) string {
 	return strings.NewReplacer("-", "", " ", "").Replace(c)
 }
 
-// newBackupCodesLocked replaces the backup codes; credMu must be held.
-func newBackupCodesLocked() []string {
+// newBackupCodes returns 10 new codes and the hashes to store.
+func newBackupCodes() (out, hashes []string) {
 	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-	out := make([]string, 10)
-	hashes := make([]string, 10)
+	out = make([]string, 10)
+	hashes = make([]string, 10)
 	for i := range out {
 		b := make([]byte, 8)
 		_, _ = rand.Read(b)
@@ -1103,34 +1175,45 @@ func newBackupCodesLocked() []string {
 		sum := sha256.Sum256([]byte(normBackupCode(out[i])))
 		hashes[i] = hex.EncodeToString(sum[:])
 	}
-	creds.BackupCodes = hashes
-	return out
+	return out, hashes
 }
 
-// useBackupCode consumes a backup code (true when it was valid and unused).
-func useBackupCode(code string) bool {
+// useSecondFactor checks a TOTP or backup code and uses it up in one step, so
+// the same code sent twice at the same moment signs in only once.
+func useSecondFactor(code string) (ok, backup bool) {
+	authSaveMu.Lock()
+	defer authSaveMu.Unlock()
+	credMu.Lock()
+	step, valid := verifyTOTPCode(creds.TOTPSecret, code, creds.LastTOTPStep)
+	if valid {
+		creds.LastTOTPStep = step
+	} else if i := findBackupCode(creds.BackupCodes, code); i >= 0 {
+		left := append([]string(nil), creds.BackupCodes[:i]...)
+		creds.BackupCodes = append(left, creds.BackupCodes[i+1:]...)
+		valid, backup = true, true
+	}
+	snap := creds
+	credMu.Unlock()
+	if valid {
+		_ = writeAuthFile(snap) // a full disk must not keep the owner out
+	}
+	return valid, backup
+}
+
+func findBackupCode(hashes []string, code string) int {
 	n := normBackupCode(code)
 	if len(n) != 8 {
-		return false
+		return -1
 	}
 	sum := sha256.Sum256([]byte(n))
 	h := hex.EncodeToString(sum[:])
-	credMu.Lock()
 	found := -1
-	for i, c := range creds.BackupCodes {
+	for i, c := range hashes {
 		if subtle.ConstantTimeCompare([]byte(c), []byte(h)) == 1 {
 			found = i
 		}
 	}
-	if found >= 0 {
-		creds.BackupCodes = append(creds.BackupCodes[:found], creds.BackupCodes[found+1:]...)
-	}
-	credMu.Unlock()
-	if found >= 0 {
-		saveAuthConfig()
-		return true
-	}
-	return false
+	return found
 }
 
 // handleBackupCodes: POST {current_password} → 10 new codes (old ones stop working).
@@ -1152,15 +1235,18 @@ func handleBackupCodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	credMu.Lock()
-	if !creds.TOTPEnabled {
-		credMu.Unlock()
+	on := creds.TOTPEnabled
+	credMu.Unlock()
+	if !on {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "otp_off"})
 		return
 	}
-	codes := newBackupCodesLocked()
-	credMu.Unlock()
-	saveAuthConfig()
+	codes, hashes := newBackupCodes()
+	if err := changeAuth(func(c *authConfig) { c.BackupCodes = hashes }); err != nil {
+		authChangeFailed(w, err)
+		return
+	}
 	audit(sessionUser(r), "backup_codes_new", "", clientIP(r))
 	writeJSON(w, map[string]any{"ok": true, "backup_codes": codes})
 }

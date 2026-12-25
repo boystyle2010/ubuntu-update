@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -72,11 +71,9 @@ func loadNotify() {
 		return
 	}
 	ntReady = true
-	if b, err := os.ReadFile(notifyFile()); err == nil {
-		var s notifyStore
-		if json.Unmarshal(b, &s) == nil {
-			nt = s
-		}
+	var s notifyStore
+	if loadJSON(notifyFile(), &s) {
+		nt = s
 	}
 	if nt.Channels == nil {
 		nt.Channels = []NotifyChannel{}
@@ -91,11 +88,7 @@ func loadNotify() {
 
 // saveNotifyLocked writes data/notify.json; ntMu must be held.
 func saveNotifyLocked() {
-	_ = os.MkdirAll("data", 0700)
-	b, err := json.MarshalIndent(nt, "", "  ")
-	if err == nil {
-		_ = os.WriteFile(notifyFile(), b, 0600)
-	}
+	_ = saveJSON(notifyFile(), nt)
 }
 
 // ---------- messages ----------

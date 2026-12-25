@@ -519,6 +519,7 @@ func readRebootSince() (int64, uint64) {
 }
 
 func writeRebootSince(since int64, inode uint64) {
-	_ = os.MkdirAll("data", 0700)
-	_ = os.WriteFile("data/reboot-since", []byte(fmt.Sprintf("%d %d\n", since, inode)), 0600)
+	_ = saveFile("data/reboot-since", func() ([]byte, error) {
+		return []byte(fmt.Sprintf("%d %d\n", since, inode)), nil
+	})
 }

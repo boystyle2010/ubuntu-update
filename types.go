@@ -312,29 +312,21 @@ func readUptimeSecs() int64 {
 
 func stateFile() string { return filepath.Join("data", "state.json") }
 
+// saveState encodes the state while it is locked: the progress of a running
+// update is shared by pointer and keeps changing.
 func saveState() {
-	snap := func() State {
+	_ = saveFile(stateFile(), func() ([]byte, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		s := state
 		s.Checking, s.Updating = false, false
-		return s
-	}()
-	_ = os.MkdirAll("data", 0700)
-	b, err := json.MarshalIndent(snap, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = os.WriteFile(stateFile(), b, 0600)
+		return json.MarshalIndent(s, "", "  ")
+	})
 }
 
 func loadState() {
-	b, err := os.ReadFile(stateFile())
-	if err != nil {
-		return
-	}
 	var s State
-	if err := json.Unmarshal(b, &s); err != nil {
+	if !loadJSON(stateFile(), &s) {
 		return
 	}
 	mu.Lock()

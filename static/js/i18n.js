@@ -194,8 +194,7 @@ const I18N = {
     otp_activate: 'Kích hoạt 2FA',
     otp_disable_btn: 'Tắt xác thực 2FA',
     otp_enabled_toast: 'Đã bật xác thực 2 lớp OTP',
-    otp_disabled_toast: 'Đã tắt xác thực 2 lớp OTP',
-    otp_invalid: 'Mã OTP không đúng.'
+    otp_disabled_toast: 'Đã tắt xác thực 2 lớp OTP'
   },
   en: {
     app_name: 'Ubuntu Update',
@@ -391,8 +390,7 @@ const I18N = {
     otp_activate: 'Activate 2FA',
     otp_disable_btn: 'Disable 2FA',
     otp_enabled_toast: '2FA OTP enabled',
-    otp_disabled_toast: '2FA OTP disabled',
-    otp_invalid: 'Invalid OTP code.'
+    otp_disabled_toast: '2FA OTP disabled'
   }
 };
 
@@ -400,7 +398,7 @@ Object.assign(I18N.vi, {
   will_check_empty: 'Kiểm tra lại các mục đang trống (0 B)', stat_held: 'Gói đang giữ', will_do: 'Sẽ thực hiện', cancel: 'Huỷ', on: 'Bật', off: 'Tắt', fix_now: 'Sửa ngay', action_failed: 'Thao tác không thành công.',
   msg_: '', hist_cleanup: 'Dọn rác · giải phóng {size}',
   reboot_desc_pkgs: 'Gói cần khởi động lại: {pkgs}',
-  pw_none_title: 'Chưa đặt mật khẩu', pw_none_text: 'Ai trong mạng cũng mở được trang này và cập nhật / khởi động lại máy host. Hãy đặt mật khẩu ngay.',
+  pw_none_title: 'Chưa đặt mật khẩu', pw_none_text: 'Ai trong mạng cũng mở được trang này và cập nhật / khởi động lại máy host. Đặt UPDATE_GUI_PASSWORD trong docker-compose.yml rồi tạo lại container. Không đặt được mật khẩu đầu tiên từ trang web, vì người khác cũng làm được.',
   pw_default_title: 'Đang dùng mật khẩu mặc định', pw_default_text: 'Mật khẩu mẫu trong docker-compose.yml là công khai. Cập nhật, khởi động lại, dọn dẹp và mọi thao tác đổi máy host bị chặn cho đến khi bạn đổi mật khẩu. Đăng nhập vẫn dùng được.', pw_change_now: 'Đổi mật khẩu ngay',
   pw_none_short: 'Chưa có mật khẩu đăng nhập', pw_default_short: 'Đang dùng mật khẩu mặc định',
   all_uptodate: 'Máy host đã cập nhật đầy đủ', all_uptodate_hint: 'Không có gói nào cần cập nhật.',
@@ -435,13 +433,13 @@ Object.assign(I18N.vi, {
   confirm_clean_title: 'Dọn khoảng {size}?', confirm_clean_msg: 'Thao tác chạy trên máy host và không hoàn tác được.',
   new_pass_ph: 'Ít nhất 8 ký tự', new_pass2: 'Nhập lại mật khẩu mới', pw_rules: 'Ít nhất 8 ký tự; nên có chữ hoa, số và ký hiệu.',
   pw_level_1: 'Mật khẩu yếu', pw_level_2: 'Mật khẩu trung bình', pw_level_3: 'Mật khẩu mạnh',
-  cred_note: 'Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác và xoá mã liên kết Home OS. Quên mật khẩu: đặt RESET_AUTH=1 rồi khởi động lại container.',
+  cred_note: 'Đổi mật khẩu sẽ đăng xuất mọi thiết bị khác và xoá mã liên kết Home OS. Quên mật khẩu: đặt RESET_AUTH=1 và UPDATE_GUI_PASSWORD mới rồi tạo lại container.',
   otp_need_password: 'Đặt mật khẩu trước rồi mới bật 2FA.', otp_enter_code: 'Mã 6 số từ ứng dụng xác thực',
   nothing_changed: 'Chưa có thay đổi nào.', err_pass_mismatch: 'Hai mật khẩu mới không giống nhau.', err_need_cur_pass: 'Nhập mật khẩu hiện tại.',
   err_locked: 'Sai quá nhiều lần. Đợi {s} giây.',
   confirm_pass_title: 'Đổi mật khẩu?', confirm_user_title: 'Đổi tên đăng nhập?', confirm_cred_msg: 'Lần đăng nhập sau dùng thông tin mới.',
   confirm_change: 'Đổi', will_rename: 'Tên đăng nhập: {from} → {to}', will_new_pass: 'Đặt mật khẩu mới (mã hoá PBKDF2-SHA256)',
-  will_signout_others: 'Đăng xuất mọi thiết bị khác (thiết bị này vẫn đăng nhập) và xoá mã liên kết Home OS', will_enable_login: 'Bật trang đăng nhập cho ứng dụng',
+  will_signout_others: 'Đăng xuất mọi thiết bị khác (thiết bị này vẫn đăng nhập) và xoá mã liên kết Home OS',
   confirm_otp_off_title: 'Tắt xác thực 2 lớp?', will_otp_off_1: 'Đăng nhập chỉ cần mật khẩu', will_otp_off_2: 'Xoá khoá bí mật — bật lại phải quét mã QR mới',
   key_theme: 'Chế độ', key_theme_color: 'Màu chủ đạo', key_wallpaper: 'Hình nền', key_text_size: 'Cỡ chữ', key_corner_style: 'Kiểu bo góc',
   key_glass_blur: 'Độ mờ kính', key_surface_opacity: 'Độ đục bề mặt', key_language: 'Ngôn ngữ', key_check_interval_hours: 'Tự kiểm tra',
@@ -453,7 +451,7 @@ Object.assign(I18N.en, {
   will_check_empty: 'Re-check the empty items (0 B)', stat_held: 'Held packages', will_do: 'This will', cancel: 'Cancel', on: 'On', off: 'Off', fix_now: 'Fix now', action_failed: 'The action failed.',
   msg_: '', hist_cleanup: 'Clean-up · freed {size}',
   reboot_desc_pkgs: 'Needed by: {pkgs}',
-  pw_none_title: 'No password set', pw_none_text: 'Anyone on your network can open this page and update or reboot the host. Set a password now.',
+  pw_none_title: 'No password set', pw_none_text: 'Anyone on your network can open this page and update or reboot the host. Set UPDATE_GUI_PASSWORD in docker-compose.yml, then recreate the container. The first password cannot be set from the web page, because anyone else could do that too.',
   pw_default_title: 'Default password in use', pw_default_text: 'The sample password from docker-compose.yml is public. Updates, reboot, cleanup and other host changes stay blocked until you change it. Sign-in still works.', pw_change_now: 'Change password now',
   pw_none_short: 'No sign-in password', pw_default_short: 'Default password in use',
   all_uptodate: 'The host is fully up to date', all_uptodate_hint: 'No packages need updating.',
@@ -488,13 +486,13 @@ Object.assign(I18N.en, {
   confirm_clean_title: 'Free about {size}?', confirm_clean_msg: 'Runs on the host and cannot be undone.',
   new_pass_ph: 'At least 8 characters', new_pass2: 'Repeat the new password', pw_rules: 'At least 8 characters; mix upper case, digits and symbols.',
   pw_level_1: 'Weak password', pw_level_2: 'Fair password', pw_level_3: 'Strong password',
-  cred_note: 'Changing the password signs out every other device and clears the Home OS link code. Forgot it? Set RESET_AUTH=1 and restart the container.',
+  cred_note: 'Changing the password signs out every other device and clears the Home OS link code. Forgot it? Set RESET_AUTH=1 and a new UPDATE_GUI_PASSWORD, then recreate the container.',
   otp_need_password: 'Set a password before turning on 2FA.', otp_enter_code: '6-digit code from your authenticator app',
   nothing_changed: 'Nothing changed.', err_pass_mismatch: 'The new passwords do not match.', err_need_cur_pass: 'Enter your current password.',
   err_locked: 'Too many attempts. Wait {s}s.', err_weak_pass: 'The new password needs at least 8 characters.',
   confirm_pass_title: 'Change password?', confirm_user_title: 'Change username?', confirm_cred_msg: 'Use the new details next time you sign in.',
   confirm_change: 'Change', will_rename: 'Username: {from} → {to}', will_new_pass: 'Set the new password (PBKDF2-SHA256 hashed)',
-  will_signout_others: 'Sign out every other device (this one stays signed in) and clear the Home OS link code', will_enable_login: 'Turn on the sign-in page',
+  will_signout_others: 'Sign out every other device (this one stays signed in) and clear the Home OS link code',
   confirm_otp_off_title: 'Turn off two-factor sign-in?', will_otp_off_1: 'Sign-in needs only the password', will_otp_off_2: 'Delete the secret — turning it on again needs a new QR code',
   key_theme: 'Mode', key_theme_color: 'Accent colour', key_wallpaper: 'Wallpaper', key_text_size: 'Text size', key_corner_style: 'Corner style',
   key_glass_blur: 'Glass blur', key_surface_opacity: 'Surface opacity', key_language: 'Language', key_check_interval_hours: 'Auto check',
@@ -906,6 +904,11 @@ Object.assign(I18N.en, {
 
 // Services, snaps, snapshot, Ubuntu Pro, and the sample-password lock.
 Object.assign(I18N.vi, {
+  err_auth_off: 'Chưa có mật khẩu. Đặt UPDATE_GUI_PASSWORD rồi tạo lại container.',
+  err_auth_broken: 'Tệp đăng nhập bị hỏng, mọi truy cập bị từ chối.',
+  err_server_busy: 'Máy chủ đang bận. Thử lại sau vài giây.',
+  err_save_failed: 'Không ghi được vào thư mục data, chưa đổi gì. Kiểm tra dung lượng ổ đĩa.',
+  err_invalid_otp: 'Mã 2FA không đúng.',
   err_default_pw: 'Đang dùng mật khẩu mẫu công khai. Hãy đổi mật khẩu trước khi cập nhật, khởi động lại hoặc dọn máy host.',
   err_blocked_host: 'Địa chỉ link-local (169.254.x.x / fe80::) bị chặn, kể cả địa chỉ metadata của máy ảo.',
   ask_password: 'Nhập mật khẩu hiện tại',
@@ -976,6 +979,11 @@ Object.assign(I18N.vi, {
   cleaner_safe_note: 'Mục an toàn được chọn sẵn. Nhật ký đã xoay và file trong /tmp là "nên xem" và không được chọn sẵn. Journal giữ 50 MB mới nhất.',
 });
 Object.assign(I18N.en, {
+  err_auth_off: 'No password is set. Set UPDATE_GUI_PASSWORD, then recreate the container.',
+  err_auth_broken: 'The sign-in file is damaged. Every request is refused.',
+  err_server_busy: 'The server is busy. Try again in a few seconds.',
+  err_save_failed: 'Could not write to the data folder, nothing was changed. Check the disk space.',
+  err_invalid_otp: 'Wrong 2FA code.',
   err_default_pw: 'The public sample password is still in use. Change it before updating, rebooting or cleaning the host.',
   err_blocked_host: 'Link-local addresses (169.254.x.x / fe80::) are blocked, including the cloud metadata address.',
   ask_password: 'Enter your current password',

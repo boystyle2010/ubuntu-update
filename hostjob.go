@@ -44,10 +44,7 @@ type aptJob struct {
 func aptJobFile() string { return filepath.Join("data", "apt-job.json") }
 
 func saveAptJob(j *aptJob) {
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.Marshal(j); err == nil {
-		_ = os.WriteFile(aptJobFile(), b, 0600)
-	}
+	_ = saveJSON(aptJobFile(), j)
 }
 
 func clearAptJob() { _ = os.Remove(aptJobFile()) }
@@ -254,10 +251,7 @@ func resumeAptJob() {
 func sideJobPath() string { return filepath.Join("data", "side-job.json") }
 
 func saveSideJob(j *aptJob) {
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.Marshal(j); err == nil {
-		_ = os.WriteFile(sideJobPath(), b, 0600)
-	}
+	_ = saveJSON(sideJobPath(), j)
 }
 
 func clearSideJob() { _ = os.Remove(sideJobPath()) }

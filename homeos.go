@@ -19,7 +19,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -53,16 +52,14 @@ func loadHomeosLocked() {
 		return
 	}
 	hlInit = true
-	if b, err := os.ReadFile(homeosFile()); err == nil {
-		_ = json.Unmarshal(b, &hl)
+	var saved homeosLink
+	if loadJSON(homeosFile(), &saved) {
+		hl = saved
 	}
 }
 
 func saveHomeosLocked() {
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.MarshalIndent(hl, "", "  "); err == nil {
-		_ = os.WriteFile(homeosFile(), b, 0600)
-	}
+	_ = saveJSON(homeosFile(), hl)
 }
 
 // clearHomeosLink drops the link code. A password change calls this so a
@@ -156,20 +153,18 @@ func handleHomeosSSO(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/login"+q, http.StatusFound)
 	}
-	rateMu.Lock()
-	locked := false
-	if att, ok := attempts[ip]; ok && time.Now().Before(att.LockedEnd) {
-		locked = true
-	}
-	rateMu.Unlock()
-	if locked {
+	// Counted apart from the sign-in page: this is a plain link, so any web page
+	// could load it with bad tickets and lock its visitor out.
+	g, _ := beginGuess("ticket", ip)
+	if g == nil || authUnusable() {
 		fail()
 		return
 	}
+	defer g.release()
 	err := verifyTicket(r.URL.Query().Get("ticket"), time.Now())
 	if err != nil {
 		if errors.Is(err, errBadSignature) {
-			recordAuthFail(ip)
+			g.fail()
 		}
 		addLog("Sign-in from Home OS refused: " + err.Error())
 		audit("", "homeos_sso_failed", err.Error(), ip)

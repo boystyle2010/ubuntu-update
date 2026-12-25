@@ -54,6 +54,11 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "REPO_LOWER=$REPO_LOWER" >> "$GITHUB_ENV"
 
+      - name: Go vet & tests with the race detector
+        run: |
+          go vet ./...
+          go test -race ./...
+
       - name: Check + update base images (golang, ubuntu, Go)
         run: |
           go run scripts/check-base-images.go --update

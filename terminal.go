@@ -69,8 +69,8 @@ func loadTermConfig() termConfig {
 	termCfgMu.Lock()
 	defer termCfgMu.Unlock()
 	var c termConfig
-	if b, err := os.ReadFile(termConfigFile()); err == nil {
-		_ = json.Unmarshal(b, &c)
+	if !loadJSON(termConfigFile(), &c) {
+		return termConfig{} // off
 	}
 	return c
 }
@@ -78,10 +78,7 @@ func loadTermConfig() termConfig {
 func saveTermConfig(c termConfig) {
 	termCfgMu.Lock()
 	defer termCfgMu.Unlock()
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.Marshal(c); err == nil {
-		_ = os.WriteFile(termConfigFile(), b, 0600)
-	}
+	_ = saveJSON(termConfigFile(), c)
 }
 
 // --- PTY (Linux, no cgo) ---

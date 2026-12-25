@@ -92,7 +92,7 @@ function updateSaveBar() {
         <span class="truncate text-right"><span class="faint line-through">${esc(valueLabel(k, current.settings[k]))}</span> → <b class="accent-text">${esc(valueLabel(k, draft[k]))}</b></span></div>`).join('')}</div>` : ''}
     <div class="flex items-center justify-between gap-2">
       <button onclick="showChanges=!showChanges;updateSaveBar()" class="flex min-w-0 items-center gap-2 text-left">
-        <span class="flex h-6 min-w-[24px] items-center justify-center rounded-full px-1.5 text-[.72rem] font-bold text-white" style="background:var(--accent)">${keys.length}</span>
+        <span class="flex h-6 min-w-[24px] items-center justify-center r-chip px-1.5 text-[.72rem] font-bold text-white" style="background:var(--accent)">${keys.length}</span>
         <span class="truncate text-[.84rem] font-semibold underline decoration-dotted underline-offset-4">${esc(label)}</span>
       </button>
       <div class="flex shrink-0 items-center gap-1.5">
@@ -135,7 +135,9 @@ async function saveSettings() {
 function openSettings(page) {
   if (!isSettingsOpen()) draft = JSON.parse(JSON.stringify(current.settings));
   settingsPage = page || 'main';
-  document.getElementById('settingsOverlay').classList.add('open');
+  const ov = document.getElementById('settingsOverlay');
+  ov.classList.remove('closing');
+  ov.classList.add('open');
   document.body.style.overflow = 'hidden';
   enterPage(settingsPage);
 }
@@ -153,7 +155,9 @@ async function closeSettings() {
     if (!ok) return;
   }
   stopCleanerPoll();
-  document.getElementById('settingsOverlay').classList.remove('open');
+  const ov = document.getElementById('settingsOverlay');
+  if (isSettingsOpen()) fadeOut(ov, () => ov.classList.remove('closing'));
+  ov.classList.remove('open');
   document.body.style.overflow = '';
   settingsPage = 'main';
   draft = JSON.parse(JSON.stringify(current.settings));
@@ -195,12 +199,18 @@ function renderHead() {
   }
 }
 
+const LIVE_PAGES = ['cleaner', 'about'];
 function renderSettings() {
   const el = document.getElementById('settingsBody');
   if (!el) return;
   renderHead();
   const pages = { appearance: appearancePage, language: languagePage, general: generalPage, cleaner: cleanerPage, security: securityPage, about: aboutPage };
-  el.innerHTML = (pages[settingsPage] || EXTRA_PAGES[settingsPage] || mainPage)();
+  const html = (pages[settingsPage] || EXTRA_PAGES[settingsPage] || mainPage)();
+  // Pages that redraw by themselves while something runs keep their spinners and
+  // bars. Pages with text fields are rebuilt, which also clears typed passwords.
+  if (LIVE_PAGES.includes(settingsPage) && el._page === settingsPage) setHtml(el, html);
+  else { el.innerHTML = html; el._html = html; }
+  el._page = settingsPage;
   if (settingsPage === 'security') mountOtpInputs();
   updateSaveBar();
 }
@@ -278,7 +288,7 @@ function appearancePage() {
     <div class="relative overflow-hidden r-card p-3.5" style="background:var(--wp);box-shadow:inset 0 0 0 1px var(--divider)">
       <div class="glass p-3.5">
         <div class="flex items-center gap-3">
-          <img src="/icons/icon-192.png" alt="" class="r-icon h-11 w-11 shrink-0 shadow-md">
+          <img src="/icons/icon-512-maskable.png" alt="" class="r-icon h-11 w-11 shrink-0 shadow-md">
           <div class="min-w-0 flex-1"><b class="block truncate text-[.95rem]">Ubuntu Update</b>
             <small class="muted block text-[.74rem]">${(current.packages || []).length} ${esc(t('packages'))} · ${esc(t('security_badge'))} ${current.security_count || 0}</small></div>
           <span class="badge b-accent">HOST</span>
@@ -513,7 +523,7 @@ function aboutPage() {
   const isPwa = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return `
     <div class="glass mt-2 p-5 text-center">
-      <img src="/icons/icon-512-maskable.png" alt="" class="r-icon mx-auto h-20 w-20 shadow-xl" style="border-radius:max(var(--r-icon),22%)">
+      <img src="/icons/icon-512-maskable.png" alt="" class="brand-icon mx-auto h-20 w-20 shadow-xl">
       <h3 class="mt-3 text-[1.25rem] font-bold">Ubuntu Update</h3>
       <p class="muted mx-auto mt-1 max-w-xs text-[.8rem] leading-relaxed">${esc(t('about_desc'))}</p>
       <div class="mt-3 flex flex-wrap justify-center gap-1.5">
@@ -801,12 +811,12 @@ function securityPage() {
     ${!authOn ? `<div class="glass mt-2 flex gap-3 p-3.5"><span class="app-tile t-red">${DLG_ICONS.warn}</span><p class="text-[.8rem] leading-snug"><b>${esc(t('pw_none_title'))}</b><br><span class="muted">${esc(t('pw_none_text'))}</span></p></div>` : ''}
     ${current.default_password ? `<div class="glass mt-2 flex gap-3 p-3.5"><span class="app-tile t-red">${DLG_ICONS.warn}</span><p class="text-[.8rem] leading-snug"><b>${esc(t('pw_default_title'))}</b><br><span class="muted">${esc(t('pw_default_text'))}</span></p></div>` : ''}
 
-    <p class="group-label">${esc(t('cred_section'))}</p>
+    ${authOn ? `<p class="group-label">${esc(t('cred_section'))}</p>
     <div class="glass space-y-3 p-4">
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('new_user'))}</span>
         <input id="secNewUser" type="text" value="${esc(secState.username)}" class="field" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-      ${authOn ? `<label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('cur_pass'))}</span>
-        <input id="secCurPass" type="password" autocomplete="current-password" class="field" placeholder="••••••••"></label>` : ''}
+      <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('cur_pass'))}</span>
+        <input id="secCurPass" type="password" autocomplete="current-password" class="field" placeholder="••••••••"></label>
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('new_pass'))}</span>
         <input id="secNewPass" type="password" autocomplete="new-password" class="field" placeholder="${esc(t('new_pass_ph'))}" oninput="pwStrength(this.value)"></label>
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('new_pass2'))}</span>
@@ -814,7 +824,7 @@ function securityPage() {
       <div><div class="bar !h-1.5"><i id="pwBar" style="width:0%"></i></div><p id="pwHint" class="faint mt-1 text-[.7rem]">${esc(t('pw_rules'))}</p></div>
       <button onclick="saveCredentialsUI()" ${secState.busy ? 'disabled' : ''} class="btn btn-accent w-full py-3 text-[.86rem]">${esc(t('update_cred'))}</button>
       <p class="faint text-[.7rem] leading-relaxed">${esc(t('cred_note'))}</p>
-    </div>
+    </div>` : ''}
 
     <p class="group-label"><span>${esc(t('otp_section'))}</span><span class="badge ${secState.totp_enabled ? 'b-ok' : 'b-gray'}">${esc(secState.totp_enabled ? t('otp_on') : t('otp_off'))}</span></p>
     <div class="glass space-y-3.5 p-4">
@@ -872,11 +882,10 @@ async function saveCredentialsUI() {
   if (!userChanged && !newPass) { showToast(t('nothing_changed')); return; }
   if (newPass && newPass.length < 8) { showToast(t('err_weak_pass')); return; }
   if (newPass !== newPass2) { showToast(t('err_pass_mismatch')); return; }
-  if (current.auth_enabled !== false && !curPass) { showToast(t('err_need_cur_pass')); return; }
+  if (!curPass) { showToast(t('err_need_cur_pass')); return; }
   const will = [];
   if (userChanged) will.push(tf('will_rename', { from: secState.username, to: newUser }));
   if (newPass) will.push(t('will_new_pass'), t('will_signout_others'));
-  if (current.auth_enabled === false && newPass) will.push(t('will_enable_login'));
   const ok = await uiConfirm({
     icon: 'lock', tone: 'warn',
     title: newPass ? t('confirm_pass_title') : t('confirm_user_title'),
@@ -895,8 +904,8 @@ async function saveCredentialsUI() {
       showToast(t('cred_saved'));
       await refresh();
     } else {
-      const map = { wrong_password: t('err_wrong_pass'), invalid_username: t('err_invalid_user'), weak_password: t('err_weak_pass'), locked: tf('err_locked', { s: d.retry_after || 300 }) };
-      showToast(map[d.error] || t('save_failed'));
+      const map = { invalid_username: t('err_invalid_user'), weak_password: t('err_weak_pass') };
+      if (map[d.error]) showToast(map[d.error]); else toastAuth(d);
     }
   } finally {
     secState.busy = false;
@@ -934,7 +943,10 @@ async function confirmOTPEnableUI() {
       showToast(t('otp_enabled_toast'));
       renderSettings();
       if (d.backup_codes) showBackupCodes(d.backup_codes);
-    } else { otpEnable.error(); showToast(t('otp_invalid')); }
+    } else {
+      if (d.error === 'invalid_otp') otpEnable.error();
+      toastAuth(d);
+    }
   } finally { _otpBusy = false; }
 }
 
@@ -953,6 +965,6 @@ async function disableOTPUI() {
   if (r.ok && d.ok) { secState.totp_enabled = false; showToast(t('otp_disabled_toast')); renderSettings(); }
   else {
     if (d.error === 'invalid_otp' && otpDisable) otpDisable.error();
-    showToast(d.error === 'wrong_password' ? t('err_wrong_pass') : d.error === 'locked' ? tf('err_locked', { s: d.retry_after || 300 }) : t('otp_invalid'));
+    toastAuth(d);
   }
 }

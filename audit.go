@@ -4,9 +4,7 @@ package main
 // Kept in data/audit.json (newest first, at most 500 entries).
 
 import (
-	"encoding/json"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -35,8 +33,9 @@ func loadAuditLocked() {
 		return
 	}
 	auditLoaded = true
-	if b, err := os.ReadFile(auditFile()); err == nil {
-		_ = json.Unmarshal(b, &auditLog)
+	var saved []AuditEntry
+	if loadJSON(auditFile(), &saved) {
+		auditLog = saved
 	}
 	if auditLog == nil {
 		auditLog = []AuditEntry{}
@@ -56,10 +55,7 @@ func audit(user, action, target, ip string) {
 	if len(auditLog) > 500 {
 		auditLog = auditLog[:500]
 	}
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.Marshal(auditLog); err == nil {
-		_ = os.WriteFile(auditFile(), b, 0600)
-	}
+	_ = saveJSON(auditFile(), auditLog)
 }
 
 // sessionUser is the signed-in user of the request ("token:<name>" for API

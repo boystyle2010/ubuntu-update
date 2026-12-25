@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
+var sourceDir string // the templates live here; tests run in a temporary folder
+
 func TestMain(m *testing.M) {
+	sourceDir, _ = os.Getwd()
 	dir, _ := os.MkdirTemp("", "uu-test")
 	_ = os.Chdir(dir)
 	os.Exit(m.Run())
@@ -191,9 +194,10 @@ func TestHomeosTicket(t *testing.T) {
 
 func TestBackupCodes(t *testing.T) {
 	credMu.Lock()
-	creds = authConfig{Username: "admin", PasswordHash: "x", TOTPEnabled: true}
-	codes := newBackupCodesLocked()
+	codes, hashes := newBackupCodes()
+	creds = authConfig{Username: "admin", PasswordHash: "x", TOTPEnabled: true, BackupCodes: hashes}
 	credMu.Unlock()
+	useBackupCode := func(code string) bool { ok, backup := useSecondFactor(code); return ok && backup }
 	if len(codes) != 10 || len(codes[0]) != 9 {
 		t.Fatalf("codes %v", codes)
 	}

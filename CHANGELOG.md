@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- **Security:** A damaged `data/auth.json` now blocks every request. It used to switch sign-in off or bring the public sample password back, so a visitor could set a new password and open the terminal. The sign-in page explains how to recover: restore the file, or start with `RESET_AUTH=1` and a new `UPDATE_GUI_PASSWORD`. A file without a password hash counts as damaged.
+- **Security:** The first password comes from `UPDATE_GUI_PASSWORD` only. While no password is set, the web page can no longer choose one.
+- **Security:** Sign-in, current-password and 2FA attempts are counted before they are checked. 24 attempts sent together used to be checked all at once; now at most 5 are, and the address is locked. The same code sent twice at once signs in once, and only a few password checks run at the same time.
+- **Security:** Wrong API tokens are limited too, on their own counter. A dashboard with an old token no longer locks the sign-in page for its address.
+- **Security:** Stored password hashes with an empty or short key, or an odd iteration count, are refused. An empty key used to match every password.
+- **Fixed:** Files in `data/` are replaced in one step, so a power cut or a killed container leaves the old file or the new one, never half of one. A damaged file other than `auth.json` is kept as `<name>.corrupt`.
+- **Fixed:** A refused or failed change of username, password or 2FA leaves the account as it was. The username used to change even when the new password was refused.
+- **Fixed:** The update panel no longer restarts its spinner every second. The bar slides without stopping, also while the percent stands still, and keyboard focus stays where it is. Dashboard, reboot and cleanup animations keep running too.
+- **Fixed:** Dialogs and Settings fade out when closed. Escape closes only the dialog on top, and also the update and reboot panels. Enter on Cancel cancels.
+- **Fixed:** Terminal keys, command chips, code blocks, error boxes, notices, logos and the sign-in page follow the corner style from Settings.
+- **Changed:** Build and release run `go test -race`.
+
 ## 0.8.25
 _Released: 2026-12-23_
 

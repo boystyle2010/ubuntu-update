@@ -58,3 +58,31 @@ Rà soát sau v0.7.4 — đã code xong, chưa phát hành:
 7. ~~Image runtime Ubuntu 26.04 LTS, Node 24 cho bước build CSS; `check-base-images.go` theo dòng LTS hiện tại và báo (không tự đổi) khi có Go minor / Ubuntu LTS mới hơn.~~
 
 Cần thử trên máy thật: build image Ubuntu 26.04 (CI, amd64 + arm64), cập nhật khi unattended-upgrades đang chạy (thấy dòng "đang dùng apt"), máy có gói phased (Ubuntu desktop / 24.04 thường có).
+
+## Sửa lỗi sau đợt kiểm tra v0.8.25 (chủ repo chốt thứ tự 2026-12-25)
+
+### Đợt 1 — đăng nhập và ghi tệp (đã code, chưa phát hành)
+1. ~~`auth.json` hỏng → từ chối mọi truy cập (`readAuthFile`, `authBroken`); không đặt được mật khẩu đầu tiên từ web (`checkCurrentPassword` → `auth_off`).~~
+2. ~~Ghi nguyên tử cho mọi tệp trong `data/` (`store.go`: `saveFile`, `saveJSON`, `loadJSON`); `changeAuth` sửa trên bản sao, ghi xong mới đổi bộ nhớ.~~
+3. ~~Giữ chỗ trước khi kiểm tra (`guess.go`: `beginGuess`): đăng nhập, mật khẩu hiện tại, 2FA; token API và vé Home OS đếm riêng.~~
+4. ~~`parsePasswordHash` chặn hash rỗng / lạ.~~
+5. ~~`go test -race` trong `build.yml` và `release.yml`. Test hồi quy: `auth_guard_test.go`.~~
+6. ~~Giao diện: kiểu bo góc, popup, chuyển động (`setHtml` chỉ sửa phần khác, `closeOverlay` đóng có hiệu ứng).~~
+
+### Đợt 2 — quyền trong phiên
+- Hỏi lại mật khẩu: bật 2FA, lưu / xoá / gửi thử kênh thông báo, Web Push, xoá token, bật / xoá liên kết Home OS; trong Cài đặt chỉ hỏi khi đổi lịch, snapshot, danh sách loại trừ (không hỏi khi đổi giao diện).
+- Giới hạn phiên đăng nhập bằng vé Home OS (`Via=homeos`).
+- Phiên Terminal thuộc về phiên đăng nhập đã mở nó; không lưu mật khẩu sudo vào lịch sử gợi ý.
+
+### Đợt 3 — lệnh trên host
+- Giới hạn thời gian cho lệnh host, dòng quá dài không làm treo.
+- Khởi động lại được trong lúc đang dọn rác: trình dọn rác không đặt `state.Updating` (`main.go` handler reboot, `schedule.go`).
+- Kho apt chết vẫn báo "đã mới nhất": `apt-get update` trả 0; thêm `APT::Update::Error-Mode=any` (trả 100).
+- Mã thoát không phải số bị coi là thành công (`hostjob.go`, bỏ qua lỗi `Atoi`).
+- Lộ token Telegram / URL webhook trong lỗi; chuyển hướng mang theo khoá Gotify.
+
+### Đợt 4 — còn lại
+- Kiểm tra nội dung tệp job (`apt-job.json`), các mục nhẹ của báo cáo.
+- Lưu kênh thông báo có thể ghi đè kênh khác nếu có lệnh xoá xen giữa (`notify.go`, con trỏ `old` giữ sau khi mở khoá).
+- `data/reboot-since` cũ không bao giờ được xoá (`rebootSinceUnix` chỉ chạy khi cần khởi động lại).
+- Gói i386 hiện hai lần cùng tên (`libc6`) và bị đếm hai lần, cả số bản vá bảo mật.

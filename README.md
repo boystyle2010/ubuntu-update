@@ -69,9 +69,17 @@ go run .
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `UPDATE_GUI_USERNAME` | `admin` | Login username for the `/login` page |
-| `UPDATE_GUI_PASSWORD` | *(empty)* | Login password (**required for production**) |
+| `UPDATE_GUI_PASSWORD` | *(empty)* | First login password (**required for production**). It cannot be set from the web page. Once `data/auth.json` exists, change the password in Settings |
+| `RESET_AUTH` | *(empty)* | `1` replaces the account with `UPDATE_GUI_USERNAME` / `UPDATE_GUI_PASSWORD` on start and turns 2FA off. Remove it afterwards |
 | `HOST_MODE` | `1` | Set to `1` to run APT on the host via `nsenter` |
 | `TRUSTED_PROXIES` | *(empty)* | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` headers are trusted (e.g. `172.17.0.1,10.0.0.0/8`) |
+
+### Locked out or damaged `data/auth.json`
+
+If `data/auth.json` cannot be read, the app refuses every request instead of opening without a password. Restore the file from a backup and restart, or:
+
+1. Set `RESET_AUTH=1` and `UPDATE_GUI_PASSWORD` to a new password, then run `docker compose up -d`.
+2. Sign in, remove `RESET_AUTH` and run `docker compose up -d` again. Turn 2FA back on if you used it.
 
 ## Read-only API
 
