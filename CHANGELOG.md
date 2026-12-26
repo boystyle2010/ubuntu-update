@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## 0.8.26
+_Released: 2026-12-26_
+
+### 📦 Component & Version Matrix
+- **Docker Image Release:** Bumped from `v0.8.25` ➡️ **`v0.8.26`**
+- **Supported Architectures:** `linux/amd64` & `linux/arm64` *(Multi-Arch GHCR Manifest)*
+- **Go Toolchain:** `go 1.27.5` *(static binary, build image `golang:1.27.5-bookworm`)*
+- **Ubuntu Runtime:** `ubuntu:26.04`
+- **Go Modules:** none *(standard library only)*
+
+### 🔐 Package Integrity (GHCR Multi-Arch)
+- **Image Tag:** `ghcr.io/boystyle2010/ubuntu-update:v0.8.26` (`sha256:pending`)
+- **Latest Tag:** `ghcr.io/boystyle2010/ubuntu-update:latest`
+
+### 🚀 What's Changed
 - **Security:** A damaged `data/auth.json` now blocks every request. It used to switch sign-in off or bring the public sample password back, so a visitor could set a new password and open the terminal. The sign-in page explains how to recover: restore the file, or start with `RESET_AUTH=1` and a new `UPDATE_GUI_PASSWORD`. A file without a password hash counts as damaged.
 - **Security:** The first password comes from `UPDATE_GUI_PASSWORD` only. While no password is set, the web page can no longer choose one.
 - **Security:** Sign-in, current-password and 2FA attempts are counted before they are checked. 24 attempts sent together used to be checked all at once; now at most 5 are, and the address is locked. The same code sent twice at once signs in once, and only a few password checks run at the same time.
