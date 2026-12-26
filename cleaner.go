@@ -418,6 +418,25 @@ func handleCleanerRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "started": true})
 }
 
+// recordCleaning ends a clean-up that went on while the app was restarted. Only
+// the item that was running is known; the others were not started.
+func recordCleaning(id string, rc int) {
+	res := "ok"
+	jobMu.Lock()
+	if rc == 0 {
+		job.Done = []string{id}
+	} else {
+		job.Failed = []string{id}
+		res = "failed"
+	}
+	job.Running, job.Step = false, "done"
+	job.Freed = "—" // nobody measured the disk before it
+	job.FinishedAt = time.Now().Format("15:04:05")
+	jobMu.Unlock()
+	addHistory("cleanup", "—", res, []string{id})
+	saveState()
+}
+
 // runCleanerJob cleans ids. rep is the scan the user has seen.
 func runCleanerJob(ids []string, rep *CleanerReport) {
 	shown := map[string][]string{}

@@ -202,6 +202,12 @@ func finishSideJob(kind, history string, cmd []string) {
 	aptMu.Lock()
 	rc := runHostSurviving(sideTimeout, cmd, strings.Join(cmd, " "))
 	aptMu.Unlock()
+	recordSideJob(kind, history, rc)
+}
+
+// recordSideJob records how a side job ended, also one that was reattached.
+// Without a result the panel showed "failed" for a job that had worked.
+func recordSideJob(kind, history string, rc int) {
 	outcome := ""
 	if rc == 0 && kind == "livepatch_refresh" {
 		outcome = classifyRefreshOutput(recentLogText())
