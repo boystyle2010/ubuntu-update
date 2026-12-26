@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,6 +29,7 @@ type JunkItem struct {
 	Count   int      `json:"count,omitempty"`
 	Details []string `json:"details,omitempty"` // e.g. packages autoremove would remove
 	Risk    string   `json:"risk"`              // safe | review
+	names   []string // everything found (Details is shortened): only this may be removed
 }
 
 type CleanerReport struct {
@@ -48,6 +50,7 @@ type cleanerJob struct {
 	StepTotal  int            `json:"step_total"`
 	Done       []string       `json:"done"`
 	Failed     []string       `json:"failed"`
+	Changed    []string       `json:"changed,omitempty"` // not run: more to remove than the scan showed
 	FreedBytes int64          `json:"freed_bytes"`
 	Freed      string         `json:"freed"`
 	StartedAt  string         `json:"started_at"`
@@ -130,8 +133,9 @@ func sumShellBytes(shScript string) int64 {
 var freedRe = regexp.MustCompile(`After this operation,\s*([0-9.,]+)\s*([kMG]?B)\s*disk space will be freed`)
 var remvRe = regexp.MustCompile(`^Remv (\S+)`)
 
-func scanAutoremove() (int64, int, []string) {
-	out, _ := combinedFor(queryTimeout, []string{"env", "LANG=C", "apt-get", "--dry-run", "-o", "Debug::NoLocking=1", "autoremove"})
+// scanAutoremove lists what "apt-get autoremove" would remove.
+func scanAutoremove() (int64, []string, error) {
+	out, err := combinedFor(queryTimeout, []string{"env", "LANG=C", "apt-get", "--dry-run", "-o", "Debug::NoLocking=1", "autoremove"})
 	text := string(out)
 
 	var names []string
@@ -155,11 +159,18 @@ func scanAutoremove() (int64, int, []string) {
 			bytes = int64(val)
 		}
 	}
-	count := len(names)
-	if len(names) > 40 {
-		names = append(names[:40], fmt.Sprintf("… +%d", count-40))
+	return bytes, names, err
+}
+
+// unseen returns the entries of now that the scan did not show.
+func unseen(now, shown []string) []string {
+	var out []string
+	for _, n := range now {
+		if !slices.Contains(shown, n) {
+			out = append(out, n)
+		}
 	}
-	return bytes, count, names
+	return out
 }
 
 type snapRev struct{ Name, Rev string }
@@ -187,20 +198,23 @@ func disabledSnaps() []snapRev {
 	return revs
 }
 
-func scanSnaps() (int64, int, []string) {
+func (r snapRev) key() string { return r.Name + " " + r.Rev }
+
+func scanSnaps() (int64, []string, []string) {
 	revs := disabledSnaps()
 	if len(revs) == 0 {
-		return 0, 0, nil
+		return 0, nil, nil
 	}
 	var total int64
-	var details []string
+	var details, names []string
 	for _, r := range revs {
 		// Names / revisions are validated above, so this path is safe to quote.
 		sz := sumShellBytes(fmt.Sprintf(`stat -c %%s '/var/lib/snapd/snaps/%s_%s.snap' 2>/dev/null || echo 0`, r.Name, r.Rev))
 		total += sz
+		names = append(names, r.key())
 		details = append(details, fmt.Sprintf("%s (rev %s) · %s", r.Name, r.Rev, formatBytes(sz)))
 	}
-	return total, len(revs), details
+	return total, details, names
 }
 
 func scanCleaner() CleanerReport {
@@ -210,8 +224,8 @@ func scanCleaner() CleanerReport {
 		aptCache, journal, oldLogs   int64
 		tmp, crash                   int64
 		autoBytes, snapBytes         int64
-		autoCount, snapCount, crashN int
-		autoNames, snapNames         []string
+		crashN                       int
+		autoNames, snapInfo, snapAll []string
 	)
 	run := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
 
@@ -221,7 +235,7 @@ func scanCleaner() CleanerReport {
 		aptCache = sumShellBytes(`find /var/cache/apt/archives -maxdepth 2 -type f -name '*.deb' -printf "%s\n" 2>/dev/null | awk '{s+=$1} END {print s+0}'`)
 	})
 	// 2. Unused APT packages (autoremove)
-	run(func() { autoBytes, autoCount, autoNames = scanAutoremove() })
+	run(func() { autoBytes, autoNames, _ = scanAutoremove() })
 	// 3. Systemd journal (reclaimable above 50 MB)
 	run(func() {
 		total := sumShellBytes(`du -sb /var/log/journal /run/log/journal 2>/dev/null | awk '{s+=$1} END {print s+0}'`)
@@ -232,7 +246,7 @@ func scanCleaner() CleanerReport {
 	})
 	// 4. Old rotated logs (*.gz, *.old, *.1)
 	run(func() {
-		oldLogs = sumShellBytes(`find /var/log -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -printf "%s\n" 2>/dev/null | awk '{s+=$1} END {print s+0}'`)
+		oldLogs = sumShellBytes(`find /var/log -xdev -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -printf "%s\n" 2>/dev/null | awk '{s+=$1} END {print s+0}'`)
 	})
 	// 5. Temporary files older than 3 days
 	run(func() {
@@ -248,17 +262,21 @@ func scanCleaner() CleanerReport {
 		}
 	})
 	// 7. Old (disabled) snap revisions
-	run(func() { snapBytes, snapCount, snapNames = scanSnaps() })
+	run(func() { snapBytes, snapInfo, snapAll = scanSnaps() })
 	wg.Wait()
 
+	autoInfo := autoNames
+	if len(autoInfo) > 40 {
+		autoInfo = append(slices.Clone(autoNames[:40]), fmt.Sprintf("… +%d", len(autoNames)-40))
+	}
 	items := []JunkItem{
 		{ID: "apt_cache", Bytes: aptCache, Risk: "safe"},
-		{ID: "apt_autoremove", Bytes: autoBytes, Count: autoCount, Details: autoNames, Risk: "review"},
+		{ID: "apt_autoremove", Bytes: autoBytes, Count: len(autoNames), Details: autoInfo, names: autoNames, Risk: "review"},
 		{ID: "journal", Bytes: journal, Risk: "safe"},
 		{ID: "old_logs", Bytes: oldLogs, Risk: "review"},
 		{ID: "tmp_files", Bytes: tmp, Risk: "review"},
 		{ID: "crash_reports", Bytes: crash, Count: crashN, Risk: "safe"},
-		{ID: "snap_old", Bytes: snapBytes, Count: snapCount, Details: snapNames, Risk: "safe"},
+		{ID: "snap_old", Bytes: snapBytes, Count: len(snapAll), Details: snapInfo, names: snapAll, Risk: "safe"},
 	}
 	var total int64
 	for i := range items {
@@ -274,16 +292,29 @@ func scanCleaner() CleanerReport {
 	}
 }
 
-func cleanItem(id string) int {
+// errChanged: there is more to remove than the scan showed.
+const errChanged = -2
+
+// cleanItem cleans one item. shown is what the scan listed for it.
+func cleanItem(id string, shown []string) int {
 	switch id {
 	case "apt_cache":
 		return runHostSurviving(jobTimeout, []string{"apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "clean"}, "apt-get clean")
 	case "apt_autoremove":
+		_, now, err := scanAutoremove()
+		if err != nil {
+			addLog("Unused packages: the list could not be read again, nothing removed.")
+			return 1
+		}
+		if more := unseen(now, shown); len(more) > 0 {
+			addLog("Unused packages: not removed, because these were not in the scan: " + shortList(more, 20))
+			return errChanged
+		}
 		return runHostSurviving(jobTimeout, []string{"env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=" + aptLockWait, "autoremove", "--purge", "-y"}, "apt-get autoremove --purge")
 	case "journal":
 		return runHostSurviving(sideTimeout, []string{"journalctl", "--vacuum-size=50M"}, "journalctl --vacuum-size=50M")
 	case "old_logs":
-		return runHostSurviving(sideTimeout, []string{"sh", "-c", `find /var/log -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -delete`}, "find /var/log … -delete")
+		return runHostSurviving(sideTimeout, []string{"sh", "-c", `find /var/log -xdev -type f \( -name "*.gz" -o -name "*.old" -o -name "*.[0-9]" \) -delete`}, "find /var/log … -delete")
 	case "tmp_files":
 		return runHostSurviving(sideTimeout, []string{"sh", "-c", `find /tmp /var/tmp -xdev -type f -mtime +3 -delete`}, "find /tmp /var/tmp … -delete")
 	case "crash_reports":
@@ -291,6 +322,9 @@ func cleanItem(id string) int {
 	case "snap_old":
 		rc := 0
 		for _, r := range disabledSnaps() {
+			if !slices.Contains(shown, r.key()) {
+				continue
+			}
 			if c := runHostSurviving(sideTimeout, []string{"snap", "remove", r.Name, "--revision=" + r.Rev}, "snap remove "+r.Name+" --revision="+r.Rev); c != 0 {
 				rc = c
 			}
@@ -301,7 +335,7 @@ func cleanItem(id string) int {
 }
 
 func handleCleanerScan(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -368,16 +402,30 @@ func handleCleanerRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": "busy"})
 		return
 	}
+	rep := lastReport
+	if rep == nil && (seen["apt_autoremove"] || seen["snap_old"]) {
+		jobMu.Unlock()
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"ok": false, "error": "scan_first"})
+		return
+	}
 	job = cleanerJob{Running: true, Step: "scan", StepTotal: len(ids), Done: []string{}, Failed: []string{},
 		StartedAt: time.Now().Format("15:04:05")}
 	jobMu.Unlock()
 
 	audit(sessionUser(r), "cleanup", strings.Join(ids, ", "), clientIP(r))
-	go runCleanerJob(ids)
+	go runCleanerJob(ids, rep)
 	writeJSON(w, map[string]any{"ok": true, "started": true})
 }
 
-func runCleanerJob(ids []string) {
+// runCleanerJob cleans ids. rep is the scan the user has seen.
+func runCleanerJob(ids []string, rep *CleanerReport) {
+	shown := map[string][]string{}
+	if rep != nil {
+		for _, it := range rep.Items {
+			shown[it.ID] = it.names
+		}
+	}
 	cleanerMu.Lock()
 	defer cleanerMu.Unlock()
 	addLog(fmt.Sprintf("Junk cleaner started (%s).", strings.Join(ids, ", ")))
@@ -388,12 +436,15 @@ func runCleanerJob(ids []string) {
 		jobMu.Lock()
 		job.Step, job.StepIndex = id, i+1
 		jobMu.Unlock()
-		rc := cleanItem(id)
+		rc := cleanItem(id, shown[id])
 		jobMu.Lock()
 		if rc == 0 {
 			job.Done = append(job.Done, id)
 		} else {
 			job.Failed = append(job.Failed, id)
+			if rc == errChanged {
+				job.Changed = append(job.Changed, id)
+			}
 		}
 		jobMu.Unlock()
 	}

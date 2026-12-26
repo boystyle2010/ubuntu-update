@@ -377,7 +377,7 @@ func originAllowed(have string, allowed []string) bool {
 	return false
 }
 
-var instLineRe = regexp.MustCompile(`^Inst\s+(\S+)\s+\[[^\]]*\]\s+\((.*)\[`)
+var instLineRe = regexp.MustCompile(`^Inst\s+(\S+)\s+\[[^\]]*\]\s+\(([^\[]*)\[`) // more [..] follow for libc6 + libc6:i386
 
 func parseInstOrigins(sim string) map[string]string {
 	out := map[string]string{}
@@ -415,7 +415,7 @@ func markHostSkip(pkgs []Package, sim string, auto HostAuto) {
 			pkgs[i].HostSkip = !originAllowed(oa, auto.Origins) && !patternAllows(oa, auto.Patterns)
 			continue
 		}
-		if restartsDocker(pkgs[i].Name) {
+		if restartsDocker(bareName(pkgs[i].Name)) {
 			pkgs[i].HostSkip = true
 			continue
 		}
@@ -478,16 +478,21 @@ func parseUULogTime(tail string) int64 {
 func rebootSinceUnix() int64 {
 	mtime, inode, ok := rebootFileStat()
 	if !ok {
-		_ = os.Remove("data/reboot-since")
+		clearRebootSince()
 		return 0
 	}
 	stored, storedInode := readRebootSince()
+	if up := readUptimeSecs(); up >= 0 && stored < time.Now().Unix()-up {
+		stored = 0 // from before the last boot: tmpfs hands out the same inodes again
+	}
 	since := pickRebootSince(mtime, inode, stored, storedInode)
 	if since != stored || inode != storedInode {
 		writeRebootSince(since, inode)
 	}
 	return since
 }
+
+func clearRebootSince() { _ = os.Remove("data/reboot-since") }
 
 func rebootFileStat() (int64, uint64, bool) {
 	out := strings.TrimSpace(runOutput([]string{"stat", "-c", "%Y %i", "/var/run/reboot-required"}))

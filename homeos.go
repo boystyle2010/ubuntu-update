@@ -87,36 +87,44 @@ func signTicket(code string, payload map[string]any) string {
 
 // verifyTicket checks a Home OS ticket. errBadSignature = possible guessing.
 func verifyTicket(ticket string, now time.Time) error {
+	_, err := readTicket(ticket, now)
+	return err
+}
+
+// readTicket also returns who is signed in at Home OS. This app has one
+// account, so the name is only recorded, not compared.
+func readTicket(ticket string, now time.Time) (string, error) {
 	hlMu.Lock()
 	loadHomeosLocked()
 	cfg := hl
 	hlMu.Unlock()
 	if !cfg.Enabled || cfg.Secret == "" {
-		return errors.New("sign-in from Home OS is off")
+		return "", errors.New("sign-in from Home OS is off")
 	}
 	parts := strings.Split(ticket, ".")
 	if len(ticket) > 2048 || len(parts) != 3 || parts[0] != "v1" {
-		return errBadSignature
+		return "", errBadSignature
 	}
 	m := hmac.New(sha256.New, []byte(cfg.Secret))
 	m.Write([]byte("v1." + parts[1]))
 	got, err1 := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[2], "="))
 	raw, err2 := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err1 != nil || err2 != nil || !hmac.Equal(m.Sum(nil), got) {
-		return errBadSignature
+		return "", errBadSignature
 	}
 	var d struct {
 		Iss   string `json:"iss"`
+		User  string `json:"user"`
 		Iat   int64  `json:"iat"`
 		Exp   int64  `json:"exp"`
 		Nonce string `json:"nonce"`
 	}
 	if json.Unmarshal(raw, &d) != nil || d.Iss != "homeos" {
-		return errors.New("wrong issuer")
+		return "", errors.New("wrong issuer")
 	}
 	n := now.Unix()
-	if d.Exp-d.Iat > ticketMaxLifetime || d.Iat > n+ticketSkew || n > d.Exp+ticketSkew || len(d.Nonce) < 16 || len(d.Nonce) > 128 {
-		return errors.New("ticket expired")
+	if d.Exp <= d.Iat || d.Exp-d.Iat > ticketMaxLifetime || d.Iat > n+ticketSkew || n > d.Exp+ticketSkew || len(d.Nonce) < 16 || len(d.Nonce) > 128 {
+		return "", errors.New("ticket expired")
 	}
 	hlMu.Lock()
 	defer hlMu.Unlock()
@@ -126,10 +134,10 @@ func verifyTicket(ticket string, now time.Time) error {
 		}
 	}
 	if _, used := nonces[d.Nonce]; used {
-		return errors.New("ticket already used")
+		return "", errors.New("ticket already used")
 	}
 	nonces[d.Nonce] = d.Exp + ticketSkew
-	return nil
+	return strings.ToValidUTF8(d.User[:min(len(d.User), 64)], ""), nil
 }
 
 // safeNext keeps the redirect inside Ubuntu Update (no other host, no API path).
@@ -161,7 +169,7 @@ func handleHomeosSSO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer g.release()
-	err := verifyTicket(r.URL.Query().Get("ticket"), time.Now())
+	hosUser, err := readTicket(r.URL.Query().Get("ticket"), time.Now())
 	if err != nil {
 		if errors.Is(err, errBadSignature) {
 			g.fail()
@@ -175,7 +183,7 @@ func handleHomeosSSO(w http.ResponseWriter, r *http.Request) {
 	user := creds.Username
 	credMu.Unlock()
 	createSession(w, r, user, false, "homeos")
-	audit(user, "login_homeos", "", ip)
+	audit(user, "login_homeos", hosUser, ip)
 	addLog("Signed in from Home OS (" + ip + ")")
 	http.Redirect(w, r, next, http.StatusFound)
 }

@@ -315,16 +315,17 @@ func upgradeNames(kind, target string) []string {
 	held := map[string]bool{}
 	for _, h := range state.Held {
 		held[h] = true
+		held[bareName(h)] = true // libc6:i386 held keeps libc6 back too
 	}
 	names := []string{}
 	for _, p := range state.Packages {
-		if held[p.Name] {
+		if held[p.Name] || held[bareName(p.Name)] {
 			continue // apt-get would refuse to change a held package
 		}
 		if p.Phased && !state.Settings.IncludePhased {
 			continue // Ubuntu holds this update back for now (phased rollout)
 		}
-		if (kind == "security" || kind == "auto") && restartsDocker(p.Name) {
+		if (kind == "security" || kind == "auto") && restartsDocker(bareName(p.Name)) {
 			continue // a Docker upgrade restarts the daemon and drops this app; do it by hand
 		}
 		if kind == "security" && !p.Security {
@@ -359,7 +360,7 @@ func dockerLeftOut(kind string) []string {
 	defer mu.Unlock()
 	var out []string
 	for _, p := range state.Packages {
-		if restartsDocker(p.Name) {
+		if restartsDocker(bareName(p.Name)) {
 			out = append(out, p.Name)
 		}
 	}

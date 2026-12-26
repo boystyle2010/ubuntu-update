@@ -29,9 +29,9 @@ var (
 	instAt    time.Time
 )
 
-func parseDpkgQuery(out string) []InstalledPkg {
+func parseDpkgQuery(out, native string) []InstalledPkg {
 	pkgs := []InstalledPkg{}
-	seen := map[string]bool{}
+	at := map[string]int{} // bare name -> index in pkgs
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(line, "\t")
 		if len(f) < 7 || !strings.HasPrefix(f[2], "ii") {
@@ -42,11 +42,19 @@ func parseDpkgQuery(out string) []InstalledPkg {
 		if len(p.Summary) > 160 {
 			p.Summary = p.Summary[:160]
 		}
-		// The same package for two architectures (multiarch) is listed once.
-		if seen[p.Name] {
+		// The same package for two architectures (multiarch) is listed once. One
+		// installed only for another architecture is named as apt needs it.
+		other := native != "" && p.Arch != native && p.Arch != "all"
+		if other {
+			p.Name += ":" + p.Arch
+		}
+		if i, ok := at[f[0]]; ok {
+			if !other {
+				pkgs[i] = p
+			}
 			continue
 		}
-		seen[p.Name] = true
+		at[f[0]] = len(pkgs)
 		pkgs = append(pkgs, p)
 	}
 	sort.Slice(pkgs, func(i, j int) bool { return pkgs[i].Name < pkgs[j].Name })
@@ -56,17 +64,22 @@ func parseDpkgQuery(out string) []InstalledPkg {
 func installedPackages(force bool) []InstalledPkg {
 	instMu.Lock()
 	defer instMu.Unlock()
-	if !force && instCache != nil && time.Since(instAt) < 2*time.Minute {
+	// A forced refresh is limited too: a read-only API token can ask for it.
+	keep := 2 * time.Minute
+	if force {
+		keep = 10 * time.Second
+	}
+	if instCache != nil && time.Since(instAt) < keep {
 		return instCache
 	}
 	out := runOutput([]string{"dpkg-query", "-W", "-f=${Package}\t${Version}\t${db:Status-Abbrev}\t${Installed-Size}\t${Section}\t${Architecture}\t${binary:Summary}\n"})
-	pkgs := parseDpkgQuery(out)
+	pkgs := parseDpkgQuery(out, hostArch())
 	auto := map[string]bool{}
 	for _, n := range strings.Split(runOutput([]string{"apt-mark", "showauto"}), "\n") {
 		auto[strings.SplitN(strings.TrimSpace(n), ":", 2)[0]] = true
 	}
 	for i := range pkgs {
-		pkgs[i].Auto = auto[pkgs[i].Name]
+		pkgs[i].Auto = auto[bareName(pkgs[i].Name)]
 	}
 	instCache, instAt = pkgs, time.Now()
 	return pkgs
@@ -154,6 +167,7 @@ func parseChangelog(text, installed string) ([]ChangelogEntry, []string) {
 var (
 	clMu    sync.Mutex
 	clCache = map[string]map[string]any{} // pkg|new version -> answer
+	clSlots = make(chan struct{}, 3)
 )
 
 // handleChangelog: GET /api/changelog/<pkg> — entries between the installed and the new version.
@@ -185,13 +199,16 @@ func handleChangelog(w http.ResponseWriter, r *http.Request) {
 	if p.New != "" {
 		target = pkg + "=" + p.New
 	}
-	raw, err := outputFor(25*time.Second, []string{"env", "LC_ALL=C", "apt-get", "changelog", "-qq", "--", target})
-	text := string(raw)
-	if len(text) > 2<<20 {
-		text = text[:2<<20]
+	select { // each one is a download on the host
+	case clSlots <- struct{}{}:
+		defer func() { <-clSlots }()
+	case <-r.Context().Done():
+		return
 	}
-	entries, cves := parseChangelog(text, p.Current)
-	if err != nil && len(entries) == 0 {
+	// head: apt prints the whole history, which can be many megabytes.
+	raw, _ := outputFor(25*time.Second, []string{"sh", "-c", `LC_ALL=C apt-get changelog -qq -- "$1" | head -c 2097152`, "sh", target})
+	entries, cves := parseChangelog(string(raw), p.Current)
+	if len(raw) == 0 {
 		w.WriteHeader(http.StatusBadGateway)
 		writeJSON(w, map[string]any{"ok": false, "error": "changelog_unavailable"})
 		return

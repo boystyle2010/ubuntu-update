@@ -1039,27 +1039,11 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	mu.Unlock()
 	refreshDefaultPasswordFlag()
 
-	// Revoke other sessions when password changes, keep current session alive.
 	// The Home OS link code is a full sign-in that would otherwise keep working.
-	if passChanged {
-		if clearHomeosLink() {
-			audit(finalUser, "homeos_code_clear", "password_change", clientIP(r))
-		}
-		curSID := sessionID(r)
-		sessMu.Lock()
-		for sid, s := range sessions {
-			if sid != curSID {
-				delete(sessions, sid)
-			} else {
-				s.Username = finalUser
-				sessions[sid] = s
-			}
-		}
-		clear(otpSessions) // half-finished sign-ins used the old password
-		sessMu.Unlock()
-		saveSessions()
-		closeOrphanTerminals()
+	if passChanged && clearHomeosLink() {
+		audit(finalUser, "homeos_code_clear", "password_change", clientIP(r))
 	}
+	endOtherSessions(r, finalUser)
 
 	addLog("Account credentials updated (PBKDF2-SHA256).")
 	if passChanged {
@@ -1068,6 +1052,24 @@ func handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		audit(finalUser, "username_change", "", clientIP(r))
 	}
 	writeJSON(w, map[string]any{"ok": true, "username": finalUser})
+}
+
+// endOtherSessions signs out everyone else after the way to sign in changed.
+func endOtherSessions(r *http.Request, user string) {
+	curSID := sessionID(r)
+	sessMu.Lock()
+	for sid, s := range sessions {
+		if sid != curSID {
+			delete(sessions, sid)
+		} else {
+			s.Username = user
+			sessions[sid] = s
+		}
+	}
+	clear(otpSessions) // half-finished sign-ins used the old credentials
+	sessMu.Unlock()
+	saveSessions()
+	closeOrphanTerminals()
 }
 
 func handleOTPSetup(w http.ResponseWriter, r *http.Request) {
@@ -1152,6 +1154,7 @@ func handleOTPEnable(w http.ResponseWriter, r *http.Request) {
 	pendingSetup = ""
 	credMu.Unlock()
 
+	endOtherSessions(r, sessionUser(r)) // they signed in without the code
 	addLog("2FA OTP enabled.")
 	audit(sessionUser(r), "otp_enable", "", clientIP(r))
 	writeJSON(w, map[string]any{"ok": true, "backup_codes": codes})

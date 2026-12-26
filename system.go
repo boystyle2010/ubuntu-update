@@ -121,7 +121,8 @@ func getSystemInfo() {
 		diskFree = fmt.Sprintf("%.1f GB", float64(diskBytes)/1e9)
 	}
 
-	rebootReq := runOutput([]string{"sh", "-c", "test -f /var/run/reboot-required && echo yes || echo no"}) == "yes"
+	rebootFlag := runOutput([]string{"sh", "-c", "test -f /var/run/reboot-required && echo yes || echo no"})
+	rebootReq := rebootFlag == "yes"
 
 	var rebootPkgs []string
 	if rebootReq {
@@ -135,6 +136,8 @@ func getSystemInfo() {
 	var rebootSince int64
 	if rebootReq {
 		rebootSince = rebootSinceUnix()
+	} else if rebootFlag == "no" { // not when the host gave no answer
+		clearRebootSince()
 	}
 	auto := collectHostAuto()
 

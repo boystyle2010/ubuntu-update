@@ -82,8 +82,15 @@ Cần thử trên máy thật: build image Ubuntu 26.04 (CI, amd64 + arm64), c�
 4. ~~Mã thoát lạ là thất bại (`parseRC`); `systemd-run` trả lời chậm không chạy lệnh hai lần (`unitStarted`).~~
 5. ~~Lỗi gửi thông báo không chứa địa chỉ / token (`hideSecrets`), xoá dòng lộ trong log đã lưu; chuyển hướng chỉ theo trong cùng máy chủ (`notifyClient`). Test hồi quy: `host_guard_test.go`.~~
 
-### Đợt 4 — còn lại
-- Kiểm tra nội dung tệp job (`apt-job.json`), các mục nhẹ của báo cáo.
-- Lưu kênh thông báo có thể ghi đè kênh khác nếu có lệnh xoá xen giữa (`notify.go`, con trỏ `old` giữ sau khi mở khoá).
-- `data/reboot-since` cũ không bao giờ được xoá (`rebootSinceUnix` chỉ chạy khi cần khởi động lại).
-- Gói i386 hiện hai lần cùng tên (`libc6`) và bị đếm hai lần, cả số bản vá bảo mật.
+### Đợt 4 — mục nhẹ của báo cáo (đã code, chưa phát hành)
+1. ~~Tệp job phải đúng tên unit, đường dẫn, loại việc và tên gói của app (`loadJob`, `valid`); cả hai tệp job cùng có thì làm lần lượt (`resumeJobs`); log job trên tmpfs trả lại phần đã đọc (`logKeep`).~~
+2. ~~Gói kiến trúc thứ hai: `libc6` gộp một mục, chỉ có i386 thì tên là `wine32:i386` (`parseUpgradable`, `parseDpkgQuery`); nguồn gói đọc đúng (`instLineRe`).~~
+3. ~~Kiểm tra hỏng thì không tự cài (`doCheck` trả về bool); thử lại sau 1 giờ (`checkDue`), theo lịch sau 30 phút (`schedRetry`).~~
+4. ~~Dọn rác chỉ gỡ đúng thứ đã quét (`unseen`, `errChanged`), `/var/log` có `-xdev`, quét bằng POST.~~
+5. ~~Số ảnh btrfs / zfs giữ lại (`Snapshot.Keep`, `pruneSnapshots`); mặc định giữ tất cả.~~
+6. ~~Kênh thông báo tìm lại theo mã khi ghi; gửi hỏng thì thử lại (`deliver`); Web Push gửi song song, kiểm tra khoá trước.~~
+7. ~~`data/reboot-since` xoá khi không cần khởi động lại, bỏ mốc trước lần khởi động gần nhất.~~
+8. ~~Đổi tên đăng nhập / bật 2FA đăng xuất phiên khác (`endOtherSessions`); đăng nhập hỏng tối đa 150 mục nhật ký (`trimFailed`); vé Home OS ghi tên người dùng.~~
+9. ~~Tên token có dấu nháy; Tailwind theo `package-lock.json`; CI kiểm tra `scripts/`. Test hồi quy: `item_guard_test.go`.~~
+
+Chưa làm: ghim GitHub Actions theo mã commit (đang theo thẻ chính `v5`, `v6`…).

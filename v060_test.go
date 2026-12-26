@@ -264,7 +264,7 @@ openssl (3.0.13-0ubuntu3.1) noble; urgency=medium
 
 func TestDpkgQueryParse(t *testing.T) {
 	out := "bash\t5.2-1\tii \t1800\tshells\tamd64\tGNU Bourne Again SHell\nrc-pkg\t1\trc \t0\tx\tamd64\tremoved\nlibc6\t2.39\tii \t13000\tlibs\tamd64\tGNU C Library\nlibc6\t2.39\tii \t12000\tlibs\ti386\tGNU C Library\n"
-	p := parseDpkgQuery(out)
+	p := parseDpkgQuery(out, "amd64")
 	if len(p) != 2 || p[0].Name != "bash" || p[1].Name != "libc6" || p[0].Size != 1800 {
 		t.Fatalf("%+v", p)
 	}

@@ -9,11 +9,11 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.appVersion=${APP_VE
 # --- Build CSS (Tailwind v4, no CDN at runtime) ---
 FROM --platform=$BUILDPLATFORM node:24-alpine AS css
 WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY static/ ./static/
 COPY templates/ ./templates/
-RUN npm init -y >/dev/null \
- && npm install --no-audit --no-fund @tailwindcss/cli@4.3.5 tailwindcss@4.3.5 \
- && npx tailwindcss -i static/css/tailwind.input.css -o /out/tailwind.css --minify
+RUN npx tailwindcss -i static/css/tailwind.input.css -o /out/tailwind.css --minify
 
 # --- Runtime: Ubuntu 26.04 LTS (for nsenter, apt-utils) ---
 FROM ubuntu:26.04

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -341,6 +342,7 @@ func normalizeSnapshot(s *Snapshot) {
 	default:
 		s.Method = "auto"
 	}
+	s.Keep = min(max(s.Keep, 0), 50)
 	s.Target = strings.TrimSpace(s.Target)
 	if s.Target != "" && !validSnapTarget(s.Target) {
 		s.Target = ""
@@ -376,6 +378,7 @@ func createSnapshot() error {
 	}
 	ts := time.Now().Format("20060102-150405")
 	var cmd []string
+	zfsRoot := ""
 	switch method {
 	case "timeshift":
 		if runOutput([]string{"sh", "-c", "command -v timeshift >/dev/null && echo yes"}) != "yes" {
@@ -397,6 +400,7 @@ func createSnapshot() error {
 		if !zfsNameRe.MatchString(src) || strings.Contains(src, "@") {
 			return fmt.Errorf("could not find the zfs dataset for /")
 		}
+		zfsRoot = src
 		cmd = []string{"zfs", "snapshot", src + "@uu-" + ts}
 	default:
 		return fmt.Errorf("no snapshot tool found (timeshift, btrfs or zfs)")
@@ -406,5 +410,54 @@ func createSnapshot() error {
 		return fmt.Errorf("%s snapshot failed (exit %d)", method, rc)
 	}
 	addLog("Snapshot created.")
+	pruneSnapshots(method, strings.TrimRight(s.Target, "/"), zfsRoot, "uu-"+ts, s.Keep)
 	return nil
+}
+
+var ownSnapRe = regexp.MustCompile(`^uu-[0-9]{8}-[0-9]{6}$`)
+
+// oldSnapshots picks what to delete: this app's own snapshots beyond the newest
+// keep, never the one just made (the clock may have been set back).
+func oldSnapshots(names []string, latest string, keep int) []string {
+	var own []string
+	for _, n := range names {
+		if n = strings.TrimSpace(n); ownSnapRe.MatchString(n) && n != latest {
+			own = append(own, n)
+		}
+	}
+	if keep <= 0 || len(own) < keep {
+		return nil
+	}
+	slices.Sort(own) // the name is the time
+	return own[:len(own)-(keep-1)]
+}
+
+// pruneSnapshots deletes old btrfs / zfs snapshots of this app. Timeshift has
+// its own limits. A failure is logged and does not stop the update.
+func pruneSnapshots(method, dir, dataset, latest string, keep int) {
+	if keep <= 0 {
+		return
+	}
+	var names []string
+	var del func(name string) []string
+	switch method {
+	case "btrfs":
+		names = strings.Split(runOutput([]string{"find", dir, "-mindepth", "1", "-maxdepth", "1", "-name", "uu-*", "-printf", `%f\n`}), "\n")
+		del = func(n string) []string { return []string{"btrfs", "subvolume", "delete", dir + "/" + n} }
+	case "zfs":
+		for _, l := range strings.Split(runOutput([]string{"zfs", "list", "-H", "-t", "snapshot", "-o", "name", "-d", "1", dataset}), "\n") {
+			if n, ok := strings.CutPrefix(l, dataset+"@"); ok {
+				names = append(names, n)
+			}
+		}
+		del = func(n string) []string { return []string{"zfs", "destroy", dataset + "@" + n} }
+	default:
+		return
+	}
+	for _, n := range oldSnapshots(names, latest, keep) {
+		cmd := del(n)
+		if rc := runHostSurviving(sideTimeout, cmd, strings.Join(cmd, " ")); rc != 0 {
+			addLog("The old snapshot " + n + " could not be deleted.")
+		}
+	}
 }

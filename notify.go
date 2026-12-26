@@ -8,12 +8,14 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -186,13 +188,54 @@ func notifyEvent(event string, vars map[string]string) {
 	title, body := renderNotify(event, vars)
 	for _, c := range chans {
 		if channelWants(c, event) {
-			go func(c NotifyChannel) {
-				if err := sendChannel(c, event, title, body); err != nil {
-					addLog("Notification via " + c.Type + " failed: " + err.Error())
-				}
-			}(c)
+			go deliver(c, event, title, body)
 		}
 	}
+}
+
+var notifyRetry = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute}
+
+// deliver sends one message and tries again later when the network or the
+// service was down: the event is already marked as announced.
+func deliver(c NotifyChannel, event, title, body string) {
+	for try := 0; ; try++ {
+		err := sendChannel(c, event, title, body)
+		if err == nil {
+			return
+		}
+		again := try < len(notifyRetry) && worthRetry(err)
+		if try == 0 || !again {
+			addLog("Notification via " + c.Type + " failed: " + err.Error())
+		}
+		if !again {
+			return
+		}
+		time.Sleep(notifyRetry[try])
+		// The channel may have been corrected, switched off or deleted since.
+		ntMu.Lock()
+		i := channelIndexLocked(c.ID)
+		if i >= 0 {
+			c = nt.Channels[i]
+		}
+		ntMu.Unlock()
+		if i < 0 || !channelWants(c, event) {
+			return
+		}
+	}
+}
+
+// worthRetry: not when the service answered that the request itself is wrong.
+func worthRetry(err error) bool {
+	var he httpError
+	if errors.As(err, &he) {
+		return he.code >= 500 || he.code == http.StatusTooManyRequests || he.code == http.StatusRequestTimeout
+	}
+	return true
+}
+
+// channelIndexLocked finds a channel, -1 when it is gone; ntMu must be held.
+func channelIndexLocked(id string) int {
+	return slices.IndexFunc(nt.Channels, func(c NotifyChannel) bool { return c.ID == id })
 }
 
 // sendChannel sends one message. Its error is safe to log and to show.
@@ -455,20 +498,20 @@ func handleNotify(w http.ResponseWriter, r *http.Request) {
 	}
 	// Merge with the stored channel: empty secrets keep the stored value.
 	ntMu.Lock()
-	var old *NotifyChannel
-	for i := range nt.Channels {
-		if nt.Channels[i].ID == c.ID {
-			old = &nt.Channels[i]
-		}
+	var stored map[string]string
+	i := channelIndexLocked(c.ID)
+	if i >= 0 {
+		stored = nt.Channels[i].Fields
 	}
+	existed := i >= 0
 	clean := map[string]string{}
 	for _, k := range fieldsOK {
 		v := strings.TrimSpace(c.Fields[k])
 		if len(v) > 512 {
 			v = v[:512]
 		}
-		if v == "" && secretFields[k] && old != nil {
-			v = old.Fields[k]
+		if v == "" && secretFields[k] {
+			v = stored[k]
 		}
 		clean[k] = v
 	}
@@ -503,7 +546,16 @@ func handleNotify(w http.ResponseWriter, r *http.Request) {
 		c.Name = c.Name[:60]
 	}
 	ntMu.Lock()
-	if !chanIDRe.MatchString(c.ID) || old == nil {
+	// Looked up again: another request may have deleted a channel meanwhile, and
+	// the old position would now be a different one.
+	i = channelIndexLocked(c.ID)
+	if existed && i < 0 {
+		ntMu.Unlock()
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"ok": false, "error": "channel_gone"})
+		return
+	}
+	if !chanIDRe.MatchString(c.ID) || i < 0 {
 		if len(nt.Channels) >= 20 {
 			ntMu.Unlock()
 			w.WriteHeader(http.StatusBadRequest)
@@ -513,7 +565,7 @@ func handleNotify(w http.ResponseWriter, r *http.Request) {
 		c.ID = randomToken(6)
 		nt.Channels = append(nt.Channels, c)
 	} else {
-		*old = c
+		nt.Channels[i] = c
 	}
 	saveNotifyLocked()
 	ntMu.Unlock()

@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -49,17 +50,50 @@ func saveAptJob(j *aptJob) {
 
 func clearAptJob() { _ = os.Remove(aptJobFile()) }
 
-func loadAptJob() *aptJob {
-	b, err := os.ReadFile(aptJobFile())
+func loadAptJob() *aptJob { return loadJob(aptJobFile(), "apt") }
+
+var jobUnitRe = regexp.MustCompile(`^ubuntu-update-(apt|side)-([0-9a-z]{6,20})$`)
+
+// loadJob reads a job file. Its paths are read and then deleted on the host as
+// root, so everything must be exactly what runDetached writes: a file from a
+// damaged or foreign backup could name /etc/shadow ("/run/ubuntu-update/../..").
+func loadJob(path, class string) *aptJob {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
 	var j aptJob
-	if json.Unmarshal(b, &j) != nil || j.Unit == "" || !strings.HasPrefix(j.Log, hostJobDir+"/") || !strings.HasPrefix(j.RC, hostJobDir+"/") {
-		clearAptJob()
+	if json.Unmarshal(b, &j) != nil || !j.valid(class) {
+		addLog("Ignored " + path + ": it does not describe a job of this app.")
+		_ = os.Remove(path)
 		return nil
 	}
 	return &j
+}
+
+func (j *aptJob) valid(class string) bool {
+	m := jobUnitRe.FindStringSubmatch(j.Unit)
+	if m == nil || m[1] != class || j.Log != hostJobDir+"/"+m[2]+".log" || j.RC != hostJobDir+"/"+m[2]+".rc" {
+		return false
+	}
+	switch j.Kind {
+	case "all", "one", "security", "auto", "repair":
+		if class != "apt" {
+			return false
+		}
+	case "side":
+		if class != "side" {
+			return false
+		}
+	default:
+		return false
+	}
+	for _, n := range j.Names {
+		if !pkgRe.MatchString(n) {
+			return false
+		}
+	}
+	return j.Target == "" || pkgRe.MatchString(j.Target)
 }
 
 // canDetach: host mode on a systemd host with systemd-run.
@@ -147,6 +181,11 @@ func jobPatience(j *aptJob, now time.Time) time.Duration {
 	return min(max(left, 0), limit) + 5*time.Minute
 }
 
+var (
+	logPiece = 4 << 20         // read at once
+	logKeep  = int64(16 << 20) // read before its memory is given back
+)
+
 // followJob tails the job's log until its rc file exists, then removes the
 // files. take receives each line (nil discards them).
 func followJob(j *aptJob, take func(string)) int {
@@ -156,22 +195,37 @@ func followJob(j *aptJob, take func(string)) int {
 			take(line)
 		}
 	}}
-	read := func() {
-		out, err := outputFor(factTimeout, []string{"tail", "-c", "+" + strconv.FormatInt(off+1, 10), j.Log})
-		if err != nil {
-			return
+	freed := off
+	// read takes what the job wrote, at most n pieces. The log is on a tmpfs:
+	// the part already read is given back now and then, or a noisy job would
+	// fill the host's memory. A hole keeps all positions, and lines written
+	// meanwhile are not lost.
+	read := func(n int) {
+		for ; n > 0; n-- {
+			out, err := outputFor(factTimeout, []string{"sh", "-c", `tail -c "+$1" -- "$2" | head -c "$3"`, "sh",
+				strconv.FormatInt(off+1, 10), j.Log, strconv.Itoa(logPiece)})
+			if err != nil {
+				return
+			}
+			off += int64(len(out))
+			_, _ = w.Write(out)
+			if len(out) < logPiece {
+				break
+			}
 		}
-		off += int64(len(out))
-		_, _ = w.Write(out)
+		if off-freed >= logKeep {
+			_, _ = runHost([]string{"fallocate", "--punch-hole", "--offset", "0", "--length", strconv.FormatInt(off, 10), j.Log})
+			freed = off
+		}
 	}
 	giveUp := time.Now().Add(jobPatience(j, time.Now()))
 	rc := -1
 	gone := 0
 	for {
-		read()
+		read(4)
 		if s := runOutput([]string{"cat", j.RC}); s != "" {
 			rc = parseRC(s)
-			read()
+			read(1000)
 			break
 		}
 		if time.Now().After(giveUp) {
@@ -191,7 +245,7 @@ func followJob(j *aptJob, take func(string)) int {
 			if gone >= 5 {
 				addLog("The apt job stopped without an exit code.")
 				rc = 1
-				read()
+				read(1000)
 				break
 			}
 		} else {
@@ -237,6 +291,17 @@ func resumeAptJob() {
 	go finishUpgrade(j.Kind, j.Target, j.Names, func(tr *aptTracker) int { return followJob(j, tr.take) })
 }
 
+// resumeJobs is called at start-up. Both files can exist when the app was
+// killed twice; the side job then waits until the apt job has been recorded.
+func resumeJobs() {
+	resumeAptJob()
+	go func() {
+		for loadSideJob() != nil && !resumeSideJob() {
+			time.Sleep(time.Second)
+		}
+	}()
+}
+
 func sideJobPath() string { return filepath.Join("data", "side-job.json") }
 
 func saveSideJob(j *aptJob) {
@@ -245,18 +310,7 @@ func saveSideJob(j *aptJob) {
 
 func clearSideJob() { _ = os.Remove(sideJobPath()) }
 
-func loadSideJob() *aptJob {
-	b, err := os.ReadFile(sideJobPath())
-	if err != nil {
-		return nil
-	}
-	var j aptJob
-	if json.Unmarshal(b, &j) != nil || j.Unit == "" || !strings.HasPrefix(j.Log, hostJobDir+"/") || !strings.HasPrefix(j.RC, hostJobDir+"/") {
-		clearSideJob()
-		return nil
-	}
-	return &j
-}
+func loadSideJob() *aptJob { return loadJob(sideJobPath(), "side") }
 
 // runHostSurviving runs cmd on the host. On systemd it is a transient unit, so
 // a Docker restart does not kill dpkg or snap halfway. The apt job file is
@@ -317,20 +371,21 @@ func runDetachedSide(limit time.Duration, cmd []string, redact bool) (int, bool)
 }
 
 // resumeSideJob reattaches a cleanup / snap / service job that outlived a
-// container restart. It does not re-run the command.
-func resumeSideJob() {
+// container restart. It does not re-run the command. false: an update runs, ask
+// again later.
+func resumeSideJob() bool {
 	j := loadSideJob()
 	if j == nil {
-		return
+		return true
 	}
 	if !hostMode {
 		clearSideJob()
-		return
+		return true
 	}
 	mu.Lock()
-	if state.Updating {
+	if state.Updating || rebooting {
 		mu.Unlock()
-		return
+		return false
 	}
 	kind := "services"
 	if j.Redact {
@@ -345,6 +400,7 @@ func resumeSideJob() {
 	mu.Unlock()
 	addLog("Reattached to a host job started before the restart (" + j.Unit + ").")
 	go func() {
+		aptMu.Lock() // it may be "apt-get autoremove"; a new side job would also take its file
 		rc := followJob(j, func(line string) {
 			if j.Redact {
 				line = redactSecrets(line)
@@ -353,6 +409,7 @@ func resumeSideJob() {
 				addLog(line)
 			}
 		})
+		aptMu.Unlock()
 		mu.Lock()
 		if p := state.Progress; p != nil {
 			p.Active = false
@@ -369,6 +426,7 @@ func resumeSideJob() {
 		saveState()
 		go getSystemInfo()
 	}()
+	return true
 }
 
 // dpkgInterrupted: dpkg stopped half-way (pending files in /var/lib/dpkg/updates,

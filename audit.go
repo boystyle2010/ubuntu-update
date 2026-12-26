@@ -6,7 +6,9 @@ package main
 import (
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -42,6 +44,21 @@ func loadAuditLocked() {
 	}
 }
 
+const maxFailedEntries = 150
+
+// trimFailed drops the oldest failed sign-ins beyond maxFailedEntries, so that
+// guessing cannot push the real history out of the log.
+func trimFailed() {
+	n := 0
+	auditLog = slices.DeleteFunc(auditLog, func(e AuditEntry) bool {
+		if strings.HasSuffix(e.Action, "_failed") {
+			n++
+			return n > maxFailedEntries
+		}
+		return false
+	})
+}
+
 // audit records one action. user "" = not signed in, "system" = scheduler.
 func audit(user, action, target, ip string) {
 	now := time.Now()
@@ -52,6 +69,7 @@ func audit(user, action, target, ip string) {
 	defer auditMu.Unlock()
 	loadAuditLocked()
 	auditLog = append([]AuditEntry{{Time: now.Format("02/01/2006 15:04:05"), Unix: now.Unix(), User: user, Action: action, Target: target, IP: ip}}, auditLog...)
+	trimFailed()
 	if len(auditLog) > 500 {
 		auditLog = auditLog[:500]
 	}

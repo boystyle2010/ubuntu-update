@@ -25,6 +25,19 @@
 - **Fixed:** An unreachable repository is no longer reported as "up to date". Updates found in the other repositories are still listed and announced, with a note that the list may be incomplete.
 - **Fixed:** A host job with an unreadable exit code counts as failed, and a slow `systemd-run` no longer starts the same apt command twice.
 - **Fixed:** Hold, unhold and preview answer "apt is busy" after 10 seconds instead of hanging during a check or clean-up.
+- **Security:** `data/apt-job.json` and `data/side-job.json` are used only when they describe a job of this app. A changed file, for example from a foreign backup, could make the app read and delete any file on the host.
+- **Security:** A new username, and turning on 2FA, sign out all other sessions, as a new password already did.
+- **Security:** Failed sign-ins fill at most 150 of the 500 activity-log entries, so guessing cannot push the real history out. The log also shows which Home OS user signed in, and a Home OS ticket that ends before it starts is refused.
+- **Security:** An API token name with quotes can no longer run script on the page when the token is deleted.
+- **Fixed:** Packages installed only for a second architecture (`wine32:i386`) are updated. apt skipped them, because the app left the architecture out. Packages installed for two architectures (`libc6`) are listed and counted once, and no longer get a wrong "not installed by the host" mark.
+- **Fixed:** After a failed check nothing is installed from old lists. The automatic check is repeated after an hour and the scheduled update after 30 minutes, instead of a whole interval or day later.
+- **Fixed:** The clean-up removes only the unused packages and old snaps that the scan showed. If more packages became unused since, none are removed and the new list is shown. Old logs on other file systems mounted below `/var/log` are left alone.
+- **Fixed:** A notification that could not be sent is tried again after 1, 5 and 30 minutes. Web Push sends to 10 devices at a time, and a refused registration no longer removes the device.
+- **Fixed:** Saving a channel while another one is deleted no longer overwrites the wrong channel.
+- **Fixed:** The "reboot still waiting" time ends with the reboot. The seven-day warning could come right after one.
+- **Fixed:** After a restart with both an update and a clean-up running on the host, both are followed to their end. The output of a noisy job no longer fills the host's memory.
+- **Added:** Settings → Automation: how many btrfs / zfs snapshots made by Ubuntu Update to keep. By default all are kept, as before.
+- **Changed:** Tailwind is installed from a lock file, and build and release also check `scripts/`.
 - **Changed:** Build and release run `go test -race`.
 
 ## 0.8.25

@@ -1,0 +1,9 @@
+{
+  "name": "ubuntu-update-css",
+  "private": true,
+  "description": "Builds static/css/tailwind.css; the app itself needs no npm package",
+  "dependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

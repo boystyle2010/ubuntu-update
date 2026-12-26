@@ -344,7 +344,7 @@ EXTRA_PAGES.tokens = function () {
     <div class="glass">
       ${tokenState.list.length ? tokenState.list.map(k => `<div class="row"><span class="app-tile t-amber">${uiIcon('key', '')}</span>
         <span class="min-w-0 flex-1"><b class="truncate">${esc(k.name)}</b><small class="truncate font-mono">${esc(k.prefix)}… · ${esc(k.last_used ? tf('tok_used', { t: k.last_used }) : t('tok_never'))}</small></span>
-        <button onclick="tokenDelete('${esc(k.id)}','${esc(k.name)}')" class="btn btn-soft px-3 py-1.5 text-[.74rem] text-rose-500">${esc(t('nf_delete'))}</button></div>`).join('')
+        <button data-id="${esc(k.id)}" data-name="${esc(k.name)}" onclick="tokenDelete(this.dataset.id, this.dataset.name)" class="btn btn-soft px-3 py-1.5 text-[.74rem] text-rose-500">${esc(t('nf_delete'))}</button></div>`).join('')
         : `<p class="muted px-4 py-3.5 text-[.8rem]">${esc(t('tok_none'))}</p>`}
     </div>
     <div class="glass mt-3 flex gap-2 p-3">
@@ -563,8 +563,9 @@ function homeosUpdateCard() {
   if (!window.UU_EMBED || !hosUpd || !hosUpd.configured) return '';
   const h = hosUpd;
   if (h.phase === 'running') {
-    return `<div class="tile mt-3 p-3" data-hos-update><div class="flex justify-between text-[.8rem]"><b>${esc(h.label || t('hos_upd_running'))}</b><span class="font-mono">${h.percent || 0}%</span></div>
-      <div class="bar mt-2"><i style="width:${h.percent || 0}%"></i></div>${h.note ? `<p class="faint mt-1.5 text-[.7rem]">${esc(h.note)}</p>` : ''}</div>`;
+    const pct = Math.min(100, Math.max(0, Math.round(Number(h.percent) || 0)));
+    return `<div class="tile mt-3 p-3" data-hos-update><div class="flex justify-between text-[.8rem]"><b>${esc(h.label || t('hos_upd_running'))}</b><span class="font-mono">${pct}%</span></div>
+      <div class="bar mt-2"><i style="width:${pct}%"></i></div>${h.note ? `<p class="faint mt-1.5 text-[.7rem]">${esc(h.note)}</p>` : ''}</div>`;
   }
   if (h.phase === 'failed') return `<div class="tile mt-3 p-3 text-[.8rem]"><b class="text-rose-500">${esc(h.label || t('hos_upd_failed'))}</b>${h.error ? `<p class="muted mt-1">${esc(h.error)}</p>` : ''}</div>`;
   if (h.phase === 'done') return `<div class="tile mt-3 p-3 text-[.8rem] font-semibold text-emerald-500">${esc(t('hos_upd_done'))}</div>`;

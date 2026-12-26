@@ -57,7 +57,11 @@ jobs:
       - name: Go vet & tests with the race detector
         run: |
           go vet ./...
+          # "go vet ./..." skips scripts/: each file there is a program of its own
+          go vet scripts/check-base-images.go
+          go vet scripts/update-changelog.go scripts/update-changelog_test.go
           go test -race ./...
+          go test scripts/update-changelog.go scripts/update-changelog_test.go
 
       - name: Check + update base images (golang, ubuntu, Go)
         run: |

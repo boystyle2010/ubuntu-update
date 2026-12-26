@@ -4,7 +4,6 @@ package main
 // one test per bug, so a later change cannot bring it back.
 
 import (
-	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +15,12 @@ import (
 )
 
 const testPass = "right-password"
+
+// A browser's Web Push keys (a real point on the curve).
+const (
+	testPushKey  = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+	testPushAuth = "AAAAAAAAAAAAAAAAAAAAAA"
+)
 
 // signIn adds a session and returns its cookies. via "homeos" = by ticket.
 func signIn(t *testing.T, via string) []*http.Cookie {
@@ -86,8 +91,7 @@ func TestSensitiveChangesNeedThePassword(t *testing.T) {
 
 	channels := func() int { ntMu.Lock(); defer ntMu.Unlock(); return len(nt.Channels) }
 	subs := func() int { ntMu.Lock(); defer ntMu.Unlock(); return len(nt.Subs) }
-	point := base64.RawURLEncoding.EncodeToString(append([]byte{4}, make([]byte, 64)...))
-	push := `{"endpoint":"https://push.example/1","keys":{"p256dh":"` + point + `","auth":"AAAA"}`
+	push := `{"endpoint":"https://push.example/1","keys":{"p256dh":"` + testPushKey + `","auth":"` + testPushAuth + `"}`
 	for _, c := range []struct {
 		name string
 		h    http.HandlerFunc

@@ -21,7 +21,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-var pkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.+\-]{0,127}$`)
+// pkgRe: a package name, with ":arch" for one of a second architecture.
+var pkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.+\-]{0,127}(:[a-z0-9\-]{1,20})?$`)
 
 func isNewerSemver(latest, current string) bool {
 	if !strings.HasPrefix(latest, "v") || !strings.HasPrefix(current, "v") {
@@ -180,8 +181,7 @@ func main() {
 	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
 	refreshDefaultPasswordFlag()
-	resumeAptJob()
-	resumeSideJob()
+	resumeJobs()
 
 	if !isAuthEnabled() {
 		log.Println("WARNING: UPDATE_GUI_PASSWORD is empty! Web UI has NO login protection.")

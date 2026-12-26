@@ -64,6 +64,7 @@ type Snapshot struct {
 	Enabled bool   `json:"enabled"`
 	Method  string `json:"method"`
 	Target  string `json:"target"`
+	Keep    int    `json:"keep"` // newest btrfs / zfs snapshots of this app to keep, 0 = all
 }
 
 var hexColorRe = regexp.MustCompile(`^#[0-9a-f]{6}$`)

@@ -13,7 +13,7 @@ const ACCENTS = [
 const WALLPAPERS = ['aurora', 'midnight', 'sunset', 'forest', 'graphite'];
 const TEXT_SIZES = ['small', 'default', 'large', 'huge'];
 const CORNER_STYLES = ['rounded', 'squircle', 'sharp'];
-const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
+const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}(:[a-z0-9\-]{1,20})?$/; // name, or name:arch
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
   'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash', 'pwa_zoom',
@@ -65,13 +65,14 @@ function normSched(s) {
 }
 function normSnap(s) {
   s = s || {};
-  return [!!s.enabled, s.method || 'auto', (s.target || '').trim()];
+  return [!!s.enabled, s.method || 'auto', (s.target || '').trim(), s.keep || 0];
 }
 function snapSummary(s) {
   s = s || {};
   if (!s.enabled) return t('off');
   const m = s.method || 'auto';
-  return t('snap_method_' + m) === 'snap_method_' + m ? m : t('snap_method_' + m);
+  const name = t('snap_method_' + m) === 'snap_method_' + m ? m : t('snap_method_' + m);
+  return s.keep ? name + ' · ' + tf('snapshot_keep_n', { n: s.keep }) : name;
 }
 function ensureSnap() {
   if (!draft.snapshot || typeof draft.snapshot !== 'object') draft.snapshot = { enabled: false, method: 'auto', target: '' };
@@ -449,6 +450,9 @@ function generalPage() {
     ${snap.enabled ? `<div class="seg mt-2">${methods.map(m => `<button class="${(snap.method || 'auto') === m ? 'active' : ''}" onclick="ensureSnap().method='${m}';renderSettings()">${esc(t('snap_method_' + m))}</button>`).join('')}</div>
       ${snap.method === 'btrfs' ? `<div class="glass mt-2 p-3.5"><label class="muted text-[.74rem] font-semibold">${esc(t('snapshot_target'))}</label>
         <input id="snapTarget" class="field mt-1.5" placeholder="/timeshift" value="${esc(snap.target || '')}" autocapitalize="none" spellcheck="false" oninput="ensureSnap().target=this.value"></div>` : ''}
+      ${snap.method !== 'timeshift' ? `<p class="group-label">${esc(t('snapshot_keep'))}</p>
+        <div class="seg">${[...new Set([0, 3, 5, 10, snap.keep || 0])].sort((a, b) => a - b).map(n => `<button class="${(snap.keep || 0) === n ? 'active' : ''}" onclick="ensureSnap().keep=${Number(n)};renderSettings()">${n ? Number(n) : esc(t('snapshot_keep_all'))}</button>`).join('')}</div>
+        <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t(snap.keep ? 'snapshot_keep_note' : 'snapshot_keep_all_note'))}</p>` : ''}
       <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('snapshot_note'))}</p>` : ''}
 
     <p class="group-label">${esc(t('excluded_title'))}</p>
@@ -634,7 +638,7 @@ async function scanCleanerUI() {
   cleanerState.loading = true;
   renderSettings();
   try {
-    const r = await apiFetch('/api/cleaner/scan');
+    const r = await apiFetch('/api/cleaner/scan', { method: 'POST' });
     const d = await r.json();
     if (d.ok && d.report) cleanerState.report = d.report;
     if (r.status === 409) pollCleaner();
@@ -694,7 +698,7 @@ function cleanerPage() {
     jobBox = `<div class="glass mt-2 flex items-center gap-3 p-3.5">
       <span class="app-tile ${failed ? 't-amber' : 't-green'}">${failed ? DLG_ICONS.warn : uiIcon('check', '')}</span>
       <div class="min-w-0 flex-1"><b class="text-[.88rem]">${esc(tf('cleaner_freed_toast', { size: job.freed || '0 B' }))}</b>
-      <small class="muted block text-[.74rem]">${esc(failed ? tf('cleaner_some_failed', { n: failed }) : tf('cleaner_done_at', { t: job.finished_at }))}</small></div></div>`;
+      <small class="muted block text-[.74rem]">${esc((job.changed || []).length ? t('cleaner_changed') : failed ? tf('cleaner_some_failed', { n: failed }) : tf('cleaner_done_at', { t: job.finished_at }))}</small></div></div>`;
   }
 
   return `${jobBox}
@@ -762,6 +766,7 @@ async function runCleanerUI() {
   if (!r.ok || !d.ok) {
     if (d.error === 'busy') showToast(t('cleaner_busy'));
     else toastAuth(d);
+    if (d.error === 'scan_first') scanCleanerUI();
     return;
   }
   cleanerState.job = { running: true, step: 'scan', step_index: 0, step_total: items.length };

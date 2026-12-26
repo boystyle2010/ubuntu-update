@@ -84,21 +84,30 @@ func sameServer(from, to *url.URL) bool {
 	return from.Scheme == to.Scheme && strings.EqualFold(from.Host, to.Host)
 }
 
+// httpError is a refusal by the service. It never holds a secret.
+type httpError struct {
+	msg  string
+	code int
+}
+
+func (e httpError) Error() string { return e.msg }
+
 func statusError(who string, code int) error {
 	switch {
 	case code < 300:
 		return nil
 	case code < 400:
-		return fmt.Errorf("%sHTTP %d: the address redirects elsewhere, enter the final one", who, code)
+		return httpError{fmt.Sprintf("%sHTTP %d: the address redirects elsewhere, enter the final one", who, code), code}
 	}
-	return fmt.Errorf("%sHTTP %d", who, code)
+	return httpError{fmt.Sprintf("%sHTTP %d", who, code), code}
 }
 
 // hideSecrets removes the address from a send error, except for the host: a
 // Telegram token, a webhook key and a push subscription are part of the path.
 func hideSecrets(err error, c NotifyChannel) error {
-	if err == nil {
-		return nil
+	var he httpError
+	if err == nil || errors.As(err, &he) {
+		return err
 	}
 	host, path := "", ""
 	for ue := (*url.Error)(nil); errors.As(err, &ue); {
