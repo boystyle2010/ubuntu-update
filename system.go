@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata" // the runtime image has no tzdata; the host's zone is loaded by name
 )
@@ -106,6 +107,12 @@ func getHostInfo() string {
 	}
 	return fmt.Sprintf("%s — %s", hostname, pretty)
 }
+
+// jobs counts the work started in the background, so tests can wait for it
+// before they put the settings it reads back.
+var jobs sync.WaitGroup
+
+func background(f func()) { jobs.Go(f) }
 
 func getSystemInfo() {
 	kernel := runOutput([]string{"uname", "-r"})

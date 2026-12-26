@@ -64,11 +64,12 @@ func useHostMode(t *testing.T) {
 	old := hostMode
 	hostMode = true
 	t.Cleanup(func() { hostMode = old })
+	waitForJobs(t)
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(time.Minute); !ok(); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("timed out: " + what)
 		}
@@ -325,6 +326,13 @@ func TestOldLogsStayOnOneFileSystem(t *testing.T) {
 	}
 	if n := strings.Count(string(b), "find /var/log -xdev "); n != 2 || strings.Count(string(b), "`find /var/log ") != n {
 		t.Error("the scan or the clean-up of /var/log follows other file systems mounted below it")
+	}
+}
+
+// Two snapshots in one second got the same name, and the second one failed.
+func TestSnapshotNamesDiffer(t *testing.T) {
+	if a, b := snapshotStamp(), snapshotStamp(); a == b {
+		t.Errorf("twice %s", a)
 	}
 }
 

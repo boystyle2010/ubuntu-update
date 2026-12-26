@@ -130,7 +130,7 @@ func autoReboot(now time.Time) bool {
 	audit("system", "auto_reboot", "", "")
 	notifyEvent("reboot_auto", nil)
 	addLog("Automatic reboot (reboot required, inside the allowed window).")
-	go rebootAfter(5 * time.Second)
+	background(func() { rebootAfter(5 * time.Second) })
 	return true
 }
 

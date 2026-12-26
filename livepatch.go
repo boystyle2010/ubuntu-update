@@ -465,6 +465,6 @@ func handleLivepatch(w http.ResponseWriter, r *http.Request) {
 	}
 	markSideRunning()
 	audit(sessionUser(r), "livepatch_"+in.Action, "", clientIP(r))
-	go finishSideJob("livepatch_"+in.Action, in.Action, cmd)
+	background(func() { finishSideJob("livepatch_"+in.Action, in.Action, cmd) })
 	writeJSON(w, map[string]any{"ok": true})
 }

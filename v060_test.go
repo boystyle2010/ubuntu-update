@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,14 @@ func TestMain(m *testing.M) {
 	sourceDir, _ = os.Getwd()
 	dir, _ := os.MkdirTemp("", "uu-test")
 	_ = os.Chdir(dir)
+	// No test may ask, change or reboot the machine it runs on. The real
+	// apt-get update also took long enough to make other tests time out.
+	stubs := filepath.Join(dir, "stubs")
+	_ = os.Mkdir(stubs, 0755)
+	for _, name := range []string{"apt", "apt-get", "apt-mark", "snap", "reboot", "do-release-upgrade", "needrestart", "pro"} {
+		_ = os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\nexit 0\n"), 0755)
+	}
+	_ = os.Setenv("PATH", stubs+":"+os.Getenv("PATH"))
 	os.Exit(m.Run())
 }
 

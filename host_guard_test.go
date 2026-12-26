@@ -36,7 +36,24 @@ func fakeTools(t *testing.T, tools map[string]string) string {
 		}
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	waitForJobs(t)
 	return dir
+}
+
+// waitForJobs lets background work end before the test's own settings (the
+// PATH, folders, variables) are put back. Call it after changing them: the
+// last cleanup registered runs first.
+func waitForJobs(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		done := make(chan struct{})
+		go func() { jobs.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(time.Minute):
+			t.Error("background work did not end")
+		}
+	})
 }
 
 func within(t *testing.T, limit time.Duration, what string, f func()) {
@@ -105,6 +122,7 @@ func useJobDir(t *testing.T, detach bool) {
 	oldDir, oldCan := hostJobDir, canDetach
 	hostJobDir, canDetach = t.TempDir(), func() bool { return detach }
 	t.Cleanup(func() { hostJobDir, canDetach = oldDir, oldCan })
+	waitForJobs(t)
 }
 
 // The command inside a systemd unit is limited too, and a systemd-run that
@@ -189,6 +207,7 @@ func useReboot(t *testing.T, cmd ...string) {
 	}
 	reset()
 	t.Cleanup(func() { reset(); rebootCmd = old })
+	waitForJobs(t)
 }
 
 // "apt autoremove --purge" could be cut off by the button and by the schedule.

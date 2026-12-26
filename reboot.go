@@ -69,6 +69,6 @@ func handleReboot(w http.ResponseWriter, r *http.Request) {
 	audit(sessionUser(r), "reboot", "", clientIP(r))
 	addHistory("reboot", "", "ok", []string{})
 	saveState()
-	go rebootAfter(2 * time.Second)
+	background(func() { rebootAfter(2 * time.Second) })
 	writeJSON(w, map[string]any{"ok": true})
 }

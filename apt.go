@@ -237,12 +237,12 @@ func doCheck() bool {
 	dropInstalledCache()
 	saveState()
 	if rc == 0 {
-		go func() {
+		background(func() {
 			rel := checkReleaseUpgrade()
 			mu.Lock()
 			state.ReleaseUpgrade = rel
 			mu.Unlock()
-		}()
+		})
 	}
 
 	if usable {
@@ -256,7 +256,7 @@ func doCheck() bool {
 			if left := dockerLeftOut("security"); len(left) > 0 {
 				addLog("Left for a manual update, because it restarts Docker and this app drops off: " + strings.Join(left, ", "))
 			}
-			go runUpgrade("security", "", names)
+			background(func() { runUpgrade("security", "", names) })
 		}
 	}
 	return usable

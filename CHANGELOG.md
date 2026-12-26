@@ -37,6 +37,7 @@
 - **Fixed:** The "reboot still waiting" time ends with the reboot. The seven-day warning could come right after one.
 - **Fixed:** After a restart with both an update and a clean-up running on the host, both are followed to their end. The output of a noisy job no longer fills the host's memory.
 - **Added:** Settings → Automation: how many btrfs / zfs snapshots made by Ubuntu Update to keep. By default all are kept, as before.
+- **Fixed:** Two snapshots within one second no longer get the same name, which failed the second one and stopped its update.
 - **Changed:** Tailwind is installed from a lock file, and build and release also check `scripts/`.
 - **Changed:** Build and release run `go test -race`.
 

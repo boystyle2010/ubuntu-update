@@ -288,18 +288,20 @@ func resumeAptJob() {
 	state.Progress = p
 	mu.Unlock()
 	addLog(fmt.Sprintf("Reattached to the apt job started before the restart (%s).", j.Unit))
-	go finishUpgrade(j.Kind, j.Target, j.Names, func(tr *aptTracker) int { return followJob(j, tr.take) })
+	background(func() {
+		finishUpgrade(j.Kind, j.Target, j.Names, func(tr *aptTracker) int { return followJob(j, tr.take) })
+	})
 }
 
 // resumeJobs is called at start-up. Both files can exist when the app was
 // killed twice; the side job then waits until the apt job has been recorded.
 func resumeJobs() {
 	resumeAptJob()
-	go func() {
+	background(func() {
 		for loadSideJob() != nil && !resumeSideJob() {
 			time.Sleep(time.Second)
 		}
-	}()
+	})
 }
 
 func sideJobPath() string { return filepath.Join("data", "side-job.json") }
@@ -399,7 +401,7 @@ func resumeSideJob() bool {
 	}
 	mu.Unlock()
 	addLog("Reattached to a host job started before the restart (" + j.Unit + ").")
-	go func() {
+	background(func() {
 		aptMu.Lock() // it may be "apt-get autoremove"; a new side job would also take its file
 		rc := followJob(j, func(line string) {
 			if j.Redact {
@@ -424,8 +426,8 @@ func resumeSideJob() bool {
 		state.UpdatingPkg = ""
 		mu.Unlock()
 		saveState()
-		go getSystemInfo()
-	}()
+		background(getSystemInfo)
+	})
 	return true
 }
 

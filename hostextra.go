@@ -228,7 +228,7 @@ func finishSideJob(kind, history string, cmd []string) {
 	}
 	addHistory(kind, history, code, nil)
 	saveState()
-	go getSystemInfo()
+	background(getSystemInfo)
 }
 
 func handleSnapRefresh(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +269,7 @@ func handleSnapRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	markSideRunning()
 	audit(sessionUser(r), "snap_refresh", label, clientIP(r))
-	go finishSideJob("snap_refresh", label, cmd)
+	background(func() { finishSideJob("snap_refresh", label, cmd) })
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -294,7 +294,7 @@ func handleRestartServices(w http.ResponseWriter, r *http.Request) {
 	markServiceRestart(units)
 	cmd := append([]string{"systemctl", "restart", "--"}, units...)
 	audit(sessionUser(r), "restart_services", fmt.Sprintf("%d", len(units)), clientIP(r))
-	go finishSideJob("restart_services", fmt.Sprintf("%d", len(units)), cmd)
+	background(func() { finishSideJob("restart_services", fmt.Sprintf("%d", len(units)), cmd) })
 	writeJSON(w, map[string]any{"ok": true, "restarted": len(units)})
 }
 
@@ -362,6 +362,21 @@ func detectSnapshotMethod() string {
 	return ""
 }
 
+var lastStamp string // guarded by aptMu, which every update holds
+
+// snapshotStamp names a snapshot by its time. Two in one second would get the
+// same name; the second would fail and stop its update, so it waits instead.
+func snapshotStamp() string {
+	for {
+		ts := time.Now().Format("20060102-150405")
+		if ts != lastStamp {
+			lastStamp = ts
+			return ts
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // createSnapshot runs the configured pre-upgrade snapshot.
 // A disabled setting is a no-op. A failure is returned so the upgrade does not
 // continue without the snapshot the user asked for.
@@ -376,7 +391,7 @@ func createSnapshot() error {
 	if method == "" || method == "auto" {
 		method = detectSnapshotMethod()
 	}
-	ts := time.Now().Format("20060102-150405")
+	ts := snapshotStamp()
 	var cmd []string
 	zfsRoot := ""
 	switch method {

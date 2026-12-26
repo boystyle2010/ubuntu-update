@@ -192,7 +192,7 @@ func main() {
 	} else {
 		addLog("WARNING: HOST_MODE is off — container only.")
 	}
-	go getSystemInfo()
+	background(getSystemInfo)
 
 	mux := http.NewServeMux()
 	// Static assets & PWA (public)
@@ -248,7 +248,7 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		go doCheck()
+		background(func() { doCheck() })
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -292,7 +292,7 @@ func main() {
 			return
 		}
 		audit(sessionUser(r), "upgrade_all", fmt.Sprintf("%d packages", len(names)), clientIP(r))
-		go runUpgrade("all", "", names)
+		background(func() { runUpgrade("all", "", names) })
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -310,7 +310,7 @@ func main() {
 			return
 		}
 		audit(sessionUser(r), "dpkg_repair", "dpkg --configure -a", clientIP(r))
-		go runUpgrade("repair", "", nil)
+		background(func() { runUpgrade("repair", "", nil) })
 		writeJSON(w, map[string]any{"ok": true})
 	})))
 
@@ -334,7 +334,7 @@ func main() {
 			return
 		}
 		audit(sessionUser(r), "upgrade_one", pkg, clientIP(r))
-		go runUpgrade("one", pkg, []string{pkg})
+		background(func() { runUpgrade("one", pkg, []string{pkg}) })
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -357,7 +357,7 @@ func main() {
 		rc := runCmdFor(40*time.Second, []string{"apt-mark", "hold", "--", pkg})
 		aptMu.Unlock()
 		audit(sessionUser(r), "hold", pkg, clientIP(r))
-		go getSystemInfo()
+		background(getSystemInfo)
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
 
@@ -380,7 +380,7 @@ func main() {
 		rc := runCmdFor(40*time.Second, []string{"apt-mark", "unhold", "--", pkg})
 		aptMu.Unlock()
 		audit(sessionUser(r), "unhold", pkg, clientIP(r))
-		go getSystemInfo()
+		background(getSystemInfo)
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
 
@@ -447,7 +447,7 @@ func main() {
 	mux.HandleFunc("/api/terminal/close", requireAPIAuth(sessionOnly(handleTerminalClose)))
 	go reapTerminals()
 
-	go doCheck()
+	background(func() { doCheck() })
 	go autoChecker()
 	go scheduler()
 	go func() {

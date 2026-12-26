@@ -472,5 +472,5 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 	addHistory(action, target, code, names)
 	notifyUpgradeResult(kind, res, names)
 	saveState()
-	go doCheck()
+	background(func() { doCheck() })
 }
