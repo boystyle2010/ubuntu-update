@@ -144,14 +144,14 @@ function stepDetail(step, p) {
 const PROG_HINTS = ['dpkg_locked', 'dpkg_interrupted', 'network', 'disk_full', 'interrupted', 'timeout', 'generic'];
 
 function progResultHtml(p) {
-  const r = p.result || {};
+  const r = p.result || { ok: p.stage === 'done' }; // saved by a version that left it out
   if (r.ok) {
     const lp = p.kind === 'livepatch';
     const tone = lp && r.outcome === 'none' ? 't-gray' : lp && (r.outcome === 'available' || r.outcome === 'pending' || r.outcome === 'unsupported') ? 't-amber' : 't-green';
     const icon = tone === 't-amber' ? 'warn' : tone === 't-gray' ? 'info' : 'check';
     const subKey = lp && r.outcome ? 'lp_out_' + r.outcome + '_sub' : '';
     const sub = p.kind === 'services'
-      ? tf('prog_svc_back', { n: (p.units && p.units.length) || p.count || 0 })
+      ? ((p.units && p.units.length) || p.count ? tf('prog_svc_back', { n: (p.units && p.units.length) || p.count }) : t('prog_svc_noreboot'))
       : p.kind === 'repair'
         ? (r.installed ? tf('prog_repair_deps_n', { n: r.installed }) : t('prog_repair_sub'))
         : (subKey && t(subKey) !== subKey ? t(subKey) : (r.installed ? tf('prog_new_deps', { n: r.installed }) : t('prog_no_errors')));

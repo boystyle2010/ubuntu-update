@@ -35,6 +35,8 @@
 - **Fixed:** A notification that could not be sent is tried again after 1, 5 and 30 minutes. Web Push sends to 10 devices at a time, and a refused registration no longer removes the device.
 - **Fixed:** Saving a channel while another one is deleted no longer overwrites the wrong channel.
 - **Fixed:** The "reboot still waiting" time ends with the reboot. The seven-day warning could come right after one.
+- **Fixed:** Restarting services no longer ends with "Restart failed" above a full, green list. That restart often restarts Docker and with it this app; the app found the job again and saw it succeed, but never wrote down the result. The panel now shows the true result and the services, and the restart appears in the history.
+- **Fixed:** A snap, Livepatch or clean-up job found again after a restart is shown and recorded as what it is, not as a service restart. If the app stopped while the snapshot before an update was being made, it says that the update did not start.
 - **Fixed:** After a restart with both an update and a clean-up running on the host, both are followed to their end. The output of a noisy job no longer fills the host's memory.
 - **Added:** Settings → Automation: how many btrfs / zfs snapshots made by Ubuntu Update to keep. By default all are kept, as before.
 - **Fixed:** Two snapshots within one second no longer get the same name, which failed the second one and stopped its update.

@@ -279,6 +279,9 @@ func aptCmd(args []string) []string {
 	return append(cmd, args...)
 }
 
+// upgradeActions: kind of an update -> its action in the history.
+var upgradeActions = map[string]string{"all": "upgrade_all", "one": "upgrade_one", "security": "auto_security", "auto": "auto_update", "repair": "dpkg_repair"}
+
 // startUpgrade marks an upgrade as running (false when one already runs) and
 // resets the progress. Called synchronously by the API so a second tap is refused.
 func startUpgrade(kind, target string, count int) bool {
@@ -468,7 +471,7 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 			mu.Unlock()
 		}
 	}
-	action := map[string]string{"all": "upgrade_all", "one": "upgrade_one", "security": "auto_security", "auto": "auto_update", "repair": "dpkg_repair"}[kind]
+	action := upgradeActions[kind]
 	addHistory(action, target, code, names)
 	notifyUpgradeResult(kind, res, names)
 	saveState()

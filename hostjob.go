@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,9 @@ type aptJob struct {
 	Started int64    `json:"started"`
 	Count   int      `json:"count"`
 	Limit   int64    `json:"limit,omitempty"`  // seconds until timeout(1) stops it
+	Action  string   `json:"action,omitempty"` // side job: what it belongs to, see describeSide
+	Label   string   `json:"label,omitempty"`  // side job: snap, Livepatch action or clean-up item
+	Units   []string `json:"units,omitempty"`  // side job: services being restarted
 	Redact  bool     `json:"redact,omitempty"` // drop secret-looking lines (Livepatch)
 }
 
@@ -71,6 +75,12 @@ func loadJob(path, class string) *aptJob {
 	return &j
 }
 
+var (
+	// "" = started by an older version; "update" = the snapshot before an update.
+	sideActions = []string{"", "services", "snaps", "livepatch", "cleanup", "update"}
+	sideLabelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9 _-]{0,60}$`)
+)
+
 func (j *aptJob) valid(class string) bool {
 	m := jobUnitRe.FindStringSubmatch(j.Unit)
 	if m == nil || m[1] != class || j.Log != hostJobDir+"/"+m[2]+".log" || j.RC != hostJobDir+"/"+m[2]+".rc" {
@@ -82,8 +92,16 @@ func (j *aptJob) valid(class string) bool {
 			return false
 		}
 	case "side":
-		if class != "side" {
+		if class != "side" || !slices.Contains(sideActions, j.Action) || (j.Label != "" && !sideLabelRe.MatchString(j.Label)) {
 			return false
+		}
+		if j.Action == "update" && upgradeActions[j.Label] == "" {
+			return false
+		}
+		for _, u := range j.Units {
+			if !unitRe.MatchString(u) {
+				return false
+			}
 		}
 	default:
 		return false
@@ -295,10 +313,14 @@ func resumeAptJob() {
 
 // resumeJobs is called at start-up. Both files can exist when the app was
 // killed twice; the side job then waits until the apt job has been recorded.
+// Without an apt job it is picked up before the first check starts.
 func resumeJobs() {
 	resumeAptJob()
+	if resumeSideJob() {
+		return
+	}
 	background(func() {
-		for loadSideJob() != nil && !resumeSideJob() {
+		for !resumeSideJob() {
 			time.Sleep(time.Second)
 		}
 	})
@@ -343,6 +365,7 @@ func runDetachedSide(limit time.Duration, cmd []string, redact bool) (int, bool)
 		Limit:   int64(limit / time.Second),
 		Redact:  redact,
 	}
+	describeSide(&j)
 	if out, err := runHost([]string{"mkdir", "-p", "-m", "0700", hostJobDir}); err != nil {
 		addLog("Error: " + strings.TrimSpace(out))
 		return 0, false
@@ -372,6 +395,30 @@ func runDetachedSide(limit time.Duration, cmd []string, redact bool) (int, bool)
 	return rc, true
 }
 
+// describeSide notes what a side job belongs to, so that after a restart it is
+// shown and recorded as that.
+func describeSide(j *aptJob) {
+	jobMu.Lock()
+	cleaning, step := job.Running, job.Step
+	jobMu.Unlock()
+	if cleaning && step != "scan" && step != "rescan" { // else it waits for aptMu
+		j.Action, j.Label = "cleanup", step
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	p := state.Progress
+	if p == nil || !p.Active {
+		return
+	}
+	switch p.Kind {
+	case "services", "snaps", "livepatch":
+		j.Action, j.Label, j.Units, j.Count = p.Kind, p.Target, p.Units, p.Count
+	default:
+		j.Action, j.Label = "update", p.Kind
+	}
+}
+
 // resumeSideJob reattaches a cleanup / snap / service job that outlived a
 // container restart. It does not re-run the command. false: an update runs, ask
 // again later.
@@ -384,25 +431,36 @@ func resumeSideJob() bool {
 		clearSideJob()
 		return true
 	}
+	if j.Action == "" {
+		j.Action = "services"
+		if j.Redact {
+			j.Action, j.Label = "livepatch", "refresh"
+		}
+	}
 	mu.Lock()
 	if state.Updating || rebooting {
 		mu.Unlock()
 		return false
 	}
-	kind := "services"
-	if j.Redact {
-		kind = "livepatch"
-	}
-	state.Updating = true
-	state.UpdatingPkg = kind
-	state.Progress = &Progress{Active: true, Kind: kind, Stage: "install", Percent: 40, StartedAt: j.Started}
-	if kind == "services" {
-		state.Progress.Stage = "restart"
+	if j.Action != "cleanup" {
+		p := &Progress{Active: true, Kind: j.Action, Target: j.Label, Stage: "install", Percent: 40, Units: j.Units, Count: j.Count, StartedAt: j.Started}
+		switch j.Action {
+		case "services":
+			p.Stage = "restart"
+		case "update":
+			p.Kind, p.Target, p.Stage = j.Label, "", "prepare"
+		}
+		state.Updating, state.UpdatingPkg, state.Progress = true, p.Kind, p
 	}
 	mu.Unlock()
+	if j.Action == "cleanup" {
+		jobMu.Lock()
+		job = cleanerJob{Running: true, Step: j.Label, StepIndex: 1, StepTotal: 1, Done: []string{}, Failed: []string{}, StartedAt: time.Unix(j.Started, 0).Format("15:04:05")}
+		jobMu.Unlock()
+	}
 	addLog("Reattached to a host job started before the restart (" + j.Unit + ").")
+	aptMu.Lock() // it may be "apt-get autoremove"; a new side job would also take its file
 	background(func() {
-		aptMu.Lock() // it may be "apt-get autoremove"; a new side job would also take its file
 		rc := followJob(j, func(line string) {
 			if j.Redact {
 				line = redactSecrets(line)
@@ -412,23 +470,38 @@ func resumeSideJob() bool {
 			}
 		})
 		aptMu.Unlock()
-		mu.Lock()
-		if p := state.Progress; p != nil {
-			p.Active = false
-			p.FinishedAt = time.Now().Unix()
-			if rc == 0 {
-				p.Stage, p.Percent = "done", 100
-			} else {
-				p.Stage = "failed"
-			}
+		switch j.Action {
+		case "cleanup":
+			recordCleaning(j.Label, rc)
+			return // the check at start-up runs by itself
+		case "services":
+			recordSideJob("restart_services", fmt.Sprint(j.Count), rc)
+		case "snaps":
+			recordSideJob("snap_refresh", j.Label, rc)
+		case "livepatch":
+			recordSideJob("livepatch_"+j.Label, j.Label, rc)
+		case "update":
+			recordInterrupted(j.Label)
 		}
-		state.Updating = false
-		state.UpdatingPkg = ""
-		mu.Unlock()
-		saveState()
-		background(getSystemInfo)
+		background(func() { doCheck() }) // the one at start-up was refused
 	})
 	return true
+}
+
+// recordInterrupted: the app stopped while the snapshot before an update was
+// made. The snapshot ended, but the update itself never started.
+func recordInterrupted(kind string) {
+	addLog("The update did not start: Ubuntu Update was restarted while the snapshot was being made.")
+	mu.Lock()
+	if p := state.Progress; p != nil {
+		p.Active, p.FinishedAt = false, time.Now().Unix()
+		p.FailedAt, p.Stage = p.Stage, "failed"
+		p.Result = &UpgradeResult{ErrorCode: "interrupted", Failed: []string{}}
+	}
+	state.Updating, state.UpdatingPkg = false, ""
+	mu.Unlock()
+	addHistory(upgradeActions[kind], "", "failed", nil)
+	saveState()
 }
 
 // dpkgInterrupted: dpkg stopped half-way (pending files in /var/lib/dpkg/updates,
