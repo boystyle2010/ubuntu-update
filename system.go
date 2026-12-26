@@ -1,14 +1,15 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata" // the runtime image has no tzdata; the host's zone is loaded by name
 )
@@ -85,10 +86,7 @@ var newReleaseRe = regexp.MustCompile(`New release '([^']+)' available`)
 // checkReleaseUpgrade asks do-release-upgrade whether a new Ubuntu release is
 // offered (plan v0.6.0 item 9: only shown, never run by this app).
 func checkReleaseUpgrade() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	full := hostCmd([]string{"sh", "-c", "command -v do-release-upgrade >/dev/null 2>&1 && LC_ALL=C do-release-upgrade -c 2>&1 || true"})
-	out, _ := exec.CommandContext(ctx, full[0], full[1:]...).Output()
+	out, _ := outputFor(40*time.Second, []string{"sh", "-c", "command -v do-release-upgrade >/dev/null 2>&1 && LC_ALL=C do-release-upgrade -c 2>&1 || true"})
 	if m := newReleaseRe.FindStringSubmatch(string(out)); m != nil {
 		return m[1]
 	}
@@ -110,9 +108,15 @@ func getHostInfo() string {
 	return fmt.Sprintf("%s — %s", hostname, pretty)
 }
 
+// jobs counts the work started in the background, so tests can wait for it
+// before they put the settings it reads back.
+var jobs sync.WaitGroup
+
+func background(f func()) { jobs.Go(f) }
+
 func getSystemInfo() {
 	kernel := runOutput([]string{"uname", "-r"})
-	uptime := runOutputEnv([]string{"uptime", "-p"}, []string{"LC_ALL=C"})
+	uptime := runOutput([]string{"env", "LC_ALL=C", "uptime", "-p"})
 	uptimeSecs := readUptimeSecs()
 
 	var diskBytes int64
@@ -124,11 +128,8 @@ func getSystemInfo() {
 		diskFree = fmt.Sprintf("%.1f GB", float64(diskBytes)/1e9)
 	}
 
-	rebootReq := false
-	full := hostCmd([]string{"sh", "-c", "test -f /var/run/reboot-required && echo yes || echo no"})
-	if out, err := exec.Command(full[0], full[1:]...).Output(); err == nil {
-		rebootReq = strings.TrimSpace(string(out)) == "yes"
-	}
+	rebootFlag := runOutput([]string{"sh", "-c", "test -f /var/run/reboot-required && echo yes || echo no"})
+	rebootReq := rebootFlag == "yes"
 
 	var rebootPkgs []string
 	if rebootReq {
@@ -142,6 +143,8 @@ func getSystemInfo() {
 	var rebootSince int64
 	if rebootReq {
 		rebootSince = rebootSinceUnix()
+	} else if rebootFlag == "no" { // not when the host gave no answer
+		clearRebootSince()
 	}
 	auto := collectHostAuto()
 
@@ -176,7 +179,65 @@ func getSystemInfo() {
 	notifySystemState()
 }
 
-func runCmd(cmd []string) int { return runCmdFor(0, cmd) }
+// Every command on the host has a time limit. One that never ends would keep
+// aptMu, and with it checks, updates and clean-ups, blocked until a restart.
+const (
+	factTimeout    = time.Minute     // reading one fact (df, uname, dpkg-query)
+	commandTimeout = 2 * time.Minute // small changes (apt-mark, reboot)
+	sideTimeout    = time.Hour       // snap, systemctl, journal and file clean-up
+	// jobTimeout covers dpkg and snapshots. Stopping dpkg half-way needs a
+	// repair (the next update does it), so this is far beyond a slow machine.
+	jobTimeout = 4 * time.Hour
+)
+
+const maxLine = 8 << 10 // longest output line kept, in bytes
+
+// lineWriter hands complete lines to take. It ends a line at "\n" and at "\r":
+// apt redraws some messages (the "Waiting for cache lock" countdown) with "\r"
+// only. The rest of an overlong line is dropped; bufio.Scanner stopped reading
+// there, and the command then blocked on a full pipe for good.
+type lineWriter struct {
+	take    func(string)
+	line    []byte
+	cut, cr bool
+}
+
+func (l *lineWriter) Write(p []byte) (int, error) {
+	for _, b := range p {
+		if b == '\n' && l.cr {
+			l.cr = false // "\r\n" is one line end
+			continue
+		}
+		l.cr = b == '\r'
+		switch {
+		case b == '\n' || b == '\r':
+			l.emit()
+		case len(l.line) < maxLine:
+			l.line = append(l.line, b)
+		default:
+			l.cut = true
+		}
+	}
+	return len(p), nil
+}
+
+func (l *lineWriter) emit() {
+	s := string(l.line)
+	if l.cut {
+		s = strings.ToValidUTF8(s, "") + "…"
+	}
+	l.line, l.cut = l.line[:0], false
+	l.take(s)
+}
+
+// flush hands over a last line without a line end.
+func (l *lineWriter) flush() {
+	if len(l.line) > 0 {
+		l.emit()
+	}
+}
+
+func runCmd(cmd []string) int { return runCmdFor(commandTimeout, cmd) }
 
 func runCmdFor(d time.Duration, cmd []string) int { return runCmdLogged(d, cmd, nil) }
 
@@ -184,40 +245,38 @@ func runCmdFor(d time.Duration, cmd []string) int { return runCmdLogged(d, cmd, 
 // logged (nil keeps the line). Used to drop Livepatch secrets.
 func runCmdLogged(d time.Duration, cmd []string, filter func(string) string) int {
 	addLog("$ " + strings.Join(cmd, " "))
+	return runLines(d, cmd, func(line string) {
+		if filter != nil {
+			line = filter(line)
+		}
+		addLog(line)
+	})
+}
+
+// runLines runs cmd on the host, hands its output to take line by line and
+// returns the exit code (see timedOut for one that was stopped). A process left
+// behind that keeps the output open (a restarted service) does not hold it up.
+func runLines(d time.Duration, cmd []string, take func(string)) int {
 	full := hostCmd(withTimeout(d, cmd))
 	ctx, cancel := backstop(d)
 	defer cancel()
 	c := exec.CommandContext(ctx, full[0], full[1:]...)
 	c.WaitDelay = 5 * time.Second
-	stdout, err := c.StdoutPipe()
-	if err != nil {
-		addLog("Error: " + err.Error())
-		return 1
+	w := &lineWriter{take: take}
+	c.Stdout, c.Stderr = w, w
+	err := c.Run()
+	w.flush()
+	var ee *exec.ExitError
+	switch {
+	case err == nil || errors.Is(err, exec.ErrWaitDelay):
+		return 0
+	case ctx.Err() != nil:
+		return 137
+	case errors.As(err, &ee):
+		return ee.ExitCode()
 	}
-	c.Stderr = c.Stdout
-	if err := c.Start(); err != nil {
-		addLog("Error: " + err.Error())
-		return 1
-	}
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 1024*64), 1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		if filter != nil {
-			line = filter(line)
-		}
-		addLog(line)
-	}
-	if err := c.Wait(); err != nil {
-		if ctx.Err() != nil {
-			return 137
-		}
-		if ee, ok := err.(*exec.ExitError); ok {
-			return ee.ExitCode()
-		}
-		return 1
-	}
-	return 0
+	addLog("Error: " + err.Error())
+	return 1
 }
 
 // outputFor runs cmd on the host with the same time limit as runCmdFor and
@@ -231,19 +290,36 @@ func combinedFor(d time.Duration, cmd []string) ([]byte, error) {
 	return runFor(d, cmd, true)
 }
 
-func runFor(d time.Duration, cmd []string, withStderr bool) ([]byte, error) {
+func runFor(d time.Duration, cmd []string, withStderr bool) (out []byte, err error) {
 	full := hostCmd(withTimeout(d, cmd))
 	ctx, cancel := backstop(d)
 	defer cancel()
 	c := exec.CommandContext(ctx, full[0], full[1:]...)
 	c.WaitDelay = 5 * time.Second
 	if withStderr {
-		return c.CombinedOutput()
+		out, err = c.CombinedOutput()
+	} else {
+		out, err = c.Output()
 	}
-	return c.Output()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the command itself ended well
+	}
+	return out, err
 }
 
-// withTimeout prefixes cmd with timeout(1) when d > 0.
+// runOutput returns the trimmed output of a quick command, "" when it failed.
+func runOutput(cmd []string) string { return runOutputFor(factTimeout, cmd) }
+
+func runOutputFor(d time.Duration, cmd []string) string {
+	out, err := outputFor(d, cmd)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// withTimeout prefixes cmd with timeout(1) when d > 0. It runs on the host:
+// killing nsenter here would leave the command itself running there.
 func withTimeout(d time.Duration, cmd []string) []string {
 	if d <= 0 {
 		return cmd

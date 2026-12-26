@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -46,8 +45,9 @@ func loadTokensLocked() {
 		return
 	}
 	tokLoaded = true
-	if b, err := os.ReadFile(tokensFile()); err == nil {
-		_ = json.Unmarshal(b, &tokens)
+	var saved []apiToken
+	if loadJSON(tokensFile(), &saved) {
+		tokens = saved
 	}
 	if tokens == nil {
 		tokens = []apiToken{}
@@ -55,10 +55,7 @@ func loadTokensLocked() {
 }
 
 func saveTokensLocked() {
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.MarshalIndent(tokens, "", "  "); err == nil {
-		_ = os.WriteFile(tokensFile(), b, 0600)
-	}
+	_ = saveJSON(tokensFile(), tokens)
 }
 
 func hashToken(t string) string {
@@ -149,12 +146,11 @@ func handleTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Action == "create" {
-		if rejectIfDefaultPassword(w) {
+		if rejectIfDefaultPassword(w) || !checkCurrentPassword(w, r, in.CurrentPassword) {
 			return
 		}
-		if !checkCurrentPassword(w, r, in.CurrentPassword) {
-			return
-		}
+	} else if in.Action == "delete" && !confirmPassword(w, r, in.CurrentPassword) {
+		return
 	}
 	user, ip := sessionUser(r), clientIP(r)
 	tokMu.Lock()

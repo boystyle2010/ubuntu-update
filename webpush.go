@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -156,6 +157,32 @@ func encryptPush(sub PushSub, payload []byte, salt []byte, asPriv *ecdh.PrivateK
 	return buf.Bytes(), nil
 }
 
+func webPushSend(k *ecdsa.PrivateKey, s PushSub, payload []byte) error {
+	enc, err := encryptPush(s, payload, nil, nil)
+	if err != nil {
+		return err
+	}
+	auth, err := vapidHeader(k, s.Endpoint, time.Now())
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, s.Endpoint, bytes.NewReader(enc))
+	if err != nil || req.URL == nil || hostIsLinkLocal(req.URL.Host) {
+		return errors.New("blocked link-local address")
+	}
+	req.Header.Set("Authorization", auth)
+	req.Header.Set("Content-Encoding", "aes128gcm")
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("TTL", "86400")
+	req.Header.Set("Urgency", "normal")
+	resp, err := httpOut.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return statusError("push service ", resp.StatusCode)
+}
+
 // webPushSendAll sends to every subscribed device; 404 / 410 removes the device.
 func webPushSendAll(title, body string) error {
 	loadNotify()
@@ -173,45 +200,34 @@ func webPushSendAll(title, body string) error {
 	n := len(state.Packages)
 	mu.Unlock()
 	payload, _ := json.Marshal(map[string]any{"title": title, "body": body, "url": "/", "badge": n})
-	var gone []string
-	var lastErr error
-	sent := 0
+	var (
+		gone    []string
+		lastErr error
+		sent    int
+		resMu   sync.Mutex
+		wg      sync.WaitGroup
+		slots   = make(chan struct{}, 10) // one dead service must not hold up the rest
+	)
 	for _, s := range subs {
-		enc, err := encryptPush(s, payload, nil, nil)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		auth, err := vapidHeader(k, s.Endpoint, time.Now())
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		req, err := http.NewRequest(http.MethodPost, s.Endpoint, bytes.NewReader(enc))
-		if err != nil || req.URL == nil || hostIsLinkLocal(req.URL.Host) {
-			lastErr = fmt.Errorf("blocked link-local address")
-			continue
-		}
-		req.Header.Set("Authorization", auth)
-		req.Header.Set("Content-Encoding", "aes128gcm")
-		req.Header.Set("Content-Type", "application/octet-stream")
-		req.Header.Set("TTL", "86400")
-		req.Header.Set("Urgency", "normal")
-		resp, err := httpOut.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		resp.Body.Close()
-		switch {
-		case resp.StatusCode == 404 || resp.StatusCode == 410:
-			gone = append(gone, s.Endpoint)
-		case resp.StatusCode >= 300:
-			lastErr = fmt.Errorf("push service HTTP %d", resp.StatusCode)
-		default:
-			sent++
-		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			err := webPushSend(k, s, payload)
+			resMu.Lock()
+			defer resMu.Unlock()
+			var he httpError
+			switch {
+			case err == nil:
+				sent++
+			case errors.As(err, &he) && (he.code == http.StatusNotFound || he.code == http.StatusGone):
+				gone = append(gone, s.Endpoint)
+			default:
+				lastErr = err
+			}
+		}()
 	}
+	wg.Wait()
 	if len(gone) > 0 {
 		ntMu.Lock()
 		kept := nt.Subs[:0]
@@ -234,6 +250,20 @@ func webPushSendAll(title, body string) error {
 	return nil
 }
 
+const maxPushSubs = 50
+
+func validPushKeys(p256dh, auth string) bool {
+	p, err := b64dec(p256dh)
+	if err != nil {
+		return false
+	}
+	if _, err = ecdh.P256().NewPublicKey(p); err != nil {
+		return false
+	}
+	a, err := b64dec(auth)
+	return err == nil && len(a) == 16
+}
+
 // handleWebPushSubscribe stores a browser subscription (POST) or removes it
 // (DELETE-style POST with "remove": true). The first device also creates a
 // "Web Push" channel with every event switched on.
@@ -249,17 +279,26 @@ func handleWebPushSubscribe(w http.ResponseWriter, r *http.Request) {
 			P256dh string `json:"p256dh"`
 			Auth   string `json:"auth"`
 		} `json:"keys"`
-		Remove bool `json:"remove"`
+		Remove          bool   `json:"remove"`
+		CurrentPassword string `json:"current_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
 	}
+	if !confirmPassword(w, r, in.CurrentPassword) {
+		return
+	}
 	u, err := url.Parse(in.Endpoint)
 	if err != nil || u.Scheme != "https" || u.Host == "" || len(in.Endpoint) > 1024 || hostIsLinkLocal(u.Host) {
 		w.WriteHeader(http.StatusBadRequest)
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_endpoint"})
+		return
+	}
+	if !in.Remove && !validPushKeys(in.Keys.P256dh, in.Keys.Auth) {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]any{"ok": false, "error": "bad_keys"})
 		return
 	}
 	loadNotify()
@@ -271,14 +310,10 @@ func handleWebPushSubscribe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	nt.Subs = kept
+	dropped := ""
 	if !in.Remove {
-		if p, err := b64dec(in.Keys.P256dh); err != nil || len(p) != 65 {
-			ntMu.Unlock()
-			w.WriteHeader(http.StatusBadRequest)
-			writeJSON(w, map[string]any{"ok": false, "error": "bad_keys"})
-			return
-		}
-		if len(nt.Subs) >= 50 {
+		if len(nt.Subs) >= maxPushSubs {
+			dropped = nt.Subs[0].Added + " " + nt.Subs[0].Agent
 			nt.Subs = nt.Subs[1:]
 		}
 		agent := r.UserAgent()
@@ -297,6 +332,10 @@ func handleWebPushSubscribe(w http.ResponseWriter, r *http.Request) {
 	saveNotifyLocked()
 	n := len(nt.Subs)
 	ntMu.Unlock()
+	if dropped != "" {
+		addLog(fmt.Sprintf("Web Push: %d devices is the limit, the oldest one was removed (%s).", maxPushSubs, dropped))
+		audit(sessionUser(r), "push_dropped", dropped, clientIP(r))
+	}
 	writeJSON(w, map[string]any{"ok": true, "devices": n})
 }
 

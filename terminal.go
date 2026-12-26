@@ -8,7 +8,8 @@ package main
 // Home OS proxy, no WebSocket library needed); keys and resizes come back as
 // POSTs. Off by default; turning it on asks for the password again. Only a
 // signed-in browser session can use it (never an API token), and only when
-// sign-in is on.
+// sign-in is on. A shell belongs to the sign-in session that opened it and ends
+// with it.
 
 import (
 	"encoding/base64"
@@ -29,13 +30,15 @@ import (
 )
 
 const (
-	termMaxSessions = 3
+	termMaxSessions = 3 // per sign-in session: it cannot see or close the shells of others
+	termMaxTotal    = 9
 	termBacklog     = 128 * 1024 // output kept for a reconnecting browser
 	termIdle        = 30 * time.Minute
 )
 
 type termSession struct {
 	ID      string
+	Owner   string // sign-in session (cookie) that opened it; nobody else may use it
 	User    string // Ubuntu Update account that opened it
 	Login   string // Unix account the shell runs as ("root" when elevated)
 	Root    bool
@@ -69,8 +72,8 @@ func loadTermConfig() termConfig {
 	termCfgMu.Lock()
 	defer termCfgMu.Unlock()
 	var c termConfig
-	if b, err := os.ReadFile(termConfigFile()); err == nil {
-		_ = json.Unmarshal(b, &c)
+	if !loadJSON(termConfigFile(), &c) {
+		return termConfig{} // off
 	}
 	return c
 }
@@ -78,10 +81,7 @@ func loadTermConfig() termConfig {
 func saveTermConfig(c termConfig) {
 	termCfgMu.Lock()
 	defer termCfgMu.Unlock()
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.Marshal(c); err == nil {
-		_ = os.WriteFile(termConfigFile(), b, 0600)
-	}
+	_ = saveJSON(termConfigFile(), c)
 }
 
 // --- PTY (Linux, no cgo) ---
@@ -229,7 +229,7 @@ func termEnv(root bool) []string {
 	return env
 }
 
-func startTerminal(actor string, cols, rows int, asRoot bool) (*termSession, error) {
+func startTerminal(owner, actor string, cols, rows int, asRoot bool) (*termSession, error) {
 	acct, hasUser := hostAcct{}, false
 	if !asRoot {
 		acct, hasUser = lookupLoginUser()
@@ -240,13 +240,16 @@ func startTerminal(actor string, cols, rows int, asRoot bool) (*termSession, err
 	}
 	termMu.Lock()
 	defer termMu.Unlock()
-	live := 0
+	live, mine := 0, 0
 	for _, s := range termSessions {
 		if !s.isExited() {
 			live++
+			if s.Owner == owner {
+				mine++
+			}
 		}
 	}
-	if live >= termMaxSessions {
+	if mine >= termMaxSessions || live >= termMaxTotal {
 		return nil, errors.New("too_many")
 	}
 	ptmx, tty, err := openPTY()
@@ -265,7 +268,7 @@ func startTerminal(actor string, cols, rows int, asRoot bool) (*termSession, err
 		return nil, err
 	}
 	tty.Close()
-	s := &termSession{ID: randomToken(12), User: actor, Login: login, Root: root, Started: time.Now(), ptmx: ptmx, cmd: c,
+	s := &termSession{ID: randomToken(12), Owner: owner, User: actor, Login: login, Root: root, Started: time.Now(), ptmx: ptmx, cmd: c,
 		subs: map[chan struct{}]bool{}, lastUse: time.Now()}
 	termSessions[s.ID] = s
 	go s.pump()
@@ -330,6 +333,7 @@ func (s *termSession) kill() {
 func reapTerminals() {
 	for {
 		time.Sleep(time.Minute)
+		closeOrphanTerminals()
 		termMu.Lock()
 		for id, s := range termSessions {
 			s.mu.Lock()
@@ -347,10 +351,32 @@ func reapTerminals() {
 	}
 }
 
-func getTerm(id string) *termSession {
+// getTerm finds a shell of the session making the request. Another session gets
+// nil, also when it knows the id: typing into a root shell that someone else
+// opened with the password would be root without the password.
+func getTerm(r *http.Request, id string) *termSession {
+	owner := sessionID(r)
 	termMu.Lock()
 	defer termMu.Unlock()
-	return termSessions[id]
+	if s := termSessions[id]; s != nil && owner != "" && s.Owner == owner {
+		return s
+	}
+	return nil
+}
+
+// closeOrphanTerminals ends shells whose sign-in session is over (signed out,
+// expired, password changed). Nobody could reach or close them any more.
+func closeOrphanTerminals() {
+	termMu.Lock()
+	defer termMu.Unlock()
+	for _, s := range termSessions {
+		sessMu.Lock()
+		o, ok := sessions[s.Owner]
+		sessMu.Unlock()
+		if (!ok || time.Now().After(o.ExpiresAt)) && !s.isExited() {
+			s.kill()
+		}
+	}
 }
 
 // --- HTTP ---
@@ -380,9 +406,10 @@ func handleTerminalInfo(w http.ResponseWriter, r *http.Request) {
 		Started int64  `json:"started"`
 	}
 	list := []sess{}
+	owner := sessionID(r)
 	termMu.Lock()
 	for _, s := range termSessions {
-		if !s.isExited() {
+		if s.Owner == owner && !s.isExited() {
 			list = append(list, sess{s.ID, s.User, s.Login, s.Root, s.Started.Unix()})
 		}
 	}
@@ -454,16 +481,17 @@ func handleTerminalOpen(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
-	if body.Root {
-		if rejectIfDefaultPassword(w) {
-			return
-		}
-		if !checkCurrentPassword(w, r, body.Password) {
-			return
-		}
+	if body.Root && rejectIfDefaultPassword(w) {
+		return
+	}
+	// A Home OS ticket signs in without the password, so its session has to
+	// enter it for any shell, not only for root.
+	sess, _ := getValidSession(r)
+	if (body.Root || sess.Via == "homeos") && !checkCurrentPassword(w, r, body.Password) {
+		return
 	}
 	user := sessionUser(r)
-	s, err := startTerminal(user, body.Cols, body.Rows, body.Root)
+	s, err := startTerminal(sessionID(r), user, body.Cols, body.Rows, body.Root)
 	if err != nil {
 		code := "start_failed"
 		status := http.StatusConflict
@@ -487,7 +515,7 @@ func handleTerminalStream(w http.ResponseWriter, r *http.Request) {
 	if !termAllowed(w) {
 		return
 	}
-	s := getTerm(r.URL.Query().Get("id"))
+	s := getTerm(r, r.URL.Query().Get("id"))
 	if s == nil {
 		w.WriteHeader(http.StatusNotFound)
 		writeJSON(w, map[string]any{"ok": false, "error": "not_found"})
@@ -570,7 +598,7 @@ func handleTerminalInput(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
 	}
-	s := getTerm(body.ID)
+	s := getTerm(r, body.ID)
 	if s == nil || s.isExited() {
 		w.WriteHeader(http.StatusNotFound)
 		writeJSON(w, map[string]any{"ok": false, "error": "not_found"})
@@ -601,7 +629,7 @@ func handleTerminalClose(w http.ResponseWriter, r *http.Request) {
 		ID string `json:"id"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
-	if s := getTerm(body.ID); s != nil {
+	if s := getTerm(r, body.ID); s != nil {
 		s.kill()
 	}
 	writeJSON(w, map[string]any{"ok": true})

@@ -26,6 +26,62 @@ async function apiFetch(url, options = {}) {
   return r;
 }
 
+/* setHtml(el, html): change only what differs. Replacing the whole content on
+   every status poll restarted the spinners and bars inside, and dropped the
+   keyboard focus. data-live = the element's content and style belong to a
+   script; data-k = a new value means a new element (its animation plays). */
+function setHtml(el, html) {
+  if (el._html === html) return;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  morphChildren(el, tpl.content);
+  el._html = html;
+}
+function morphChildren(from, to) {
+  const old = [...from.childNodes], next = [...to.childNodes];
+  next.forEach((n, i) => {
+    const o = old[i];
+    if (!o) { from.appendChild(n); return; }
+    const element = n.nodeType === 1;
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName || (element && o.getAttribute('data-k') !== n.getAttribute('data-k'))) { o.replaceWith(n); return; }
+    if (!element) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+    if (n.hasAttribute('data-live')) return;
+    for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+    for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+    morphChildren(o, n);
+  });
+  old.slice(next.length).forEach(n => n.remove());
+}
+
+/* fadeOut(el, done): play el's .closing animation, then call done. The end of the
+   animation decides, not a fixed time: a busy phone would cut it short. */
+function fadeOut(el, done) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+  let timer = 0;
+  const end = e => {
+    if (e && e.target !== el) return; // something inside ended
+    clearTimeout(timer);
+    el.removeEventListener('animationend', end);
+    done();
+  };
+  el.addEventListener('animationend', end);
+  timer = setTimeout(end, 600); // hidden page: no animation events
+  el.classList.add('closing');
+}
+
+/* closeOverlay(wrap): let a dialog fade out, then remove it. It gives up its ids
+   at once, so the same dialog can be opened again right away. */
+function closeOverlay(wrap) {
+  if (!wrap || wrap.classList.contains('closing')) return;
+  fadeOut(wrap, () => wrap.remove());
+  [wrap, ...wrap.querySelectorAll('[id]')].forEach(el => { if (!el.closest('svg')) el.removeAttribute('id'); });
+}
+// Keys go to the dialog on top only: Escape used to close every open one.
+function isTopOverlay(wrap) {
+  const all = document.querySelectorAll('.dlg-overlay:not(.closing)');
+  return all[all.length - 1] === wrap;
+}
+
 let _toastTimer = null;
 function showToast(msg, onClick) {
   const el = document.getElementById('toast');
@@ -70,10 +126,12 @@ function uiConfirm(o) {
         <button data-act="yes" class="btn ${btnCls} py-3 text-[.9rem]">${esc(o.confirm || 'OK')}</button>
       </div>
     </div>`;
-    const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const done = v => { closeOverlay(wrap); document.removeEventListener('keydown', onKey, true); resolve(v); };
     const onKey = e => {
+      if (!isTopOverlay(wrap)) return;
       if (e.key === 'Escape') { e.stopPropagation(); done(false); }
-      if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('summary'))) { e.preventDefault(); done(true); }
+      // On a focused control Enter means that control (Cancel, a changelog row).
+      if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('summary, button, a[href]'))) { e.preventDefault(); done(true); }
     };
     wrap.addEventListener('click', e => {
       if (e.target.closest('a[href]')) return;
@@ -105,7 +163,7 @@ function uiPassword(o) {
         <button data-act="yes" class="btn btn-accent py-3 text-[.9rem]">${esc(o.confirm || 'OK')}</button>
       </div>
     </div>`;
-    const done = v => { wrap.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const done = v => { closeOverlay(wrap); document.removeEventListener('keydown', onKey, true); resolve(v); };
     const yes = () => {
       const inp = wrap.querySelector('[data-pw]');
       const v = (inp && inp.value) || '';
@@ -117,8 +175,9 @@ function uiPassword(o) {
       done(v);
     };
     const onKey = e => {
+      if (!isTopOverlay(wrap)) return;
       if (e.key === 'Escape') { e.stopPropagation(); done(null); }
-      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); yes(); }
+      if (e.key === 'Enter' && !(e.target && e.target.closest && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); yes(); }
     };
     wrap.addEventListener('click', e => {
       const a = e.target.closest('[data-act]');
@@ -129,6 +188,27 @@ function uiPassword(o) {
     document.body.appendChild(wrap);
     setTimeout(() => { const i = wrap.querySelector('[data-pw]'); if (i) i.focus(); }, 30);
   });
+}
+
+/* postConfirmed(url, body, {message, confirm, keep}) → the reply, or null when
+   the person closes the password dialog. The server says when it wants the
+   password (password_required); a wrong one is asked again. keep = an object
+   that remembers it while one form stays open (test, then save). */
+async function postConfirmed(url, body, o) {
+  o = o || {};
+  let pw = (o.keep && o.keep.pw) || '';
+  for (;;) {
+    const r = await apiFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pw ? Object.assign({}, body, { current_password: pw }) : body) });
+    const d = await r.json().catch(() => ({}));
+    if (d.error !== 'password_required' && d.error !== 'wrong_password') {
+      if (o.keep) o.keep.pw = pw;
+      return Object.assign({}, d, { ok: r.ok && !!d.ok });
+    }
+    if (d.error === 'wrong_password') toastAuth(d);
+    if (o.keep) o.keep.pw = '';
+    pw = await uiPassword({ title: t('ask_password'), message: o.message || t('pw_msg_change'), confirm: o.confirm || t('continue_btn') });
+    if (!pw) return null;
+  }
 }
 
 function toastAuth(d) {
@@ -207,8 +287,8 @@ function uiSheet(html, cls) {
   wrap.innerHTML = card
     ? `<div class="dlg hostcard glass-card" role="dialog" aria-modal="true">${html}</div>`
     : `<div class="dlg glass ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`;
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = () => { closeOverlay(wrap); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape' && isTopOverlay(wrap)) { e.stopPropagation(); close(); } };
   wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
   document.addEventListener('keydown', onKey, true);
   document.body.appendChild(wrap);
@@ -223,7 +303,7 @@ function uiSheet(html, cls) {
 let _scrollLockY = null;
 function syncScrollLock() {
   const s = document.getElementById('settingsOverlay');
-  const want = !!document.querySelector('.dlg-overlay') || !!(s && s.classList.contains('open'));
+  const want = !!document.querySelector('.dlg-overlay:not(.closing)') || !!(s && s.classList.contains('open'));
   const b = document.body;
   if (want && _scrollLockY === null) {
     _scrollLockY = window.scrollY || 0;

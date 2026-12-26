@@ -13,14 +13,26 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
+var sourceDir string // the templates live here; tests run in a temporary folder
+
 func TestMain(m *testing.M) {
+	sourceDir, _ = os.Getwd()
 	dir, _ := os.MkdirTemp("", "uu-test")
 	_ = os.Chdir(dir)
+	// No test may ask, change or reboot the machine it runs on. The real
+	// apt-get update also took long enough to make other tests time out.
+	stubs := filepath.Join(dir, "stubs")
+	_ = os.Mkdir(stubs, 0755)
+	for _, name := range []string{"apt", "apt-get", "apt-mark", "snap", "reboot", "do-release-upgrade", "needrestart", "pro"} {
+		_ = os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\nexit 0\n"), 0755)
+	}
+	_ = os.Setenv("PATH", stubs+":"+os.Getenv("PATH"))
 	os.Exit(m.Run())
 }
 
@@ -191,9 +203,10 @@ func TestHomeosTicket(t *testing.T) {
 
 func TestBackupCodes(t *testing.T) {
 	credMu.Lock()
-	creds = authConfig{Username: "admin", PasswordHash: "x", TOTPEnabled: true}
-	codes := newBackupCodesLocked()
+	codes, hashes := newBackupCodes()
+	creds = authConfig{Username: "admin", PasswordHash: "x", TOTPEnabled: true, BackupCodes: hashes}
 	credMu.Unlock()
+	useBackupCode := func(code string) bool { ok, backup := useSecondFactor(code); return ok && backup }
 	if len(codes) != 10 || len(codes[0]) != 9 {
 		t.Fatalf("codes %v", codes)
 	}
@@ -260,7 +273,7 @@ openssl (3.0.13-0ubuntu3.1) noble; urgency=medium
 
 func TestDpkgQueryParse(t *testing.T) {
 	out := "bash\t5.2-1\tii \t1800\tshells\tamd64\tGNU Bourne Again SHell\nrc-pkg\t1\trc \t0\tx\tamd64\tremoved\nlibc6\t2.39\tii \t13000\tlibs\tamd64\tGNU C Library\nlibc6\t2.39\tii \t12000\tlibs\ti386\tGNU C Library\n"
-	p := parseDpkgQuery(out)
+	p := parseDpkgQuery(out, "amd64")
 	if len(p) != 2 || p[0].Name != "bash" || p[1].Name != "libc6" || p[0].Size != 1800 {
 		t.Fatalf("%+v", p)
 	}

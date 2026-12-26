@@ -116,7 +116,28 @@ func nextRun(s Schedule, lastRun string, now time.Time) string {
 	return ""
 }
 
+// autoReboot reboots unless an update or a clean-up runs. Then nothing is
+// recorded, and the scheduler asks again a minute later inside the window.
+func autoReboot(now time.Time) bool {
+	if beginReboot() != "" {
+		return false
+	}
+	mu.Lock()
+	state.LastAutoReboot = now.Format("2006-01-02")
+	mu.Unlock()
+	addHistory("auto_reboot", "", "ok", []string{})
+	saveState()
+	audit("system", "auto_reboot", "", "")
+	notifyEvent("reboot_auto", nil)
+	addLog("Automatic reboot (reboot required, inside the allowed window).")
+	background(func() { rebootAfter(5 * time.Second) })
+	return true
+}
+
+const schedRetry = 30 * time.Minute
+
 func scheduler() {
+	var notBefore time.Time // the last scheduled check failed: wait until then
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
@@ -128,7 +149,7 @@ func scheduler() {
 		state.NextAutoRun = nextRun(s, last, now)
 		mu.Unlock()
 
-		if !busy && dueUpdate(s, last, now) {
+		if !busy && !now.Before(notBefore) && dueUpdate(s, last, now) {
 			if usingDefaultPassword() {
 				addLog("Scheduled update skipped: the sample password from docker-compose.yml is still in use.")
 				mu.Lock()
@@ -137,11 +158,21 @@ func scheduler() {
 				saveState()
 			} else {
 				mu.Lock()
-				state.LastAutoRun = now.Format("2006-01-02") // once a day, also when it fails
+				state.LastAutoRun = now.Format("2006-01-02") // once a day, also when the install fails
 				mu.Unlock()
 				saveState()
 				addLog("Scheduled update started.")
-				doCheck()
+				if !doCheck() {
+					// Installing from old lists would fail or miss patches.
+					addLog("Scheduled update: the package lists could not be loaded. Trying again in 30 minutes.")
+					mu.Lock()
+					state.LastAutoRun = last
+					mu.Unlock()
+					saveState()
+					notBefore = time.Now().Add(schedRetry)
+					<-tick.C
+					continue
+				}
 				kind := "auto"
 				names := upgradeNames(kind, "")
 				if left := dockerLeftOut(kind); len(left) > 0 {
@@ -161,18 +192,7 @@ func scheduler() {
 				mu.Unlock()
 				saveState()
 			} else {
-				mu.Lock()
-				state.LastAutoReboot = now.Format("2006-01-02")
-				mu.Unlock()
-				addHistory("auto_reboot", "", "ok", []string{})
-				saveState()
-				audit("system", "auto_reboot", "", "")
-				notifyEvent("reboot_auto", nil)
-				addLog("Automatic reboot (reboot required, inside the allowed window).")
-				go func() {
-					time.Sleep(5 * time.Second)
-					_ = runCmd([]string{"reboot"})
-				}()
+				autoReboot(now)
 			}
 		}
 		<-tick.C

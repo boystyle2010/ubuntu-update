@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -199,7 +200,7 @@ func collectSnaps() []SnapPending {
 // the upgrade flag startUpgrade already set.
 func finishSideJob(kind, history string, cmd []string) {
 	aptMu.Lock()
-	rc := runHostSurviving(cmd, strings.Join(cmd, " "))
+	rc := runHostSurviving(sideTimeout, cmd, strings.Join(cmd, " "))
 	aptMu.Unlock()
 	outcome := ""
 	if rc == 0 && kind == "livepatch_refresh" {
@@ -215,7 +216,7 @@ func finishSideJob(kind, history string, cmd []string) {
 			p.Result = &UpgradeResult{OK: true, Failed: []string{}, Outcome: outcome}
 		} else {
 			p.Stage = "failed"
-			p.Result = &UpgradeResult{OK: false, ErrorCode: "generic", Failed: []string{}}
+			p.Result = &UpgradeResult{OK: false, ErrorCode: failureCode(rc, ""), Failed: []string{}}
 		}
 	}
 	state.Updating = false
@@ -227,7 +228,7 @@ func finishSideJob(kind, history string, cmd []string) {
 	}
 	addHistory(kind, history, code, nil)
 	saveState()
-	go getSystemInfo()
+	background(getSystemInfo)
 }
 
 func handleSnapRefresh(w http.ResponseWriter, r *http.Request) {
@@ -268,7 +269,7 @@ func handleSnapRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	markSideRunning()
 	audit(sessionUser(r), "snap_refresh", label, clientIP(r))
-	go finishSideJob("snap_refresh", label, cmd)
+	background(func() { finishSideJob("snap_refresh", label, cmd) })
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -293,7 +294,7 @@ func handleRestartServices(w http.ResponseWriter, r *http.Request) {
 	markServiceRestart(units)
 	cmd := append([]string{"systemctl", "restart", "--"}, units...)
 	audit(sessionUser(r), "restart_services", fmt.Sprintf("%d", len(units)), clientIP(r))
-	go finishSideJob("restart_services", fmt.Sprintf("%d", len(units)), cmd)
+	background(func() { finishSideJob("restart_services", fmt.Sprintf("%d", len(units)), cmd) })
 	writeJSON(w, map[string]any{"ok": true, "restarted": len(units)})
 }
 
@@ -341,6 +342,7 @@ func normalizeSnapshot(s *Snapshot) {
 	default:
 		s.Method = "auto"
 	}
+	s.Keep = min(max(s.Keep, 0), 50)
 	s.Target = strings.TrimSpace(s.Target)
 	if s.Target != "" && !validSnapTarget(s.Target) {
 		s.Target = ""
@@ -360,6 +362,21 @@ func detectSnapshotMethod() string {
 	return ""
 }
 
+var lastStamp string // guarded by aptMu, which every update holds
+
+// snapshotStamp names a snapshot by its time. Two in one second would get the
+// same name; the second would fail and stop its update, so it waits instead.
+func snapshotStamp() string {
+	for {
+		ts := time.Now().Format("20060102-150405")
+		if ts != lastStamp {
+			lastStamp = ts
+			return ts
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // createSnapshot runs the configured pre-upgrade snapshot.
 // A disabled setting is a no-op. A failure is returned so the upgrade does not
 // continue without the snapshot the user asked for.
@@ -374,8 +391,9 @@ func createSnapshot() error {
 	if method == "" || method == "auto" {
 		method = detectSnapshotMethod()
 	}
-	ts := time.Now().Format("20060102-150405")
+	ts := snapshotStamp()
 	var cmd []string
+	zfsRoot := ""
 	switch method {
 	case "timeshift":
 		if runOutput([]string{"sh", "-c", "command -v timeshift >/dev/null && echo yes"}) != "yes" {
@@ -397,14 +415,64 @@ func createSnapshot() error {
 		if !zfsNameRe.MatchString(src) || strings.Contains(src, "@") {
 			return fmt.Errorf("could not find the zfs dataset for /")
 		}
+		zfsRoot = src
 		cmd = []string{"zfs", "snapshot", src + "@uu-" + ts}
 	default:
 		return fmt.Errorf("no snapshot tool found (timeshift, btrfs or zfs)")
 	}
 	addLog("Creating a snapshot before the update (" + method + ")...")
-	if rc := runHostSurviving(cmd, strings.Join(cmd, " ")); rc != 0 {
+	if rc := runHostSurviving(jobTimeout, cmd, strings.Join(cmd, " ")); rc != 0 {
 		return fmt.Errorf("%s snapshot failed (exit %d)", method, rc)
 	}
 	addLog("Snapshot created.")
+	pruneSnapshots(method, strings.TrimRight(s.Target, "/"), zfsRoot, "uu-"+ts, s.Keep)
 	return nil
+}
+
+var ownSnapRe = regexp.MustCompile(`^uu-[0-9]{8}-[0-9]{6}$`)
+
+// oldSnapshots picks what to delete: this app's own snapshots beyond the newest
+// keep, never the one just made (the clock may have been set back).
+func oldSnapshots(names []string, latest string, keep int) []string {
+	var own []string
+	for _, n := range names {
+		if n = strings.TrimSpace(n); ownSnapRe.MatchString(n) && n != latest {
+			own = append(own, n)
+		}
+	}
+	if keep <= 0 || len(own) < keep {
+		return nil
+	}
+	slices.Sort(own) // the name is the time
+	return own[:len(own)-(keep-1)]
+}
+
+// pruneSnapshots deletes old btrfs / zfs snapshots of this app. Timeshift has
+// its own limits. A failure is logged and does not stop the update.
+func pruneSnapshots(method, dir, dataset, latest string, keep int) {
+	if keep <= 0 {
+		return
+	}
+	var names []string
+	var del func(name string) []string
+	switch method {
+	case "btrfs":
+		names = strings.Split(runOutput([]string{"find", dir, "-mindepth", "1", "-maxdepth", "1", "-name", "uu-*", "-printf", `%f\n`}), "\n")
+		del = func(n string) []string { return []string{"btrfs", "subvolume", "delete", dir + "/" + n} }
+	case "zfs":
+		for _, l := range strings.Split(runOutput([]string{"zfs", "list", "-H", "-t", "snapshot", "-o", "name", "-d", "1", dataset}), "\n") {
+			if n, ok := strings.CutPrefix(l, dataset+"@"); ok {
+				names = append(names, n)
+			}
+		}
+		del = func(n string) []string { return []string{"zfs", "destroy", dataset + "@" + n} }
+	default:
+		return
+	}
+	for _, n := range oldSnapshots(names, latest, keep) {
+		cmd := del(n)
+		if rc := runHostSurviving(sideTimeout, cmd, strings.Join(cmd, " ")); rc != 0 {
+			addLog("The old snapshot " + n + " could not be deleted.")
+		}
+	}
 }

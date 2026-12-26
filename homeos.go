@@ -19,7 +19,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -53,16 +52,14 @@ func loadHomeosLocked() {
 		return
 	}
 	hlInit = true
-	if b, err := os.ReadFile(homeosFile()); err == nil {
-		_ = json.Unmarshal(b, &hl)
+	var saved homeosLink
+	if loadJSON(homeosFile(), &saved) {
+		hl = saved
 	}
 }
 
 func saveHomeosLocked() {
-	_ = os.MkdirAll("data", 0700)
-	if b, err := json.MarshalIndent(hl, "", "  "); err == nil {
-		_ = os.WriteFile(homeosFile(), b, 0600)
-	}
+	_ = saveJSON(homeosFile(), hl)
 }
 
 // clearHomeosLink drops the link code. A password change calls this so a
@@ -90,36 +87,44 @@ func signTicket(code string, payload map[string]any) string {
 
 // verifyTicket checks a Home OS ticket. errBadSignature = possible guessing.
 func verifyTicket(ticket string, now time.Time) error {
+	_, err := readTicket(ticket, now)
+	return err
+}
+
+// readTicket also returns who is signed in at Home OS. This app has one
+// account, so the name is only recorded, not compared.
+func readTicket(ticket string, now time.Time) (string, error) {
 	hlMu.Lock()
 	loadHomeosLocked()
 	cfg := hl
 	hlMu.Unlock()
 	if !cfg.Enabled || cfg.Secret == "" {
-		return errors.New("sign-in from Home OS is off")
+		return "", errors.New("sign-in from Home OS is off")
 	}
 	parts := strings.Split(ticket, ".")
 	if len(ticket) > 2048 || len(parts) != 3 || parts[0] != "v1" {
-		return errBadSignature
+		return "", errBadSignature
 	}
 	m := hmac.New(sha256.New, []byte(cfg.Secret))
 	m.Write([]byte("v1." + parts[1]))
 	got, err1 := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[2], "="))
 	raw, err2 := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err1 != nil || err2 != nil || !hmac.Equal(m.Sum(nil), got) {
-		return errBadSignature
+		return "", errBadSignature
 	}
 	var d struct {
 		Iss   string `json:"iss"`
+		User  string `json:"user"`
 		Iat   int64  `json:"iat"`
 		Exp   int64  `json:"exp"`
 		Nonce string `json:"nonce"`
 	}
 	if json.Unmarshal(raw, &d) != nil || d.Iss != "homeos" {
-		return errors.New("wrong issuer")
+		return "", errors.New("wrong issuer")
 	}
 	n := now.Unix()
-	if d.Exp-d.Iat > ticketMaxLifetime || d.Iat > n+ticketSkew || n > d.Exp+ticketSkew || len(d.Nonce) < 16 || len(d.Nonce) > 128 {
-		return errors.New("ticket expired")
+	if d.Exp <= d.Iat || d.Exp-d.Iat > ticketMaxLifetime || d.Iat > n+ticketSkew || n > d.Exp+ticketSkew || len(d.Nonce) < 16 || len(d.Nonce) > 128 {
+		return "", errors.New("ticket expired")
 	}
 	hlMu.Lock()
 	defer hlMu.Unlock()
@@ -129,10 +134,10 @@ func verifyTicket(ticket string, now time.Time) error {
 		}
 	}
 	if _, used := nonces[d.Nonce]; used {
-		return errors.New("ticket already used")
+		return "", errors.New("ticket already used")
 	}
 	nonces[d.Nonce] = d.Exp + ticketSkew
-	return nil
+	return strings.ToValidUTF8(d.User[:min(len(d.User), 64)], ""), nil
 }
 
 // safeNext keeps the redirect inside Ubuntu Update (no other host, no API path).
@@ -156,20 +161,18 @@ func handleHomeosSSO(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/login"+q, http.StatusFound)
 	}
-	rateMu.Lock()
-	locked := false
-	if att, ok := attempts[ip]; ok && time.Now().Before(att.LockedEnd) {
-		locked = true
-	}
-	rateMu.Unlock()
-	if locked {
+	// Counted apart from the sign-in page: this is a plain link, so any web page
+	// could load it with bad tickets and lock its visitor out.
+	g, _ := beginGuess("ticket", ip)
+	if g == nil || authUnusable() {
 		fail()
 		return
 	}
-	err := verifyTicket(r.URL.Query().Get("ticket"), time.Now())
+	defer g.release()
+	hosUser, err := readTicket(r.URL.Query().Get("ticket"), time.Now())
 	if err != nil {
 		if errors.Is(err, errBadSignature) {
-			recordAuthFail(ip)
+			g.fail()
 		}
 		addLog("Sign-in from Home OS refused: " + err.Error())
 		audit("", "homeos_sso_failed", err.Error(), ip)
@@ -180,7 +183,7 @@ func handleHomeosSSO(w http.ResponseWriter, r *http.Request) {
 	user := creds.Username
 	credMu.Unlock()
 	createSession(w, r, user, false, "homeos")
-	audit(user, "login_homeos", "", ip)
+	audit(user, "login_homeos", hosUser, ip)
 	addLog("Signed in from Home OS (" + ip + ")")
 	http.Redirect(w, r, next, http.StatusFound)
 }
@@ -220,13 +223,14 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": "bad_request"})
 		return
 	}
+	// Turning it off is always possible. Everything else needs the password.
+	off := in.Action == "" && (in.Enabled == nil || !*in.Enabled)
 	if in.Action == "new_secret" {
-		if rejectIfDefaultPassword(w) {
+		if rejectIfDefaultPassword(w) || !checkCurrentPassword(w, r, in.CurrentPassword) {
 			return
 		}
-		if !checkCurrentPassword(w, r, in.CurrentPassword) {
-			return
-		}
+	} else if !off && !confirmPassword(w, r, in.CurrentPassword) {
+		return
 	}
 	user, ip := sessionUser(r), clientIP(r)
 	hlMu.Lock()
@@ -237,6 +241,7 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 		hl.Created = time.Now().Format("02/01/2006 15:04")
 		hl.Enabled = true
 		saveHomeosLocked()
+		endHomeosSessions(r)
 		audit(user, "homeos_code_new", "", ip)
 		out := map[string]any{"ok": true, "enabled": hl.Enabled, "has_secret": true, "created": hl.Created, "secret": hl.Secret}
 		writeJSON(w, out)
@@ -244,11 +249,15 @@ func handleHomeosLink(w http.ResponseWriter, r *http.Request) {
 	case "clear":
 		hl.Secret, hl.Created = "", ""
 		saveHomeosLocked()
+		endHomeosSessions(r)
 		audit(user, "homeos_code_clear", "", ip)
 	default:
 		if in.Enabled != nil {
 			hl.Enabled = *in.Enabled
 			saveHomeosLocked()
+			if !hl.Enabled {
+				endHomeosSessions(r)
+			}
 			audit(user, map[bool]string{true: "homeos_on", false: "homeos_off"}[hl.Enabled], "", ip)
 		}
 	}

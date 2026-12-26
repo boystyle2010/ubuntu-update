@@ -13,7 +13,7 @@ const ACCENTS = [
 const WALLPAPERS = ['aurora', 'midnight', 'sunset', 'forest', 'graphite'];
 const TEXT_SIZES = ['small', 'default', 'large', 'huge'];
 const CORNER_STYLES = ['rounded', 'squircle', 'sharp'];
-const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}$/;
+const PKG_RE = /^[a-z0-9][a-z0-9.+\-]{0,127}(:[a-z0-9\-]{1,20})?$/; // name, or name:arch
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const TRACKED_KEYS = [
   'theme', 'theme_color', 'wallpaper', 'text_size', 'corner_style', 'glass_blur', 'surface_opacity', 'splash', 'pwa_zoom',
@@ -65,13 +65,14 @@ function normSched(s) {
 }
 function normSnap(s) {
   s = s || {};
-  return [!!s.enabled, s.method || 'auto', (s.target || '').trim()];
+  return [!!s.enabled, s.method || 'auto', (s.target || '').trim(), s.keep || 0];
 }
 function snapSummary(s) {
   s = s || {};
   if (!s.enabled) return t('off');
   const m = s.method || 'auto';
-  return t('snap_method_' + m) === 'snap_method_' + m ? m : t('snap_method_' + m);
+  const name = t('snap_method_' + m) === 'snap_method_' + m ? m : t('snap_method_' + m);
+  return s.keep ? name + ' · ' + tf('snapshot_keep_n', { n: s.keep }) : name;
 }
 function ensureSnap() {
   if (!draft.snapshot || typeof draft.snapshot !== 'object') draft.snapshot = { enabled: false, method: 'auto', target: '' };
@@ -92,7 +93,7 @@ function updateSaveBar() {
         <span class="truncate text-right"><span class="faint line-through">${esc(valueLabel(k, current.settings[k]))}</span> → <b class="accent-text">${esc(valueLabel(k, draft[k]))}</b></span></div>`).join('')}</div>` : ''}
     <div class="flex items-center justify-between gap-2">
       <button onclick="showChanges=!showChanges;updateSaveBar()" class="flex min-w-0 items-center gap-2 text-left">
-        <span class="flex h-6 min-w-[24px] items-center justify-center rounded-full px-1.5 text-[.72rem] font-bold text-white" style="background:var(--accent)">${keys.length}</span>
+        <span class="flex h-6 min-w-[24px] items-center justify-center r-chip px-1.5 text-[.72rem] font-bold text-white" style="background:var(--accent)">${keys.length}</span>
         <span class="truncate text-[.84rem] font-semibold underline decoration-dotted underline-offset-4">${esc(label)}</span>
       </button>
       <div class="flex shrink-0 items-center gap-1.5">
@@ -115,19 +116,24 @@ function discardSettings() {
   renderSettings();
 }
 
+let _savingSettings = false;
 async function saveSettings() {
-  const r = await apiFetch('/api/settings', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft)
-  });
-  if (r.ok) {
-    current.settings = JSON.parse(JSON.stringify(draft));
+  if (_savingSettings) return false;
+  _savingSettings = true;
+  const sent = JSON.parse(JSON.stringify(draft));
+  let d;
+  try { d = await postConfirmed('/api/settings', sent, { message: t('pw_msg_settings'), confirm: t('save_short') }); }
+  finally { _savingSettings = false; }
+  if (!d) return false; // password dialog closed: the changes stay unsaved
+  if (d.ok) {
+    current.settings = sent;
     previewDraft();
     showToast(t('saved_ok'));
     renderSettings();
     refresh();
     return true;
   }
-  showToast(t('save_failed'));
+  if (d.error) toastAuth(d); else showToast(t('save_failed'));
   return false;
 }
 
@@ -135,7 +141,9 @@ async function saveSettings() {
 function openSettings(page) {
   if (!isSettingsOpen()) draft = JSON.parse(JSON.stringify(current.settings));
   settingsPage = page || 'main';
-  document.getElementById('settingsOverlay').classList.add('open');
+  const ov = document.getElementById('settingsOverlay');
+  ov.classList.remove('closing');
+  ov.classList.add('open');
   document.body.style.overflow = 'hidden';
   enterPage(settingsPage);
 }
@@ -153,7 +161,9 @@ async function closeSettings() {
     if (!ok) return;
   }
   stopCleanerPoll();
-  document.getElementById('settingsOverlay').classList.remove('open');
+  const ov = document.getElementById('settingsOverlay');
+  if (isSettingsOpen()) fadeOut(ov, () => ov.classList.remove('closing'));
+  ov.classList.remove('open');
   document.body.style.overflow = '';
   settingsPage = 'main';
   draft = JSON.parse(JSON.stringify(current.settings));
@@ -195,12 +205,18 @@ function renderHead() {
   }
 }
 
+const LIVE_PAGES = ['cleaner', 'about'];
 function renderSettings() {
   const el = document.getElementById('settingsBody');
   if (!el) return;
   renderHead();
   const pages = { appearance: appearancePage, language: languagePage, general: generalPage, cleaner: cleanerPage, security: securityPage, about: aboutPage };
-  el.innerHTML = (pages[settingsPage] || EXTRA_PAGES[settingsPage] || mainPage)();
+  const html = (pages[settingsPage] || EXTRA_PAGES[settingsPage] || mainPage)();
+  // Pages that redraw by themselves while something runs keep their spinners and
+  // bars. Pages with text fields are rebuilt, which also clears typed passwords.
+  if (LIVE_PAGES.includes(settingsPage) && el._page === settingsPage) setHtml(el, html);
+  else { el.innerHTML = html; el._html = html; }
+  el._page = settingsPage;
   if (settingsPage === 'security') mountOtpInputs();
   updateSaveBar();
 }
@@ -278,7 +294,7 @@ function appearancePage() {
     <div class="relative overflow-hidden r-card p-3.5" style="background:var(--wp);box-shadow:inset 0 0 0 1px var(--divider)">
       <div class="glass p-3.5">
         <div class="flex items-center gap-3">
-          <img src="/icons/icon-192.png" alt="" class="r-icon h-11 w-11 shrink-0 shadow-md">
+          <img src="/icons/icon-512-maskable.png" alt="" class="r-icon h-11 w-11 shrink-0 shadow-md">
           <div class="min-w-0 flex-1"><b class="block truncate text-[.95rem]">Ubuntu Update</b>
             <small class="muted block text-[.74rem]">${(current.packages || []).length} ${esc(t('packages'))} · ${esc(t('security_badge'))} ${current.security_count || 0}</small></div>
           <span class="badge b-accent">HOST</span>
@@ -434,6 +450,9 @@ function generalPage() {
     ${snap.enabled ? `<div class="seg mt-2">${methods.map(m => `<button class="${(snap.method || 'auto') === m ? 'active' : ''}" onclick="ensureSnap().method='${m}';renderSettings()">${esc(t('snap_method_' + m))}</button>`).join('')}</div>
       ${snap.method === 'btrfs' ? `<div class="glass mt-2 p-3.5"><label class="muted text-[.74rem] font-semibold">${esc(t('snapshot_target'))}</label>
         <input id="snapTarget" class="field mt-1.5" placeholder="/timeshift" value="${esc(snap.target || '')}" autocapitalize="none" spellcheck="false" oninput="ensureSnap().target=this.value"></div>` : ''}
+      ${snap.method !== 'timeshift' ? `<p class="group-label">${esc(t('snapshot_keep'))}</p>
+        <div class="seg">${[...new Set([0, 3, 5, 10, snap.keep || 0])].sort((a, b) => a - b).map(n => `<button class="${(snap.keep || 0) === n ? 'active' : ''}" onclick="ensureSnap().keep=${Number(n)};renderSettings()">${n ? Number(n) : esc(t('snapshot_keep_all'))}</button>`).join('')}</div>
+        <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t(snap.keep ? 'snapshot_keep_note' : 'snapshot_keep_all_note'))}</p>` : ''}
       <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(t('snapshot_note'))}</p>` : ''}
 
     <p class="group-label">${esc(t('excluded_title'))}</p>
@@ -513,7 +532,7 @@ function aboutPage() {
   const isPwa = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return `
     <div class="glass mt-2 p-5 text-center">
-      <img src="/icons/icon-512-maskable.png" alt="" class="r-icon mx-auto h-20 w-20 shadow-xl" style="border-radius:max(var(--r-icon),22%)">
+      <img src="/icons/icon-512-maskable.png" alt="" class="brand-icon mx-auto h-20 w-20 shadow-xl">
       <h3 class="mt-3 text-[1.25rem] font-bold">Ubuntu Update</h3>
       <p class="muted mx-auto mt-1 max-w-xs text-[.8rem] leading-relaxed">${esc(t('about_desc'))}</p>
       <div class="mt-3 flex flex-wrap justify-center gap-1.5">
@@ -619,7 +638,7 @@ async function scanCleanerUI() {
   cleanerState.loading = true;
   renderSettings();
   try {
-    const r = await apiFetch('/api/cleaner/scan');
+    const r = await apiFetch('/api/cleaner/scan', { method: 'POST' });
     const d = await r.json();
     if (d.ok && d.report) cleanerState.report = d.report;
     if (r.status === 409) pollCleaner();
@@ -679,7 +698,7 @@ function cleanerPage() {
     jobBox = `<div class="glass mt-2 flex items-center gap-3 p-3.5">
       <span class="app-tile ${failed ? 't-amber' : 't-green'}">${failed ? DLG_ICONS.warn : uiIcon('check', '')}</span>
       <div class="min-w-0 flex-1"><b class="text-[.88rem]">${esc(tf('cleaner_freed_toast', { size: job.freed || '0 B' }))}</b>
-      <small class="muted block text-[.74rem]">${esc(failed ? tf('cleaner_some_failed', { n: failed }) : tf('cleaner_done_at', { t: job.finished_at }))}</small></div></div>`;
+      <small class="muted block text-[.74rem]">${esc((job.changed || []).length ? t('cleaner_changed') : failed ? tf('cleaner_some_failed', { n: failed }) : tf('cleaner_done_at', { t: job.finished_at }))}</small></div></div>`;
   }
 
   return `${jobBox}
@@ -747,6 +766,7 @@ async function runCleanerUI() {
   if (!r.ok || !d.ok) {
     if (d.error === 'busy') showToast(t('cleaner_busy'));
     else toastAuth(d);
+    if (d.error === 'scan_first') scanCleanerUI();
     return;
   }
   cleanerState.job = { running: true, step: 'scan', step_index: 0, step_total: items.length };
@@ -778,7 +798,7 @@ let otpEnable = null, otpDisable = null;
 
 async function openSecurityPage() {
   settingsPage = 'security';
-  secState.setupSecret = '';
+  endOTPSetup();
   secState.setupUrl = '';
   renderSettings();
   const body = document.getElementById('settingsBody');
@@ -801,12 +821,12 @@ function securityPage() {
     ${!authOn ? `<div class="glass mt-2 flex gap-3 p-3.5"><span class="app-tile t-red">${DLG_ICONS.warn}</span><p class="text-[.8rem] leading-snug"><b>${esc(t('pw_none_title'))}</b><br><span class="muted">${esc(t('pw_none_text'))}</span></p></div>` : ''}
     ${current.default_password ? `<div class="glass mt-2 flex gap-3 p-3.5"><span class="app-tile t-red">${DLG_ICONS.warn}</span><p class="text-[.8rem] leading-snug"><b>${esc(t('pw_default_title'))}</b><br><span class="muted">${esc(t('pw_default_text'))}</span></p></div>` : ''}
 
-    <p class="group-label">${esc(t('cred_section'))}</p>
+    ${authOn ? `<p class="group-label">${esc(t('cred_section'))}</p>
     <div class="glass space-y-3 p-4">
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('new_user'))}</span>
         <input id="secNewUser" type="text" value="${esc(secState.username)}" class="field" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-      ${authOn ? `<label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('cur_pass'))}</span>
-        <input id="secCurPass" type="password" autocomplete="current-password" class="field" placeholder="••••••••"></label>` : ''}
+      <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('cur_pass'))}</span>
+        <input id="secCurPass" type="password" autocomplete="current-password" class="field" placeholder="••••••••"></label>
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('new_pass'))}</span>
         <input id="secNewPass" type="password" autocomplete="new-password" class="field" placeholder="${esc(t('new_pass_ph'))}" oninput="pwStrength(this.value)"></label>
       <label class="block"><span class="muted mb-1.5 ml-1 block text-[.72rem] font-semibold">${esc(t('new_pass2'))}</span>
@@ -814,7 +834,7 @@ function securityPage() {
       <div><div class="bar !h-1.5"><i id="pwBar" style="width:0%"></i></div><p id="pwHint" class="faint mt-1 text-[.7rem]">${esc(t('pw_rules'))}</p></div>
       <button onclick="saveCredentialsUI()" ${secState.busy ? 'disabled' : ''} class="btn btn-accent w-full py-3 text-[.86rem]">${esc(t('update_cred'))}</button>
       <p class="faint text-[.7rem] leading-relaxed">${esc(t('cred_note'))}</p>
-    </div>
+    </div>` : ''}
 
     <p class="group-label"><span>${esc(t('otp_section'))}</span><span class="badge ${secState.totp_enabled ? 'b-ok' : 'b-gray'}">${esc(secState.totp_enabled ? t('otp_on') : t('otp_off'))}</span></p>
     <div class="glass space-y-3.5 p-4">
@@ -831,7 +851,7 @@ function securityPage() {
         <p class="muted ml-1 text-[.72rem] font-semibold">${esc(t('otp_enter_code'))}</p>
         <div id="otpEnableBox"></div>
         <div class="grid grid-cols-2 gap-2">
-          <button onclick="secState.setupSecret='';secState.setupUrl='';renderSettings()" class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('cancel'))}</button>
+          <button onclick="endOTPSetup();renderSettings()" class="btn btn-soft py-2.5 text-[.84rem]">${esc(t('cancel'))}</button>
           <button onclick="confirmOTPEnableUI()" class="btn btn-accent py-2.5 text-[.84rem]">${esc(t('otp_activate'))}</button>
         </div>` : ''}
       ${secState.totp_enabled ? `
@@ -872,11 +892,10 @@ async function saveCredentialsUI() {
   if (!userChanged && !newPass) { showToast(t('nothing_changed')); return; }
   if (newPass && newPass.length < 8) { showToast(t('err_weak_pass')); return; }
   if (newPass !== newPass2) { showToast(t('err_pass_mismatch')); return; }
-  if (current.auth_enabled !== false && !curPass) { showToast(t('err_need_cur_pass')); return; }
+  if (!curPass) { showToast(t('err_need_cur_pass')); return; }
   const will = [];
   if (userChanged) will.push(tf('will_rename', { from: secState.username, to: newUser }));
   if (newPass) will.push(t('will_new_pass'), t('will_signout_others'));
-  if (current.auth_enabled === false && newPass) will.push(t('will_enable_login'));
   const ok = await uiConfirm({
     icon: 'lock', tone: 'warn',
     title: newPass ? t('confirm_pass_title') : t('confirm_user_title'),
@@ -895,8 +914,8 @@ async function saveCredentialsUI() {
       showToast(t('cred_saved'));
       await refresh();
     } else {
-      const map = { wrong_password: t('err_wrong_pass'), invalid_username: t('err_invalid_user'), weak_password: t('err_weak_pass'), locked: tf('err_locked', { s: d.retry_after || 300 }) };
-      showToast(map[d.error] || t('save_failed'));
+      const map = { invalid_username: t('err_invalid_user'), weak_password: t('err_weak_pass') };
+      if (map[d.error]) showToast(map[d.error]); else toastAuth(d);
     }
   } finally {
     secState.busy = false;
@@ -904,15 +923,20 @@ async function saveCredentialsUI() {
   }
 }
 
+// The password typed to start 2FA setup also confirms its last step.
+let otpSetupPw = {};
+function endOTPSetup() { secState.setupSecret = ''; secState.setupUrl = ''; otpSetupPw = {}; }
+
 async function startOTPSetupUI() {
-  const r = await apiFetch('/api/auth/otp/setup', { method: 'POST' });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok && d.ok) {
+  otpSetupPw = {};
+  const d = await postConfirmed('/api/auth/otp/setup', {}, { message: t('pw_msg_otp'), keep: otpSetupPw });
+  if (!d) return;
+  if (d.ok) {
     secState.setupSecret = d.secret;
     secState.setupUrl = d.otpauth_url;
     renderSettings();
     if (otpEnable) otpEnable.focus();
-  } else showToast(t('action_failed'));
+  } else toastAuth(d);
 }
 
 function copyOTPSecret(el) {
@@ -926,15 +950,18 @@ async function confirmOTPEnableUI() {
   if (code.length !== 6) { otpEnable.error(); return; }
   _otpBusy = true;
   try {
-    const r = await apiFetch('/api/auth/otp/enable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok && d.ok) {
-      secState.totp_enabled = true; secState.setupSecret = ''; secState.setupUrl = '';
+    const d = await postConfirmed('/api/auth/otp/enable', { code }, { message: t('pw_msg_otp'), keep: otpSetupPw });
+    if (!d) return;
+    if (d.ok) {
+      secState.totp_enabled = true; endOTPSetup();
       secState.backup_left = (d.backup_codes || []).length;
       showToast(t('otp_enabled_toast'));
       renderSettings();
       if (d.backup_codes) showBackupCodes(d.backup_codes);
-    } else { otpEnable.error(); showToast(t('otp_invalid')); }
+    } else {
+      if (d.error === 'invalid_otp') otpEnable.error();
+      toastAuth(d);
+    }
   } finally { _otpBusy = false; }
 }
 
@@ -953,6 +980,6 @@ async function disableOTPUI() {
   if (r.ok && d.ok) { secState.totp_enabled = false; showToast(t('otp_disabled_toast')); renderSettings(); }
   else {
     if (d.error === 'invalid_otp' && otpDisable) otpDisable.error();
-    showToast(d.error === 'wrong_password' ? t('err_wrong_pass') : d.error === 'locked' ? tf('err_locked', { s: d.retry_after || 300 }) : t('otp_invalid'));
+    toastAuth(d);
   }
 }

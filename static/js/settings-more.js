@@ -171,6 +171,9 @@ function channelForm(c) {
 function openChannelSheet(c) {
   const sh = uiSheet(channelForm(c));
   const el = sh.el;
+  const keep = {}; // the password, for as long as this sheet is open
+  const send = (action, channel) => postConfirmed('/api/notify', { action, channel }, { message: t('pw_msg_notify'), keep });
+  const failed = d => { if (I18N.en['nf_err_' + d.error]) showToast(t('nf_err_' + d.error) + (d.detail ? ' (' + d.detail + ')' : '')); else toastAuth(d); };
   el.addEventListener('click', async e => {
     const tg = e.target.closest('[data-toggle],[data-event]');
     if (tg) { tg.classList.toggle('on'); tg.setAttribute('aria-checked', tg.classList.contains('on')); return; }
@@ -186,14 +189,16 @@ function openChannelSheet(c) {
     if (a.dataset.act === 'delete') {
       const ok = await uiConfirm({ icon: 'trash', tone: 'danger', title: t('nf_delete_q'), will: [tf('nf_delete_will', { name: body.name || t('nt_' + c.type) })], confirm: t('nf_delete') });
       if (!ok) return;
-      await apiFetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', channel: body }) });
+      const d = await send('delete', body);
+      if (!d) return;
+      if (!d.ok) { failed(d); return; }
       sh.close(); EXTRA_ENTER.notify(); return;
     }
     a.disabled = true;
-    const r = await apiFetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: a.dataset.act, channel: body }) });
-    const d = await r.json().catch(() => ({}));
-    a.disabled = false;
-    if (!r.ok || !d.ok) { showToast(I18N.en['nf_err_' + d.error] ? t('nf_err_' + d.error) + (d.detail ? ' (' + d.detail + ')' : '') : t('action_failed')); return; }
+    let d;
+    try { d = await send(a.dataset.act, body); } finally { a.disabled = false; }
+    if (!d) return;
+    if (!d.ok) { failed(d); return; }
     if (a.dataset.act === 'test') { showToast(t('nf_test_ok')); return; }
     showToast(t('saved_ok'));
     sh.close();
@@ -205,7 +210,7 @@ function editChannel(id) {
   if (c) openChannelSheet(JSON.parse(JSON.stringify(c)));
 }
 function addChannel() {
-  const sh = uiSheet(`<div class="flex items-center justify-between gap-3"><h3 class="text-[1.02rem] font-bold">${esc(t('notify_pick_type'))}</h3>
+  const sh = uiSheet(`<div class="flex items-center gap-3"><span class="app-tile t-purple">${uiIcon('bell', '')}</span><h3 class="min-w-0 flex-1 text-[1.02rem] font-bold">${esc(t('notify_pick_type'))}</h3>
       <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
     <div class="tile mt-3">${NOTIFY_TYPES.map(ty => `<button class="row" data-type="${ty}"><span class="app-tile ${NOTIFY_TILE[ty]}">${uiIcon('bell', '')}</span>
       <span class="min-w-0 flex-1"><b>${esc(t('nt_' + ty))}</b><small>${esc(t('nt_' + ty + '_sub'))}</small></span><span class="chev">${uiIcon('chevron', 'h-5 w-5')}</span></button>`).join('')}</div>`);
@@ -235,16 +240,19 @@ async function togglePush() {
     await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (sub) {
-      await apiFetch('/api/notify/webpush', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, remove: true }) });
+      const d = await postConfirmed('/api/notify/webpush', { endpoint: sub.endpoint, remove: true }, { message: t('pw_msg_push') });
+      if (!d) return;
+      if (!d.ok) { toastAuth(d); return; }
       await sub.unsubscribe();
       showToast(t('push_off_done'));
     } else {
       if ((await Notification.requestPermission()) !== 'granted') { showToast(t('push_denied')); return; }
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(notifyState.vapid) });
-      const r = await apiFetch('/api/notify/webpush', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
-      const d = await r.json().catch(() => ({}));
-      if (r.ok) showToast(t('push_on_done'));
-      else toastAuth(d);
+      let d = null;
+      try { d = await postConfirmed('/api/notify/webpush', sub.toJSON(), { message: t('pw_msg_push') }); }
+      finally { if (!d || !d.ok) await sub.unsubscribe(); } // not registered: do not show it as on
+      if (d && d.ok) showToast(t('push_on_done'));
+      else if (d) toastAuth(d);
     }
   } catch (e) { showToast(t('push_failed')); }
   EXTRA_ENTER.notify();
@@ -262,23 +270,17 @@ EXTRA_ENTER.homeos = async function () {
   if (settingsPage === 'homeos') renderSettings();
 };
 async function homeosPost(body) {
-  const r = await apiFetch('/api/homeos-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const d = await r.json().catch(() => ({}));
-  if (r.ok && d.ok) Object.assign(homeosState, d); else toastAuth(d);
+  const d = await postConfirmed('/api/homeos-link', body, { message: t(body.action === 'new_secret' ? 'homeos_pass_msg' : 'pw_msg_homeos') });
+  if (!d) return;
+  if (d.ok) Object.assign(homeosState, d); else toastAuth(d);
   renderSettings();
 }
 async function homeosNewCode() {
   if (homeosState.has_secret) {
-    const ok = await uiConfirm({ icon: 'key', tone: 'warn', title: t('homeos_new_q'), will: [t('homeos_new_will_1'), t('homeos_new_will_2')], confirm: t('homeos_new_btn') });
+    const ok = await uiConfirm({ icon: 'key', tone: 'warn', title: t('homeos_new_q'), will: [t('homeos_new_will_1'), t('homeos_new_will_2'), t('homeos_new_will_3')], confirm: t('homeos_new_btn') });
     if (!ok) return;
   }
-  const pass = await uiPassword({
-    title: t('ask_password'),
-    message: t('homeos_pass_msg'),
-    confirm: homeosState.has_secret ? t('homeos_new_btn') : t('homeos_create_btn')
-  });
-  if (!pass) return;
-  homeosPost({ action: 'new_secret', current_password: pass });
+  homeosPost({ action: 'new_secret' });
 }
 EXTRA_PAGES.homeos = function () {
   const s = homeosState;
@@ -319,20 +321,18 @@ async function tokenCreate() {
   const inp = document.getElementById('tokName');
   const name = (inp && inp.value.trim()) || '';
   if (!name) { showToast(t('tok_need_name')); return; }
-  const pass = await uiPassword({ title: t('ask_password'), message: t('tok_pass_msg'), confirm: t('tok_create') });
-  if (!pass) return;
-  const r = await apiFetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', name, current_password: pass }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { toastAuth(d); return; }
+  const d = await postConfirmed('/api/tokens', { action: 'create', name }, { message: t('tok_pass_msg'), confirm: t('tok_create') });
+  if (!d) return;
+  if (!d.ok) { toastAuth(d); return; }
   tokenState.list = d.tokens; tokenState.fresh = d.token;
   renderSettings();
 }
 async function tokenDelete(id, name) {
   const ok = await uiConfirm({ icon: 'trash', tone: 'danger', title: tf('tok_delete_q', { name }), will: [t('tok_delete_will')], confirm: t('nf_delete') });
   if (!ok) return;
-  const r = await apiFetch('/api/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', id }) });
-  const d = await r.json().catch(() => ({}));
-  if (d.ok) tokenState.list = d.tokens;
+  const d = await postConfirmed('/api/tokens', { action: 'delete', id }, { message: t('pw_msg_token_del'), confirm: t('nf_delete') });
+  if (!d) return;
+  if (d.ok) tokenState.list = d.tokens; else toastAuth(d);
   renderSettings();
 }
 EXTRA_PAGES.tokens = function () {
@@ -344,7 +344,7 @@ EXTRA_PAGES.tokens = function () {
     <div class="glass">
       ${tokenState.list.length ? tokenState.list.map(k => `<div class="row"><span class="app-tile t-amber">${uiIcon('key', '')}</span>
         <span class="min-w-0 flex-1"><b class="truncate">${esc(k.name)}</b><small class="truncate font-mono">${esc(k.prefix)}… · ${esc(k.last_used ? tf('tok_used', { t: k.last_used }) : t('tok_never'))}</small></span>
-        <button onclick="tokenDelete('${esc(k.id)}','${esc(k.name)}')" class="btn btn-soft px-3 py-1.5 text-[.74rem] text-rose-500">${esc(t('nf_delete'))}</button></div>`).join('')
+        <button data-id="${esc(k.id)}" data-name="${esc(k.name)}" onclick="tokenDelete(this.dataset.id, this.dataset.name)" class="btn btn-soft px-3 py-1.5 text-[.74rem] text-rose-500">${esc(t('nf_delete'))}</button></div>`).join('')
         : `<p class="muted px-4 py-3.5 text-[.8rem]">${esc(t('tok_none'))}</p>`}
     </div>
     <div class="glass mt-3 flex gap-2 p-3">
@@ -438,7 +438,7 @@ function hostAutoCard() {
       <div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_last'))}</b><small>${esc(last)}</small></span></div>
       ${skip ? `<div class="row"><span class="min-w-0 flex-1"><b>${esc(t('hostauto_waiting'))}</b><small>${esc(tf('hostauto_waiting_n', { n: skip }))}</small></span></div>` : ''}
       ${origins || `<p class="muted px-4 py-3 text-[.8rem]">${esc(none)}</p>`}
-      ${risky.length ? `<p class="mx-3 mb-3 rounded-xl bg-amber-500/15 px-3 py-2.5 text-[.76rem] font-semibold leading-relaxed text-amber-600">${esc(tf('hostauto_risky', { list: risky.join(', ') }))}</p>` : ''}
+      ${risky.length ? `<p class="mx-3 mb-3 r-box bg-amber-500/15 px-3 py-2.5 text-[.76rem] font-semibold leading-relaxed text-amber-600">${esc(tf('hostauto_risky', { list: risky.join(', ') }))}</p>` : ''}
     </div>
     <p class="faint mt-2 px-2 text-[.72rem] leading-relaxed">${esc(foot)}</p>`;
 }
@@ -529,7 +529,7 @@ async function regenBackupCodes() {
   const r = await apiFetch('/api/auth/otp/backup-codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current_password: pass }) });
   const d = await r.json().catch(() => ({}));
   if (r.ok && d.ok) { secState.backup_left = 10; renderSettings(); showBackupCodes(d.backup_codes); }
-  else showToast(d.error === 'wrong_password' ? t('err_wrong_pass') : d.error === 'locked' ? tf('err_locked', { s: d.retry_after || 300 }) : t('action_failed'));
+  else toastAuth(d);
 }
 function backupCodesSection() {
   if (!secState.totp_enabled) return '';
@@ -563,8 +563,9 @@ function homeosUpdateCard() {
   if (!window.UU_EMBED || !hosUpd || !hosUpd.configured) return '';
   const h = hosUpd;
   if (h.phase === 'running') {
-    return `<div class="tile mt-3 p-3" data-hos-update><div class="flex justify-between text-[.8rem]"><b>${esc(h.label || t('hos_upd_running'))}</b><span class="font-mono">${h.percent || 0}%</span></div>
-      <div class="bar mt-2"><i style="width:${h.percent || 0}%"></i></div>${h.note ? `<p class="faint mt-1.5 text-[.7rem]">${esc(h.note)}</p>` : ''}</div>`;
+    const pct = Math.min(100, Math.max(0, Math.round(Number(h.percent) || 0)));
+    return `<div class="tile mt-3 p-3" data-hos-update><div class="flex justify-between text-[.8rem]"><b>${esc(h.label || t('hos_upd_running'))}</b><span class="font-mono">${pct}%</span></div>
+      <div class="bar mt-2"><i style="width:${pct}%"></i></div>${h.note ? `<p class="faint mt-1.5 text-[.7rem]">${esc(h.note)}</p>` : ''}</div>`;
   }
   if (h.phase === 'failed') return `<div class="tile mt-3 p-3 text-[.8rem]"><b class="text-rose-500">${esc(h.label || t('hos_upd_failed'))}</b>${h.error ? `<p class="muted mt-1">${esc(h.error)}</p>` : ''}</div>`;
   if (h.phase === 'done') return `<div class="tile mt-3 p-3 text-[.8rem] font-semibold text-emerald-500">${esc(t('hos_upd_done'))}</div>`;

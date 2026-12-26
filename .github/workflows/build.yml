@@ -28,10 +28,15 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Go vet & quick build check
+      - name: Go vet, tests with the race detector & quick build check
         id: go_check
         run: |
-          go vet .
+          go vet ./...
+          # "go vet ./..." skips scripts/: each file there is a program of its own
+          go vet scripts/check-base-images.go
+          go vet scripts/update-changelog.go scripts/update-changelog_test.go
+          go test -race ./...
+          go test scripts/update-changelog.go scripts/update-changelog_test.go
           CGO_ENABLED=0 go build -trimpath -o /dev/null .
 
       - name: Set up QEMU (to build arm64 on an amd64 runner)
@@ -85,8 +90,8 @@ jobs:
           [ "$JOB_STATUS" != "success" ] && STATUS_BADGE="❌ Thất bại ($JOB_STATUS)"
 
           GO_BADGE="⏭️ Bỏ qua"
-          [ "$GO_CHECK_OUTCOME" = "success" ] && GO_BADGE="✅ Đạt (\`go vet\` + \`go build\`)"
-          [ "$GO_CHECK_OUTCOME" = "failure" ] && GO_BADGE="❌ Lỗi biên dịch Go"
+          [ "$GO_CHECK_OUTCOME" = "success" ] && GO_BADGE="✅ Đạt (\`go vet\` + \`go test -race\` + \`go build\`)"
+          [ "$GO_CHECK_OUTCOME" = "failure" ] && GO_BADGE="❌ Lỗi biên dịch hoặc test Go"
 
           DOCKER_BADGE="⏭️ Bỏ qua (do lỗi bước trước)"
           [ "$BUILD_OUTCOME" = "success" ] && DOCKER_BADGE="✅ Đạt (\`linux/amd64\`, \`linux/arm64\`)"

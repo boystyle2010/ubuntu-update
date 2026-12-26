@@ -7,7 +7,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +21,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-var pkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.+\-]{0,127}$`)
+// pkgRe: a package name, with ":arch" for one of a second architecture.
+var pkgRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.+\-]{0,127}(:[a-z0-9\-]{1,20})?$`)
 
 func isNewerSemver(latest, current string) bool {
 	if !strings.HasPrefix(latest, "v") || !strings.HasPrefix(current, "v") {
@@ -104,6 +107,72 @@ func sessionOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// hostPolicyChanged: the schedule, the snapshot or the excluded packages differ.
+// They decide what later runs on the host without anyone present, so changing
+// them needs the password. Appearance and the other settings do not.
+func hostPolicyChanged(old, s Settings) bool {
+	normalizeSettings(&old)
+	a, b := slices.Clone(old.Exclude), slices.Clone(s.Exclude)
+	slices.Sort(a)
+	slices.Sort(b)
+	return old.Snapshot != s.Snapshot || !reflect.DeepEqual(old.Schedule, s.Schedule) || !slices.Equal(a, b)
+}
+
+func handleSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		mu.Lock()
+		defer mu.Unlock()
+		writeJSON(w, state.Settings)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16384)
+	var in struct {
+		Settings
+		CurrentPassword string `json:"current_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+	s := in.Settings
+	if s.CheckIntervalHours < 0 || s.CheckIntervalHours > 24 {
+		http.Error(w, "Invalid check interval", http.StatusBadRequest)
+		return
+	}
+	normalizeSettings(&s)
+	cleanEx := make([]string, 0, len(s.Exclude))
+	seen := map[string]bool{}
+	for _, item := range s.Exclude {
+		item = strings.TrimSpace(item)
+		if pkgRe.MatchString(item) && !seen[item] {
+			cleanEx = append(cleanEx, item)
+			seen[item] = true
+		}
+	}
+	s.Exclude = cleanEx
+
+	// Compared and stored under one lock, so a save from another tab in between
+	// cannot slip a change past the question.
+	mu.Lock()
+	if hostPolicyChanged(state.Settings, s) {
+		mu.Unlock()
+		if !confirmPassword(w, r, in.CurrentPassword) {
+			return
+		}
+		mu.Lock()
+	}
+	state.Settings = s
+	mu.Unlock()
+	addLog("Settings saved.")
+	audit(sessionUser(r), "settings_save", "", clientIP(r))
+	saveState()
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 func main() {
 	useHostTimezone()
 	loadState()
@@ -112,8 +181,7 @@ func main() {
 	state.AuthEnabled = isAuthEnabled()
 	mu.Unlock()
 	refreshDefaultPasswordFlag()
-	resumeAptJob()
-	resumeSideJob()
+	resumeJobs()
 
 	if !isAuthEnabled() {
 		log.Println("WARNING: UPDATE_GUI_PASSWORD is empty! Web UI has NO login protection.")
@@ -124,7 +192,7 @@ func main() {
 	} else {
 		addLog("WARNING: HOST_MODE is off — container only.")
 	}
-	go getSystemInfo()
+	background(getSystemInfo)
 
 	mux := http.NewServeMux()
 	// Static assets & PWA (public)
@@ -173,54 +241,14 @@ func main() {
 		writeJSON(w, state)
 	}))
 
-	mux.HandleFunc("/api/settings", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			mu.Lock()
-			defer mu.Unlock()
-			writeJSON(w, state.Settings)
-			return
-		}
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 16384)
-		var s Settings
-		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
-			http.Error(w, "Invalid JSON", http.StatusBadRequest)
-			return
-		}
-		if s.CheckIntervalHours < 0 || s.CheckIntervalHours > 24 {
-			http.Error(w, "Invalid check interval", http.StatusBadRequest)
-			return
-		}
-		normalizeSettings(&s)
-		cleanEx := make([]string, 0, len(s.Exclude))
-		seen := map[string]bool{}
-		for _, item := range s.Exclude {
-			item = strings.TrimSpace(item)
-			if pkgRe.MatchString(item) && !seen[item] {
-				cleanEx = append(cleanEx, item)
-				seen[item] = true
-			}
-		}
-		s.Exclude = cleanEx
-
-		mu.Lock()
-		state.Settings = s
-		mu.Unlock()
-		addLog("Settings saved.")
-		audit(sessionUser(r), "settings_save", "", clientIP(r))
-		saveState()
-		writeJSON(w, map[string]any{"ok": true})
-	}))
+	mux.HandleFunc("/api/settings", requireAPIAuth(handleSettings))
 
 	mux.HandleFunc("/api/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		go doCheck()
+		background(func() { doCheck() })
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -237,7 +265,9 @@ func main() {
 			return
 		}
 		args := append([]string{"env", "LC_ALL=C", "apt-get", "-s", "-o", "Debug::NoLocking=1", "install", "--only-upgrade", "--"}, names...)
-		aptMu.Lock()
+		if !lockApt(w) {
+			return
+		}
 		out, _ := combinedFor(queryTimeout, args)
 		aptMu.Unlock()
 		s := string(out)
@@ -262,7 +292,7 @@ func main() {
 			return
 		}
 		audit(sessionUser(r), "upgrade_all", fmt.Sprintf("%d packages", len(names)), clientIP(r))
-		go runUpgrade("all", "", names)
+		background(func() { runUpgrade("all", "", names) })
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -280,7 +310,7 @@ func main() {
 			return
 		}
 		audit(sessionUser(r), "dpkg_repair", "dpkg --configure -a", clientIP(r))
-		go runUpgrade("repair", "", nil)
+		background(func() { runUpgrade("repair", "", nil) })
 		writeJSON(w, map[string]any{"ok": true})
 	})))
 
@@ -304,7 +334,7 @@ func main() {
 			return
 		}
 		audit(sessionUser(r), "upgrade_one", pkg, clientIP(r))
-		go runUpgrade("one", pkg, []string{pkg})
+		background(func() { runUpgrade("one", pkg, []string{pkg}) })
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
@@ -321,11 +351,13 @@ func main() {
 		if rejectIfDefaultPassword(w) {
 			return
 		}
-		aptMu.Lock()
-		rc := runCmd([]string{"apt-mark", "hold", "--", pkg})
+		if !lockApt(w) {
+			return
+		}
+		rc := runCmdFor(40*time.Second, []string{"apt-mark", "hold", "--", pkg})
 		aptMu.Unlock()
 		audit(sessionUser(r), "hold", pkg, clientIP(r))
-		go getSystemInfo()
+		background(getSystemInfo)
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
 
@@ -342,39 +374,17 @@ func main() {
 		if rejectIfDefaultPassword(w) {
 			return
 		}
-		aptMu.Lock()
-		rc := runCmd([]string{"apt-mark", "unhold", "--", pkg})
+		if !lockApt(w) {
+			return
+		}
+		rc := runCmdFor(40*time.Second, []string{"apt-mark", "unhold", "--", pkg})
 		aptMu.Unlock()
 		audit(sessionUser(r), "unhold", pkg, clientIP(r))
-		go getSystemInfo()
+		background(getSystemInfo)
 		writeJSON(w, map[string]any{"ok": rc == 0})
 	}))
 
-	mux.HandleFunc("/api/reboot", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if rejectIfDefaultPassword(w) {
-			return
-		}
-		mu.Lock()
-		busy := state.Updating
-		mu.Unlock()
-		if busy {
-			w.WriteHeader(http.StatusConflict)
-			writeJSON(w, map[string]any{"ok": false, "error": "busy"})
-			return
-		}
-		audit(sessionUser(r), "reboot", "", clientIP(r))
-		addHistory("reboot", "", "ok", []string{})
-		saveState()
-		go func() {
-			time.Sleep(2 * time.Second)
-			_ = runCmd([]string{"reboot"})
-		}()
-		writeJSON(w, map[string]any{"ok": true})
-	}))
+	mux.HandleFunc("/api/reboot", requireAPIAuth(handleReboot))
 
 	mux.HandleFunc("/api/app-update/check", requireAPIAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -437,7 +447,7 @@ func main() {
 	mux.HandleFunc("/api/terminal/close", requireAPIAuth(sessionOnly(handleTerminalClose)))
 	go reapTerminals()
 
-	go doCheck()
+	background(func() { doCheck() })
 	go autoChecker()
 	go scheduler()
 	go func() {

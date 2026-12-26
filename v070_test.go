@@ -40,7 +40,7 @@ func TestAptJobValidation(t *testing.T) {
 	if loadAptJob() != nil {
 		t.Fatal("a job outside /run/ubuntu-update must be refused")
 	}
-	saveAptJob(&aptJob{Unit: "ubuntu-update-apt-1", Log: hostJobDir + "/1.log", RC: hostJobDir + "/1.rc", Kind: "all", Names: []string{"curl"}})
+	saveAptJob(&aptJob{Unit: "ubuntu-update-apt-dnu6onpqjw2b", Log: hostJobDir + "/dnu6onpqjw2b.log", RC: hostJobDir + "/dnu6onpqjw2b.rc", Kind: "all", Names: []string{"curl"}})
 	j := loadAptJob()
 	if j == nil || j.Kind != "all" || len(j.Names) != 1 {
 		t.Fatalf("job not loaded: %+v", j)
@@ -64,7 +64,7 @@ func TestTerminalPTY(t *testing.T) {
 	if _, err := os.Stat("/dev/ptmx"); err != nil {
 		t.Skip("no /dev/ptmx")
 	}
-	s, err := startTerminal("tester", 80, 24, true)
+	s, err := startTerminal("", "tester", 80, 24, true)
 	if err != nil {
 		t.Fatal(err)
 	}

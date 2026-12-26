@@ -160,6 +160,7 @@ async function termStart(insert, opts) {
   termState.term = term; termState.fit = fit; termState.ended = false;
   term.onData(d => termSend(d));
   tsReset();
+  term.onWriteParsed(() => tsScreen());
   term.onResize(() => termSendSize());
   termState._ro = new ResizeObserver(() => { try { fit.fit(); } catch (e) { /* ignore */ } });
   termState._ro.observe(view);
@@ -179,6 +180,15 @@ async function termStart(insert, opts) {
         if (!pw) { term.writeln('\r\n' + t('err_no_user')); return; }
         root = true; password = pw;
         continue;
+      }
+      // Signed in from Home OS: any shell needs the password.
+      if (!root && (j.error === 'password_required' || j.error === 'wrong_password')) {
+        if (password) toastAuth(j);
+        password = await uiPassword({ title: t('ask_password'), message: t('term_homeos_msg'), confirm: t('continue_btn') });
+        if (termState.term !== term) return; // closed meanwhile
+        if (password) continue;
+        termEnded();
+        return;
       }
       toastAuth(j);
       term.writeln('\r\n' + t(j.error === 'too_many' ? 'term_too_many' : 'term_start_failed') + (j.detail && j.error === 'start_failed' ? ' (' + j.detail + ')' : ''));
@@ -337,8 +347,10 @@ function termPaste() {
 
 function termPasteBox() {
   if (document.getElementById('termPasteBox')) return;
-  const sheet = uiSheet(`<h3 class="text-[1.05rem] font-bold">${esc(t('term_paste_title'))}</h3>
-    <p class="muted mt-1.5 text-[.78rem] leading-relaxed">${esc(t('term_paste_hint'))}</p>
+  const sheet = uiSheet(`<div class="flex items-center gap-3"><span class="app-tile t-gray">${uiIcon('terminal', '')}</span>
+      <h3 class="min-w-0 flex-1 truncate text-[1.02rem] font-bold">${esc(t('term_paste_title'))}</h3>
+      <button data-close class="round-btn sm" aria-label="${esc(t('close'))}">${uiIcon('close', 'rb-ic')}</button></div>
+    <p class="muted mt-3 text-[.78rem] leading-relaxed">${esc(t('term_paste_hint'))}</p>
     <textarea id="termPasteBox" class="field term-paste mt-3 w-full font-mono text-[.8rem]" rows="3" placeholder="${esc(t('term_paste_ph'))}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></textarea>
     <button id="termPasteGo" class="btn btn-accent mt-3 h-12 w-full text-[.86rem]">${esc(t('term_paste_go'))}</button>`, 'hostcard');
   const box = sheet.el.querySelector('#termPasteBox');

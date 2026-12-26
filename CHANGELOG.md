@@ -2,6 +2,45 @@
 
 ## [Unreleased]
 
+- **Security:** A damaged `data/auth.json` now blocks every request. It used to switch sign-in off or bring the public sample password back, so a visitor could set a new password and open the terminal. The sign-in page explains how to recover: restore the file, or start with `RESET_AUTH=1` and a new `UPDATE_GUI_PASSWORD`. A file without a password hash counts as damaged.
+- **Security:** The first password comes from `UPDATE_GUI_PASSWORD` only. While no password is set, the web page can no longer choose one.
+- **Security:** Sign-in, current-password and 2FA attempts are counted before they are checked. 24 attempts sent together used to be checked all at once; now at most 5 are, and the address is locked. The same code sent twice at once signs in once, and only a few password checks run at the same time.
+- **Security:** Wrong API tokens are limited too, on their own counter. A dashboard with an old token no longer locks the sign-in page for its address.
+- **Security:** Stored password hashes with an empty or short key, or an odd iteration count, are refused. An empty key used to match every password.
+- **Fixed:** Files in `data/` are replaced in one step, so a power cut or a killed container leaves the old file or the new one, never half of one. A damaged file other than `auth.json` is kept as `<name>.corrupt`.
+- **Fixed:** A refused or failed change of username, password or 2FA leaves the account as it was. The username used to change even when the new password was refused.
+- **Fixed:** The update panel no longer restarts its spinner every second. The bar slides without stopping, also while the percent stands still, and keyboard focus stays where it is. Dashboard, reboot and cleanup animations keep running too.
+- **Fixed:** Dialogs and Settings fade out when closed. Escape closes only the dialog on top, and also the update and reboot panels. Enter on Cancel cancels.
+- **Fixed:** Terminal keys, command chips, code blocks, error boxes, notices, logos and the sign-in page follow the corner style from Settings.
+- **Security:** More changes ask for the current password, so a stolen or Home OS session cannot make them: turning on 2FA; saving, deleting or testing a notification channel; Web Push on a device; deleting an API token; turning on the Home OS link or removing its code. In Settings only the schedule, the snapshot and the excluded packages ask. Appearance never does.
+- **Security:** A session opened with a Home OS ticket needs the password for any Terminal shell, not only for root. Replacing, removing or turning off the link signs out the other sessions that came in with a ticket.
+- **Security:** A Terminal shell belongs to the sign-in session that opened it. Another session cannot list, read, type into or close it, and it ends on sign-out, on expiry or when the password is changed elsewhere. The limit is now 3 shells per session (9 in all).
+- **Security:** Terminal suggestions no longer remember passwords typed at a prompt (`sudo`, `ssh`, `passwd`): only a line the terminal shows is kept. The old suggestion history is deleted once, because it may contain such passwords.
+- **Fixed:** A Web Push device that could not be registered is no longer shown as on, and a failed delete of a channel or token is reported.
+- **Security:** Errors from notification channels no longer contain the address, which holds the Telegram token or the webhook key. They were written to the log, and a read-only API token can read it. Such lines are removed from the saved log; replace the token if other people could see the log.
+- **Security:** Notifications follow a redirect only on the same server (or from http to https there) and only when it repeats the message. A redirect used to take the Gotify key to any address. A 301 or 302 is now an error, because it lost the message silently. Link-local addresses are also refused at the moment of connecting.
+- **Fixed:** Every command on the host has a time limit: 1 minute for reading facts, 1 hour for snap, services and file clean-up, 4 hours for apt, dpkg and snapshots. A stopped update says so, and the next one repairs dpkg first.
+- **Fixed:** A very long output line, or a service that keeps the output open, no longer blocks a command and everything after it.
+- **Fixed:** The host cannot be rebooted from the button or the schedule while a clean-up runs. The scheduled reboot tries again every minute inside its window. Once a reboot is accepted, no update or clean-up starts.
+- **Fixed:** An unreachable repository is no longer reported as "up to date". Updates found in the other repositories are still listed and announced, with a note that the list may be incomplete.
+- **Fixed:** A host job with an unreadable exit code counts as failed, and a slow `systemd-run` no longer starts the same apt command twice.
+- **Fixed:** Hold, unhold and preview answer "apt is busy" after 10 seconds instead of hanging during a check or clean-up.
+- **Security:** `data/apt-job.json` and `data/side-job.json` are used only when they describe a job of this app. A changed file, for example from a foreign backup, could make the app read and delete any file on the host.
+- **Security:** A new username, and turning on 2FA, sign out all other sessions, as a new password already did.
+- **Security:** Failed sign-ins fill at most 150 of the 500 activity-log entries, so guessing cannot push the real history out. The log also shows which Home OS user signed in, and a Home OS ticket that ends before it starts is refused.
+- **Security:** An API token name with quotes can no longer run script on the page when the token is deleted.
+- **Fixed:** Packages installed only for a second architecture (`wine32:i386`) are updated. apt skipped them, because the app left the architecture out. Packages installed for two architectures (`libc6`) are listed and counted once, and no longer get a wrong "not installed by the host" mark.
+- **Fixed:** After a failed check nothing is installed from old lists. The automatic check is repeated after an hour and the scheduled update after 30 minutes, instead of a whole interval or day later.
+- **Fixed:** The clean-up removes only the unused packages and old snaps that the scan showed. If more packages became unused since, none are removed and the new list is shown. Old logs on other file systems mounted below `/var/log` are left alone.
+- **Fixed:** A notification that could not be sent is tried again after 1, 5 and 30 minutes. Web Push sends to 10 devices at a time, and a refused registration no longer removes the device.
+- **Fixed:** Saving a channel while another one is deleted no longer overwrites the wrong channel.
+- **Fixed:** The "reboot still waiting" time ends with the reboot. The seven-day warning could come right after one.
+- **Fixed:** After a restart with both an update and a clean-up running on the host, both are followed to their end. The output of a noisy job no longer fills the host's memory.
+- **Added:** Settings → Automation: how many btrfs / zfs snapshots made by Ubuntu Update to keep. By default all are kept, as before.
+- **Fixed:** Two snapshots within one second no longer get the same name, which failed the second one and stopped its update.
+- **Changed:** Tailwind is installed from a lock file, and build and release also check `scripts/`.
+- **Changed:** Build and release run `go test -race`.
+
 ## 0.8.25
 _Released: 2026-12-23_
 

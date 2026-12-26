@@ -284,7 +284,7 @@ func aptCmd(args []string) []string {
 func startUpgrade(kind, target string, count int) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	if state.Updating {
+	if state.Updating || rebooting {
 		return false
 	}
 	state.Updating = true
@@ -315,16 +315,17 @@ func upgradeNames(kind, target string) []string {
 	held := map[string]bool{}
 	for _, h := range state.Held {
 		held[h] = true
+		held[bareName(h)] = true // libc6:i386 held keeps libc6 back too
 	}
 	names := []string{}
 	for _, p := range state.Packages {
-		if held[p.Name] {
+		if held[p.Name] || held[bareName(p.Name)] {
 			continue // apt-get would refuse to change a held package
 		}
 		if p.Phased && !state.Settings.IncludePhased {
 			continue // Ubuntu holds this update back for now (phased rollout)
 		}
-		if (kind == "security" || kind == "auto") && restartsDocker(p.Name) {
+		if (kind == "security" || kind == "auto") && restartsDocker(bareName(p.Name)) {
 			continue // a Docker upgrade restarts the daemon and drops this app; do it by hand
 		}
 		if kind == "security" && !p.Security {
@@ -359,7 +360,7 @@ func dockerLeftOut(kind string) []string {
 	defer mu.Unlock()
 	var out []string
 	for _, p := range state.Packages {
-		if restartsDocker(p.Name) {
+		if restartsDocker(bareName(p.Name)) {
 			out = append(out, p.Name)
 		}
 	}
@@ -395,6 +396,17 @@ func runUpgrade(kind, target string, names []string) {
 	})
 }
 
+// failureCode names why a job failed when its output did not.
+func failureCode(rc int, code string) string {
+	switch {
+	case code != "" && code != "generic":
+		return code
+	case timedOut(rc):
+		return "timeout"
+	}
+	return "generic"
+}
+
 // finishUpgrade runs run (under aptMu) and records the result.
 func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker) int) {
 	mu.Lock()
@@ -419,8 +431,8 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 
 	res := tr.res
 	res.OK = rc == 0
-	if rc != 0 && res.ErrorCode == "" {
-		res.ErrorCode = "generic"
+	if rc != 0 {
+		res.ErrorCode = failureCode(rc, res.ErrorCode)
 	}
 	if rc == 0 {
 		res.ErrorCode, res.ErrorLine = "", ""
@@ -460,5 +472,5 @@ func finishUpgrade(kind, target string, names []string, run func(tr *aptTracker)
 	addHistory(action, target, code, names)
 	notifyUpgradeResult(kind, res, names)
 	saveState()
-	go doCheck()
+	background(func() { doCheck() })
 }

@@ -19,13 +19,12 @@
 <style>
   body { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: calc(var(--sat) + 24px) 20px calc(var(--sab) + 24px); }
   .login { width: 100%; max-width: 380px; padding: 30px 22px 22px; text-align: center; animation: pop .34s cubic-bezier(.2,.9,.3,1.1) both; border-radius: var(--r-sheet); }
-  .logo { width: 78px; height: 78px; margin: 0 auto 14px; border-radius: 22%; overflow: hidden; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.25), 0 16px 34px -12px var(--accent-glow); }
-  html[data-corner="sharp"] .logo { border-radius: 8px; }
+  .logo { width: 78px; height: 78px; margin: 0 auto 14px; overflow: hidden; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.25), 0 16px 34px -12px var(--accent-glow); }
   .logo img { width: 100%; height: 100%; display: block; }
   .lbl { display: block; margin: 0 0 6px 6px; text-align: left; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--faint); pointer-events: none; }
   .field.pad { padding-left: 42px; padding-right: 44px; height: 48px; }
-  .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: transparent; color: var(--faint); display: grid; place-items: center; cursor: pointer; border-radius: 999px; }
+  .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: transparent; color: var(--faint); display: grid; place-items: center; cursor: pointer; border-radius: var(--r-ctl); }
   .err { display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: var(--r-tile); background: rgba(251,113,133,.14); color: #f43f5e; font-size: .8rem; font-weight: 600; text-align: left; }
   html:not(.light) .err { color: #fda4af; }
   .err.show { display: flex; gap: 8px; align-items: flex-start; }
@@ -36,13 +35,18 @@
 <body>
   <div class="wallpaper" aria-hidden="true"></div>
   <main class="login glass">
-    <div class="logo"><img src="/icons/icon-512-maskable.png?v={{.Version}}" alt=""></div>
+    <div class="logo brand-icon"><img src="/icons/icon-512-maskable.png?v={{.Version}}" alt=""></div>
     <h1 class="text-[1.45rem] font-bold tracking-tight">Ubuntu Update</h1>
     <p id="lgSub" class="muted mx-auto mb-5 mt-1.5 max-w-[290px] text-[.84rem] leading-snug"></p>
 
     <div id="errBox" class="err" role="alert"><svg class="mt-px h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span id="errText"></span></div>
 
-    <form id="loginForm" autocomplete="on">
+    {{if .AuthBroken}}<div class="tile mb-2 p-4 text-left" data-auth-broken>
+      <b id="lgBrokenTitle" class="block text-[.92rem]"></b>
+      <p id="lgBrokenText" class="muted mt-1.5 text-[.8rem] leading-relaxed"></p>
+      <ol id="lgBrokenSteps" class="mt-2 list-decimal space-y-1.5 pl-5 text-[.8rem] leading-relaxed"></ol>
+    </div>{{end}}
+    <form id="loginForm" autocomplete="on"{{if .AuthBroken}} class="hidden"{{end}}>
       <label class="mb-3.5 block"><span id="lgUserLabel" class="lbl"></span>
         <span class="relative block">
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -63,7 +67,7 @@
     </form>
 
     <form id="otpForm" class="hidden">
-      <div class="r-icon mx-auto mb-3 grid h-12 w-12 place-items-center" style="background:var(--accent-soft);color:var(--accent-ink);border-radius:50%">
+      <div class="dlg-icon" style="background:var(--accent-soft);color:var(--accent-ink)">
         <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
       </div>
       <span id="lgOtpLabel" class="lbl !ml-0 !text-center"></span>
@@ -87,12 +91,16 @@
       user: 'Tài khoản', userPh: 'Tên đăng nhập', pass: 'Mật khẩu', passPh: 'Mật khẩu', remember: 'Ghi nhớ đăng nhập 7 ngày', btn: 'Đăng nhập', signing: 'Đang xác thực…',
       otpLabel: 'Xác thực 2 lớp', otpBtn: 'Xác nhận', otpBack: 'Quay lại đăng nhập', otpLeft: 'Mã đăng nhập còn hiệu lực {s} giây', useBackup: 'Mất điện thoại? Dùng mã dự phòng', useApp: 'Dùng mã trong ứng dụng xác thực', backupLabel: 'Mã dự phòng (dùng 1 lần)',
       invalid: 'Sai tài khoản hoặc mật khẩu.', invalidOtp: 'Mã không đúng. Kiểm tra giờ trên điện thoại rồi thử lại.', otpExpired: 'Hết thời gian nhập mã, vui lòng đăng nhập lại.',
-      locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.', net: 'Không kết nối được máy chủ.', origin: 'Yêu cầu bị chặn (khác nguồn). Mở trang bằng đúng địa chỉ của ứng dụng.' },
+      locked: 'Thử sai quá nhiều lần. Vui lòng đợi {s} giây.', net: 'Không kết nối được máy chủ.', origin: 'Yêu cầu bị chặn (khác nguồn). Mở trang bằng đúng địa chỉ của ứng dụng.',
+      busy: 'Máy chủ đang bận. Thử lại sau vài giây.', brokenTitle: 'Tệp đăng nhập bị hỏng', brokenText: 'Không đọc được data/auth.json, nên ứng dụng từ chối mọi truy cập. Trên máy chủ, hãy làm 1 trong 2 cách:',
+      brokenSteps: ['Khôi phục data/auth.json từ bản sao lưu, rồi khởi động lại container.', 'Hoặc đặt RESET_AUTH=1 và UPDATE_GUI_PASSWORD bằng mật khẩu mới, rồi tạo lại container. Đăng nhập được thì bỏ RESET_AUTH. Cách này tắt 2FA.'] },
     en: { pageTitle: 'Sign In • Ubuntu Update', sub: 'Sign in to manage your Ubuntu Server host', subOtp: 'Enter the 6-digit code from your authenticator app (Apple Passwords, Google Authenticator…)',
       user: 'Username', userPh: 'Username', pass: 'Password', passPh: 'Password', remember: 'Keep me signed in for 7 days', btn: 'Sign In', signing: 'Signing in…',
       otpLabel: 'Two-factor sign-in', otpBtn: 'Verify', otpBack: 'Back to sign in', otpLeft: 'Sign-in code valid for {s}s', useBackup: 'Lost your phone? Use a backup code', useApp: 'Use the code from your authenticator app', backupLabel: 'Backup code (one-time)',
       invalid: 'Invalid username or password.', invalidOtp: 'Wrong code. Check the clock on your phone and try again.', otpExpired: 'Time is up, please sign in again.',
-      locked: 'Too many failed attempts. Please wait {s}s.', net: 'Cannot reach the server.', origin: 'Request blocked (different origin). Open the app at its own address.' }
+      locked: 'Too many failed attempts. Please wait {s}s.', net: 'Cannot reach the server.', origin: 'Request blocked (different origin). Open the app at its own address.',
+      busy: 'The server is busy. Try again in a few seconds.', brokenTitle: 'The sign-in file is damaged', brokenText: 'data/auth.json cannot be read, so the app refuses every request. On the server, do one of these:',
+      brokenSteps: ['Restore data/auth.json from a backup, then restart the container.', 'Or set RESET_AUTH=1 and UPDATE_GUI_PASSWORD to a new password, then recreate the container. Remove RESET_AUTH once you are signed in. This turns 2FA off.'] }
   };
   var lang = document.documentElement.lang === 'en' ? 'en' : 'vi';
   var d = L[lang];
@@ -104,7 +112,11 @@
   $('lgRemember').textContent = d.remember; $('lgBtn').textContent = d.btn;
   $('lgOtpLabel').textContent = d.otpLabel; $('lgOtpBtn').textContent = d.otpBtn; $('btnOtpBack').textContent = d.otpBack;
   try { $('inpUser').value = localStorage.getItem('uu_last_user') || ''; } catch (e) {}
-  ($('inpUser').value ? $('inpPass') : $('inpUser')).focus();
+  if ($('lgBrokenTitle')) {
+    $('lgSub').textContent = '';
+    $('lgBrokenTitle').textContent = d.brokenTitle; $('lgBrokenText').textContent = d.brokenText;
+    d.brokenSteps.forEach(function (s) { var li = document.createElement('li'); li.textContent = s; $('lgBrokenSteps').appendChild(li); });
+  } else ($('inpUser').value ? $('inpPass') : $('inpUser')).focus();
 
   var rememberOn = true, otpToken = '', otpDeadline = 0, otpTimer = null, busy = false;
   $('remSwitch').addEventListener('click', function () {
@@ -122,6 +134,8 @@
     if (e === 'otp_expired') return d.otpExpired;
     if (e === 'invalid_otp') return d.invalidOtp;
     if (e === 'bad_origin') return d.origin;
+    if (e === 'server_busy') return d.busy;
+    if (e === 'auth_broken') { location.reload(); return d.brokenTitle; }
     return d.invalid;
   }
   function post(body) {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -65,6 +64,7 @@ type Snapshot struct {
 	Enabled bool   `json:"enabled"`
 	Method  string `json:"method"`
 	Target  string `json:"target"`
+	Keep    int    `json:"keep"` // newest btrfs / zfs snapshots of this app to keep, 0 = all
 }
 
 var hexColorRe = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -255,6 +255,8 @@ func setMessage(code string, n, sec int) {
 		state.Message = "Checking for updates on HOST..."
 	case "check_failed":
 		state.Message = "apt-get update failed on host — check Terminal Log."
+	case "check_partial":
+		state.Message = fmt.Sprintf("Found %d upgradable packages on HOST (%d security), but some repositories could not be loaded.", n, sec)
 	case "found_n":
 		state.Message = fmt.Sprintf("Found %d upgradable packages on HOST (%d security).", n, sec)
 	case "uptodate":
@@ -279,23 +281,6 @@ func hostCmd(cmd []string) []string {
 	return cmd
 }
 
-func runOutput(cmd []string) string {
-	return runOutputEnv(cmd, nil)
-}
-
-func runOutputEnv(cmd, extra []string) string {
-	full := hostCmd(cmd)
-	c := exec.Command(full[0], full[1:]...)
-	if len(extra) > 0 {
-		c.Env = append(os.Environ(), extra...)
-	}
-	out, err := c.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // readUptimeSecs reads the host clock from /proc/uptime. The container uses
 // the host PID namespace, so this is the host, and it does not depend on locale.
 func readUptimeSecs() int64 {
@@ -312,29 +297,21 @@ func readUptimeSecs() int64 {
 
 func stateFile() string { return filepath.Join("data", "state.json") }
 
+// saveState encodes the state while it is locked: the progress of a running
+// update is shared by pointer and keeps changing.
 func saveState() {
-	snap := func() State {
+	_ = saveFile(stateFile(), func() ([]byte, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		s := state
 		s.Checking, s.Updating = false, false
-		return s
-	}()
-	_ = os.MkdirAll("data", 0700)
-	b, err := json.MarshalIndent(snap, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = os.WriteFile(stateFile(), b, 0600)
+		return json.MarshalIndent(s, "", "  ")
+	})
 }
 
 func loadState() {
-	b, err := os.ReadFile(stateFile())
-	if err != nil {
-		return
-	}
 	var s State
-	if err := json.Unmarshal(b, &s); err != nil {
+	if !loadJSON(stateFile(), &s) {
 		return
 	}
 	mu.Lock()
@@ -349,6 +326,7 @@ func loadState() {
 	state.Mode, state.Host, state.Settings = mode, host, settings
 	normalizeSettings(&state.Settings)
 	state.AuthEnabled = password != ""
+	state.Log = dropLeakedLines(state.Log)
 	state.AppVersion = appVer
 	state.LatestVersion, state.LatestURL, state.AppUpdateAvail = "", "", false
 	state.LatestNotes, state.LatestPublished, state.AppCheckedAt = "", "", ""
